@@ -85,7 +85,7 @@ The rule set compiled into a release SHALL load with zero rejected rules, and th
 
 #### Scenario: flushr-authored System cleaner
 - **WHEN** the embedded rules are loaded
-- **THEN** cleaner `system` with label `System` is present with options `tmp`, `windows_tmp`, `logs`, `memory_dump`, `prefetch` and `muicache`
+- **THEN** cleaner `system` with label `System` is present with options `tmp`, `windows_tmp`, `logs`, `memory_dump`, `prefetch`, `muicache`, `recycle_bin`, `dns_cache`, `clipboard` and `updates`
 
 #### Scenario: Corpus sync keeps authored rules
 - **WHEN** the vendored corpus is re-synced with `scripts/sync-cleaners.ps1`

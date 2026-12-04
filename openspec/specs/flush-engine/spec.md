@@ -93,7 +93,7 @@ A `sqlite.vacuum` item SHALL be vacuumed only when the file starts with the SQLi
 - **THEN** it is skipped as not SQLite and its content is unchanged
 
 ### Requirement: Commands not yet available are skipped
-Items whose operation is a modify command other than `sqlite.vacuum` and `cookie` SHALL be skipped as not available yet, without touching them.
+Items whose operation is a modify command other than `sqlite.vacuum`, `cookie` and the native `flushr.*` commands SHALL be skipped as not available yet, without touching them. Native items SHALL be skipped as not available when no native operations are supplied.
 
 #### Scenario: Cookie command
 - **WHEN** a selected option plans an item with the `cookie` command
@@ -102,6 +102,10 @@ Items whose operation is a modify command other than `sqlite.vacuum` and `cookie
 #### Scenario: JSON command
 - **WHEN** a selected option plans an item with the `json` command
 - **THEN** the item is skipped as not available and the file is unchanged
+
+#### Scenario: Native command without operations
+- **WHEN** a selected option plans a `flushr.clipboard` item and no native operations are supplied
+- **THEN** the item is skipped as not available
 
 ### Requirement: Sources whose application is running are skipped
 A source SHALL be blocked when any of its running detectors matches: a process with the given executable name (case-insensitive), owned by the current user when `same_user` is set, or an existing lock path. Blocked sources SHALL be reported with the detector that matched, SHALL NOT be touched, and the check SHALL be repeated when the flush starts. flushr SHALL NOT terminate processes.
