@@ -11,3 +11,4 @@ Short records of decisions that are expensive to reverse. Format: [MADR](https:/
 | [0005](0005-typed-ipc-tauri-specta.md) | Typed IPC with tauri-specta | Accepted |
 | [0006](0006-spec-driven-development.md) | Spec-driven development with OpenSpec | Accepted |
 | [0007](0007-gpl-3-or-later.md) | GPL-3.0-or-later | Accepted |
+| [0008](0008-elevate-on-demand.md) | Run unelevated; restart as administrator on demand | Accepted |

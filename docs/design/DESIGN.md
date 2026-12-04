@@ -7,7 +7,7 @@ All product copy, design files and docs are in **English**.
 ## 1. Principles
 
 1. **The number leads.** The first thing the user sees is how much *Flush* will reclaim, large and exact. Everything else breaks that number down.
-2. **Receipt, not tree.** No checkbox tree. Sources are listed as ticket lines with dot leaders (`Chrome · cache ........ 1.24 GB`). Selecting a source adds it to the receipt.
+2. **Receipt, not tree.** No checkbox tree. Sources are listed as ticket lines with dot leaders (`Chrome · cache ........ 1.24 GiB`). Selecting a source adds it to the receipt.
 3. **Scanning is free, deleting is explicit.** The scan (preview) runs automatically and fast (Rust, parallel). The app has one primary button: *Flush*. flushr cleans; it does not shred files or wipe free space (out of scope).
 4. **Safe by default.** Anything that can break sessions or passwords starts off and carries a risk tag instead of a modal dialog.
 5. **Instrument, not toy.** 1 px rules, near-square corners, no soft shadows, no gradients, no glassmorphism.
@@ -90,7 +90,7 @@ No text is smaller than 12 px.
 ## 5. Signature components
 
 1. **Spill bar** — horizontal bar segmented by category, 12 px tall, segments separated by 2 px of `bg/base`. The selected part is solid; the unselected part is a 45° hatch in the same color (pattern fill). It is the app's only data visualization.
-2. **Receipt line** — **one row per app or system source**, never one per option: `[toggle] Google Chrome  1 of 15 on ........ 1.24 GB  ›`. The detail counts the options that are on against the cleaner's total (`1 of 15 on`, `15 of 15 on`, `0 of 15 on`); it never lists them, because a browser has 11–15 options and names would not fit. A source with a single option shows what it holds instead (`312 items`); the size is what those options will free (secondary when the row is off). Leaders in `line/hair`, size in `mono`, right-aligned. The row shows a risk tag only when a risky option is on. The chevron expands the row in place (chevron points down while open).
+2. **Receipt line** — **one row per app or system source**, never one per option: `[toggle] Google Chrome  1 of 15 on ........ 1.24 GiB  ›`. The detail counts the options that are on against the cleaner's total (`1 of 15 on`, `15 of 15 on`, `0 of 15 on`); it never lists them, because a browser has 11–15 options and names would not fit. A source with a single option shows what it holds instead (`312 items`); the size is what those options will free (secondary when the row is off). Leaders in `line/hair`, size in `mono`, right-aligned. The row shows a risk tag only when a risky option is on. The chevron expands the row in place (chevron points down while open).
    **The row toggle is derived from its options; it has no state of its own.** It is on when at least one option is on, off when none is. There is no mixed state: the count in the detail (`1 of 15 on`) already says how much is on, so a half-filled checkbox would only repeat it. Turning the row on restores the options that were on last time; the first time, it turns on the safe defaults (options with no risk tag). Turning the row off turns every option off. Turning the last option off turns the row off. The same rule makes the receipt and the hero total honest: a row can never look selected while it frees 0 B.
 2b. **Option line** — the options inside an expanded row: 32 px, `bg/raised`, indented under the app name, own toggle, label, leader, risk tag (always visible here, so the risk is known before switching it on), size. Options come from the CleanerML options of that cleaner. Receipt line and option line are one component, `SourceLine`, with a `Level` variant (Source / Option).
 3. **Receipt panel** — fixed right column with a zig-zag top edge (6 px) like a torn ticket. Before flushing it is a short receipt by category (never more than six lines), total in `figure/m`, full-width *Flush* button. During and after a flush it prints line by line per source; the sealed receipt is the record of what was deleted. The source list already shows every source, so the panel never repeats it.
@@ -102,7 +102,7 @@ No text is smaller than 12 px.
 9. **Segmented control** — adjacent options with a 1 px `line/strong` rule; the active one is inverted (`line/strong` fill, `text/inverse`). For real multi-choice settings only (e.g. units, theme). Built as the `Segment` component.
 10. **Highlighter** — on Done, the freed figure sits on an `accent/flush` band, like a marker on the ticket.
 11. **Category breakdown** — under the receipt lines: category, 4 px meter in its color, subtotal in `mono`.
-12. **Notice row** — `bg/sunken` strip with a risk tag, one sentence and an optional ghost action. Used for limitations the user can fix (e.g. a source that needs admin rights).
+12. **Notice row** — `bg/sunken` strip with a risk tag, one sentence and an optional ghost action. Used for limitations the user can fix (e.g. a source that needs admin rights: the action is *Restart as administrator*, see ADR 0008).
 
 ## 6. Screen architecture
 
@@ -164,7 +164,7 @@ Every entry maps to a BleachBit preference (`bleachbit/GuiPreferences.py`, `Opti
 | Section | Setting | Control | BleachBit |
 |---|---|---|---|
 | General | Theme: System / Paper / Ink | segmented | Dark mode (flushr adds "follow the system") |
-| General | Size units: IEC / SI | segmented | `units_iec` |
+| General | Size units: IEC / SI | segmented | `units_iec`. IEC (default) shows `KiB`/`MiB`/`GiB`, SI shows `kB`/`MB`/`GB`; the label always matches the math |
 | General | Language: Auto · English | select | Language (auto-detect) |
 | General | Remember window size and position | toggle, on | Remember window geometry |
 | Cleaning | Show only installed apps | toggle, on | Hide irrelevant cleaners (`auto_hide`) |
