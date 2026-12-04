@@ -33,7 +33,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | UI lint / types / tests | `pnpm lint`, `pnpm check`, `pnpm test` |
 | Format | `cargo fmt` and `pnpm format` |
 
-CI (`.github/workflows/ci.yml`) runs all of these; keep them green before committing.
+`pwsh scripts/ci.ps1` runs every gate locally (same as `.github/workflows/ci.yml`; `-Quick` skips `cargo deny` and the UI build). Keep it green before committing.
 
 ## Working agreements
 
@@ -41,7 +41,31 @@ CI (`.github/workflows/ci.yml`) runs all of these; keep them green before commit
 - **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `ci:`, `build:`), scoped by crate or area when useful (`feat(scan): …`).
 - **Crate boundaries:** `flushr-core` has no I/O. `unsafe` is denied everywhere; only the Windows OS layer of `flushr-clean` may allow it locally, with a `// SAFETY:` comment. No `unwrap`/`expect`/`panic` outside tests.
 - **Deletion safety:** every deletion goes through a reviewable `DeletionPlan`; never follow symlinks or junctions; protected system paths are refused; dry run uses the same plan.
+- **Destructive tests:** real deletions run only in temp dirs, fixtures, or Windows Sandbox (`scripts/sandbox/`). Against the developer's own machine: scans and dry runs only.
 - **Dependencies:** add them to `[workspace.dependencies]` in the root `Cargo.toml`, pinned to a minor version; check licenses with `cargo deny`.
+
+## Autonomous work (agreed with the owner, 2026-12-04)
+
+- **Flow per OpenSpec change:** branch `change/<name>` → propose → apply → `pwsh scripts/ci.ps1` green locally → PR → merge (squash) without waiting for remote CI or review → archive the change → close its issue and move it to Done on the project board (https://github.com/users/jtorregrosa/projects/1). The owner reviews merged PRs afterwards.
+- **Stop and ask before:** spending money, publishing anything (repo visibility, releases, announcements), or deleting real data. Everything else (including revisiting a design detail when implementation proves it wrong) is decided autonomously and recorded in the change's design.md or an ADR.
+
+## Product decisions (2026-12-04)
+
+| Topic | Decision |
+|---|---|
+| Deletion | Permanent delete (like BleachBit), not the Recycle Bin. Safety comes from dry run, the reviewable plan and hold-to-confirm. |
+| App running | Skip the source and show a notice (`Close Chrome to flush`). flushr never kills processes. |
+| Deep scan | Off by default; available only in Expert mode. |
+| Unsupported CleanerML commands (`json`, `ini`, `office_registrymodifications`, …) | Implemented in `flush-engine`; until then those options show as unavailable. |
+| Risk table and defaults | Built from CleanerML warnings and DESIGN.md §5; reviewed in the PR. |
+| winapp2.ini | Not bundled; downloaded on demand from the official repo when the user turns it on. |
+| Missing designs (first run, option side panel, admin notice row) | Designed in Figma by the agent following the system, before the UI change that needs them. |
+| Languages | English only in v1; all UI strings centralized for later translation. |
+| Size units | IEC (default) shows KiB/MiB/GiB, SI shows kB/MB/GB (#15). |
+| Admin rights | Start unelevated; *Restart as administrator* on demand (ADR 0008). |
+| Signing | v0.1 unsigned; decide before v1.0 (costs money → ask). |
+| Distribution | GitHub Releases + Tauri updater, semver. Repo goes public at v0.1.0 (ask first). |
+| Platform | Windows 10 22H2+ and Windows 11, x64 only. No telemetry; logs stay local. |
 
 ## Priorities
 
