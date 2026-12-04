@@ -93,7 +93,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         out.push('\n');
         out
     } else {
-        render_text(&report)
+        render_text(&report, crate::settings::current().general.units)
     };
     io::stdout().lock().write_all(out.as_bytes())?;
     Ok(if report.failures() > 0 {
@@ -159,7 +159,7 @@ fn selection(
     Ok(refs)
 }
 
-fn render_text(report: &FlushReport) -> String {
+fn render_text(report: &FlushReport, units: Units) -> String {
     let mut out = String::new();
     if report.dry_run {
         let _ = writeln!(out, "Dry run: nothing was deleted.");
@@ -173,7 +173,7 @@ fn render_text(report: &FlushReport) -> String {
             "{}/{}  {}  {} deleted",
             option.cleaner,
             option.option,
-            option.freed.display(Units::Iec),
+            option.freed.display(units),
             option.deleted
         );
         if !option.skipped.is_empty() {
@@ -193,7 +193,7 @@ fn render_text(report: &FlushReport) -> String {
     let _ = writeln!(
         out,
         "Total  {}  {} deleted",
-        report.freed().display(Units::Iec),
+        report.freed().display(units),
         report.deleted()
     );
     out
@@ -249,7 +249,7 @@ mod tests {
             ..FlushReport::default()
         };
         assert_eq!(
-            render_text(&report),
+            render_text(&report, flushr_core::size::Units::Iec),
             "Dry run: nothing was deleted.\ngoogle_chrome  skipped: chrome.exe is running\nTotal  0 B  0 deleted\n"
         );
     }

@@ -72,7 +72,11 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     let out = if args.json {
         render_json(&report, &rule_issues)?
     } else {
-        render_text(&report, &rule_issues)
+        render_text(
+            &report,
+            &rule_issues,
+            crate::settings::current().general.units,
+        )
     };
     io::stdout().lock().write_all(out.as_bytes())?;
     if args.timings {
@@ -106,7 +110,7 @@ fn selection(rules: &RuleSet, cleaners: &[String]) -> Result<Selection, String> 
         .map(Selection::Only)
 }
 
-fn render_text(report: &ScanReport, rule_issues: &[String]) -> String {
+fn render_text(report: &ScanReport, rule_issues: &[String], units: Units) -> String {
     let mut out = String::new();
     for option in &report.options {
         if option.items.is_empty() {
@@ -118,14 +122,14 @@ fn render_text(report: &ScanReport, rule_issues: &[String]) -> String {
             option.cleaner,
             option.option,
             option.files,
-            option.bytes.display(Units::Iec)
+            option.bytes.display(units)
         );
     }
     let _ = writeln!(
         out,
         "Total  {} files  {}",
         report.total_files(),
-        report.total_bytes().display(Units::Iec)
+        report.total_bytes().display(units)
     );
     let count = rule_issues.len() + report.issues.len();
     if count > 0 {
@@ -216,7 +220,7 @@ mod tests {
     #[test]
     fn text_skips_empty_options_and_lists_issues() {
         assert_eq!(
-            render_text(&report(), &[]),
+            render_text(&report(), &[], flushr_core::size::Units::Iec),
             "Total  0 files  0 B\n\n1 issues:\n  [demo/cache] %Nope%\\x: undefined\n"
         );
     }

@@ -9,6 +9,7 @@ mod cookies;
 mod flush;
 mod rules;
 mod scan;
+mod settings;
 mod winapp2;
 
 use std::process::ExitCode;
@@ -39,6 +40,8 @@ enum Command {
     Flush(flush::FlushArgs),
     /// List cookie hosts and edit the cookies to keep.
     Cookies(cookies::CookiesArgs),
+    /// Show, change (`set <key> <value>`) or reset the settings.
+    Settings(settings::SettingsArgs),
 }
 
 fn main() -> ExitCode {
@@ -60,6 +63,7 @@ fn main() -> ExitCode {
         Some(Command::Catalog(args)) => catalog::run(args),
         Some(Command::Flush(args)) => flush::run(args),
         Some(Command::Cookies(args)) => cookies::run(args),
+        Some(Command::Settings(args)) => settings::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {
