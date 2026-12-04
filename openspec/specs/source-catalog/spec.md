@@ -1,7 +1,7 @@
 # source-catalog Specification
 
 ## Purpose
-TBD - created by archiving change source-catalog. Update Purpose after archive.
+Turn the loaded cleaner rules into the user-facing source list: one source per cleaner with a category, a risk tag on options with real side effects, safe default selections, a derived row toggle, and hiding of sources that are not installed.
 
 ## Requirements
 
