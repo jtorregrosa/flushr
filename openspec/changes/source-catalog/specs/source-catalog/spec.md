@@ -1,0 +1,103 @@
+## ADDED Requirements
+
+### Requirement: One source per cleaner
+The catalog SHALL expose one source per loaded cleaner, with the cleaner id, its label, a category and its options in rule order. Sources SHALL be ordered by category (`system`, `browsers`, `apps`, `dev`, `media`, `other`) and then by label, case-insensitively.
+
+#### Scenario: Chrome is a browser source
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** source `google_chrome` has label `Google Chrome`, category `browsers`, and the same option ids as the cleaner
+
+#### Scenario: System comes first
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** the first source is `system`
+
+### Requirement: Options carry a risk tag only when there is a real side effect
+Each option SHALL carry at most one risk tag from `SIGNS OUT`, `LOSES TABS`, `LOSES DOWNLOADS`, `SLOW` and `IRREVERSIBLE`, with a level `caution` or `danger`, taken from the curated catalog data. Options without an entry SHALL carry no tag. The option's CleanerML warning text, when present, SHALL be exposed unchanged.
+
+#### Scenario: Passwords are dangerous
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** option `google_chrome/passwords` has tag `IRREVERSIBLE` with level `danger`
+
+#### Scenario: Cookies sign out
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** option `google_chrome/cookies` has tag `SIGNS OUT` with level `caution`
+
+#### Scenario: Cache has no tag
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** option `google_chrome/cache` has no risk tag
+
+### Requirement: Safe defaults
+An option SHALL be selected by default only when it has no risk tag, all of its actions are supported, it does not need administrator rights and it is not Expert-only.
+
+#### Scenario: Default selection of Chrome
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** `google_chrome/crash_reports` is on by default and `google_chrome/cookies`, `google_chrome/passwords` and `google_chrome/cache` (one of its actions is unsupported) are off
+
+#### Scenario: Administrator-only option
+- **WHEN** an option is marked as needing administrator rights
+- **THEN** it is off by default even without a risk tag
+
+#### Scenario: Unsupported option
+- **WHEN** an option contains an action whose command is unsupported
+- **THEN** it is off by default and marked unsupported
+
+### Requirement: Catalog data stays complete
+Building the catalog from the shipped rules SHALL report no issues: every cleaner MUST have a category, every option with a CleanerML warning MUST have a risk entry, and every catalog entry MUST name an existing cleaner or option. Building from other rules SHALL report each gap as an issue and fall back to category `other` and no tag.
+
+#### Scenario: Shipped data is complete
+- **WHEN** the catalog is built from the shipped rules and catalog data
+- **THEN** the issue list is empty
+
+#### Scenario: Unknown cleaner
+- **WHEN** a rule set contains cleaner `demo` that the catalog data does not list
+- **THEN** source `demo` has category `other` and an issue names `demo`
+
+#### Scenario: Stale entry
+- **WHEN** the catalog data has a risk entry for an option that no loaded cleaner has
+- **THEN** an issue names that entry
+
+### Requirement: Row toggle is derived from options
+A source row SHALL be on exactly when at least one of its options is selected. Turning a row on SHALL select the options remembered when it was last turned off, else the safe defaults, else every supported option. Turning a row off SHALL deselect and remember every selected option.
+
+#### Scenario: First time on
+- **WHEN** the user turns on a source row that has never been changed and whose defaults are `cache` and `history`
+- **THEN** exactly `cache` and `history` are selected
+
+#### Scenario: Restores last selection
+- **GIVEN** a source with `cache` and `cookies` selected
+- **WHEN** the user turns the row off and then on again
+- **THEN** exactly `cache` and `cookies` are selected
+
+#### Scenario: Last option off
+- **WHEN** the user deselects the only selected option of a source
+- **THEN** the row is off
+
+#### Scenario: Detail text
+- **WHEN** a source has 15 options and 1 is selected
+- **THEN** its detail reads `1 of 15 on`
+
+### Requirement: Unsupported options cannot be selected
+Selecting an option that is marked unsupported SHALL have no effect.
+
+#### Scenario: Selecting an unsupported option
+- **WHEN** the user selects an unsupported option
+- **THEN** the source selection is unchanged
+
+### Requirement: Absent sources can be hidden
+A source SHALL be present when the last scan found at least one item for any of its options. When *Show only installed apps* is on, sources that are not present SHALL be hidden, except `system`, which is always shown. Expert-only sources SHALL be hidden unless Expert mode is on.
+
+#### Scenario: App not installed
+- **GIVEN** *Show only installed apps* is on
+- **WHEN** the scan found no items for any option of `opera`
+- **THEN** `opera` is not in the visible sources
+
+#### Scenario: Expert-only source
+- **WHEN** Expert mode is off
+- **THEN** source `deepscan` is not visible
+
+### Requirement: Catalog can be inspected from the command line
+The `flushr catalog` command SHALL list the sources grouped by category with each option's id, label, risk tag and level, default state and unsupported/administrator/Expert markers, and print any catalog issues. `--json` SHALL print the same as JSON. It SHALL exit with a non-zero status when the catalog reports issues.
+
+#### Scenario: Listing the catalog
+- **WHEN** the user runs `flushr catalog --json`
+- **THEN** the output contains source `google_chrome` in category `browsers` with option `passwords` tagged `IRREVERSIBLE` and the process exits with status 0

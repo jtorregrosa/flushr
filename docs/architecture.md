@@ -18,7 +18,7 @@ flowchart TD
 
 | Crate | Responsibility | May depend on | I/O |
 |---|---|---|---|
-| `flushr-core` | Domain types: byte sizes, rule model, sources, selections, `DeletionPlan`, risk kinds. Pure functions. | `serde`, `regex`, `thiserror` | none |
+| `flushr-core` | Domain types: byte sizes, rule model, source catalog (categories, risk tags, safe defaults from the embedded `catalog.toml`), selections, `DeletionPlan`. Pure functions. | `serde`, `regex`, `thiserror`, `toml` | none |
 | `flushr-cleanerml` | Parse the embedded CleanerML files into the core rule model. | core, `quick-xml` | none (data is embedded) |
 | `flushr-winapp2` | Parse winapp2.ini into the core rule model. | core | reads the community file |
 | `flushr-scan` | Resolve variables, environment, globs and registry values; walk the file system (options and sub-folders in parallel, links never followed); list and measure what each option would affect. Its item lists feed the `DeletionPlan` built by `flush-engine`. Cancellable, streams progress. | core, `rayon`, `glob`, `crossbeam-channel`, `directories`, `winreg` | read-only |

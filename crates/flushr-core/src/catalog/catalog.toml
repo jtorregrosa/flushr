@@ -1,0 +1,374 @@
+# Curated catalog data: one table per cleaner id.
+#
+#   category = "system" | "browsers" | "apps" | "dev" | "media" | "other"   (required)
+#   admin    = true    every option needs administrator rights (ADR 0008)
+#   expert   = true    the source is only shown in Expert mode
+#   options.<id> = { risk = "<TAG>", level = "caution" | "danger", admin = true }
+#
+# Tags (DESIGN.md, Risk tags): SIGNS OUT, LOSES TABS, LOSES DOWNLOADS, SLOW, IRREVERSIBLE.
+# `danger` is for passwords, chat logs, recordings, backups and quarantine; `caution` otherwise.
+# Plain history, cache, logs, MRU lists and crash reports carry no tag.
+# Every option with a CleanerML <warning> needs an entry here; `{}` records "reviewed, no tag".
+# `flushr catalog` and the tests in crates/flushr-cli/tests/catalog.rs check completeness.
+
+# --- System -----------------------------------------------------------------------------
+
+[system]
+category = "system"
+options.windows_tmp = { admin = true }
+options.logs = { admin = true }
+options.memory_dump = { admin = true }
+options.prefetch = { risk = "SLOW", level = "caution", admin = true }
+
+[windows_defender]
+category = "system"
+admin = true
+options.quarantine = { risk = "IRREVERSIBLE", level = "danger" }
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+
+[windows_explorer]
+category = "system"
+options.recent_documents = { risk = "IRREVERSIBLE", level = "caution" }
+options.shellbags = { risk = "IRREVERSIBLE", level = "caution" }
+options.thumbnails = { risk = "SLOW", level = "caution" }
+
+# --- Browsers ---------------------------------------------------------------------------
+
+[brave]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.search_engines = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[chromium]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.search_engines = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[google_chrome]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.search_engines = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[helium]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.search_engines = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[microsoft_edge]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.search_engines = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[opera]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[vivaldi]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.sync = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.form_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[firefox]
+category = "browsers"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[librewolf]
+category = "browsers"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[palemoon]
+category = "browsers"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[waterfox]
+category = "browsers"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[zen]
+category = "browsers"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.site_data = { risk = "SIGNS OUT", level = "caution" }
+options.session = { risk = "LOSES TABS", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+options.site_preferences = { risk = "IRREVERSIBLE", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[seamonkey]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.chat_logs = { risk = "IRREVERSIBLE", level = "danger" }
+
+[safari_windows]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[internet_explorer]
+category = "browsers"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.forms = { risk = "IRREVERSIBLE", level = "caution" }
+
+[google_toolbar]
+category = "browsers"
+
+# --- Apps -------------------------------------------------------------------------------
+
+[adobe_reader]
+category = "apps"
+
+[amule]
+category = "apps"
+options.known_files = { risk = "IRREVERSIBLE", level = "caution" }
+options.known_clients = { risk = "IRREVERSIBLE", level = "caution" }
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+
+[discord]
+category = "apps"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[filezilla]
+category = "apps"
+
+[google_earth]
+category = "apps"
+
+[hexchat]
+category = "apps"
+options.logs = { risk = "IRREVERSIBLE", level = "danger" }
+
+[libreoffice]
+category = "apps"
+
+[microsoft_office]
+category = "apps"
+
+[openoffice]
+category = "apps"
+
+[paint]
+category = "apps"
+
+[pidgin]
+category = "apps"
+options.logs = { risk = "IRREVERSIBLE", level = "danger" }
+
+[skype]
+category = "apps"
+options.chat_logs = { risk = "IRREVERSIBLE", level = "danger" }
+
+[slack]
+category = "apps"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[smartftp]
+category = "apps"
+
+[teamviewer]
+category = "apps"
+
+[thunderbird]
+category = "apps"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+options.index = { risk = "SLOW", level = "caution" }
+options.sessionjson = { risk = "LOSES TABS", level = "caution" }
+options.passwords = { risk = "IRREVERSIBLE", level = "danger" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[vuze]
+category = "apps"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+
+[winrar]
+category = "apps"
+
+[winzip]
+category = "apps"
+
+[wordpad]
+category = "apps"
+
+[yahoo_messenger]
+category = "apps"
+options.chat_logs = { risk = "IRREVERSIBLE", level = "danger" }
+
+[zoom]
+category = "apps"
+options.recordings = { risk = "IRREVERSIBLE", level = "danger" }
+
+# --- Dev --------------------------------------------------------------------------------
+
+[android_studio]
+category = "dev"
+options.gradle_cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[claude]
+category = "dev"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.file_history = { risk = "IRREVERSIBLE", level = "caution" }
+options.memory = { risk = "IRREVERSIBLE", level = "danger" }
+options.session = { risk = "IRREVERSIBLE", level = "caution" }
+
+[deepscan]
+category = "dev"
+expert = true
+options.angular = { risk = "SLOW", level = "caution" }
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+options.ds_store = { risk = "SLOW", level = "caution" }
+options.node_modules = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.venv = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.pycache = { risk = "SLOW", level = "caution" }
+options.thumbs_db = { risk = "SLOW", level = "caution" }
+options.tmp = { risk = "SLOW", level = "caution" }
+options.vim_swap_user = { risk = "SLOW", level = "caution" }
+
+[docker]
+category = "dev"
+options.session = { risk = "IRREVERSIBLE", level = "caution" }
+
+[midnightcommander]
+category = "dev"
+
+[octave]
+category = "dev"
+
+[python]
+category = "dev"
+
+[tortoisesvn]
+category = "dev"
+
+[vim]
+category = "dev"
+
+[vscode]
+category = "dev"
+options.backup = { risk = "IRREVERSIBLE", level = "danger" }
+
+# --- Media ------------------------------------------------------------------------------
+
+[gimp]
+category = "media"
+
+[gpodder]
+category = "media"
+options.downloaded_podcasts = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.vacuum = { risk = "SLOW", level = "caution" }
+
+[miro]
+category = "media"
+
+[realplayer]
+category = "media"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+
+[vlc]
+category = "media"
+
+[winamp]
+category = "media"
+
+[windows_media_player]
+category = "media"
+
+# --- Other ------------------------------------------------------------------------------
+
+[flash]
+category = "other"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+
+[hippo_opensim_viewer]
+category = "other"
+
+[java]
+category = "other"
+
+[screenlets]
+category = "other"
+
+[secondlife_viewer]
+category = "other"
+
+[silverlight]
+category = "other"
+options.cookies = { risk = "SIGNS OUT", level = "caution" }
+
+[warzone2100]
+category = "other"

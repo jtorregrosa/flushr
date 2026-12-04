@@ -75,8 +75,34 @@ fn shipped_rules_load_cleanly() {
     let (rules, report) = load_embedded();
     assert!(report.is_empty(), "{:#?}", report.issues);
     assert!(!rules.cleaners.is_empty());
-    assert!(rules.cleaners.len() <= 64, "only Windows cleaners are kept");
+    // 64 Windows cleaners from the vendored corpus plus flushr's `system`.
+    assert!(rules.cleaners.len() <= 65, "only Windows cleaners are kept");
     assert!(rules.cleaners.windows(2).all(|w| w[0].id < w[1].id));
+}
+
+#[test]
+fn shipped_rules_include_the_authored_system_cleaner() {
+    let (rules, _) = load_embedded();
+    let system = rules.cleaner("system").expect("system cleaner");
+    assert_eq!(system.label, "System");
+    let ids: Vec<&str> = system.options.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "tmp",
+            "windows_tmp",
+            "logs",
+            "memory_dump",
+            "prefetch",
+            "muicache"
+        ]
+    );
+    assert!(
+        system
+            .options
+            .iter()
+            .all(|o| o.unsupported_commands().is_empty())
+    );
 }
 
 #[test]

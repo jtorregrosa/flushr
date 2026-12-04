@@ -113,9 +113,11 @@ mod tests {
     use super::embedded_files;
 
     #[test]
-    fn embeds_the_pinned_corpus_sorted() {
+    fn embeds_the_pinned_corpus_and_authored_rules_sorted() {
         let files = embedded_files();
-        assert_eq!(files.len(), 108);
+        // 108 vendored BleachBit files plus `system.xml`.
+        assert_eq!(files.len(), 109);
+        assert!(files.iter().any(|(name, _)| *name == "system.xml"));
         assert!(files.windows(2).all(|w| w[0].0 < w[1].0));
         assert!(files.iter().all(|(name, src)| {
             std::path::Path::new(name)

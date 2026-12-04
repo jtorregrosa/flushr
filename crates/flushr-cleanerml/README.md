@@ -21,9 +21,16 @@ in `tests/snapshots/` and accept it with `cargo insta review` (or rerun with
 `INSTA_UPDATE=always`). If the corpus test reports rejected rules, fix the parser or decide
 explicitly how to handle the new construct before merging.
 
+## flushr-authored rules
+
+`rules/*.xml` holds CleanerML written for flushr itself, such as `system.xml` (the *System*
+source: temporary files, logs, memory dumps, prefetch, MUI cache). The sync script never
+touches this folder, so edit these files by hand. A file name may exist in only one of the
+two folders; the build fails on a duplicate.
+
 ## How the files are used
 
-`build.rs` embeds every `cleaners/*.xml` with `include_str!`. At startup `load_embedded()`
+`build.rs` embeds every `cleaners/*.xml` and `rules/*.xml` with `include_str!`. At startup `load_embedded()`
 parses them, keeps only rules for Windows, and returns a `RuleSet` plus a `LoadReport` of
 anything rejected. Nothing is read from disk at runtime.
 
