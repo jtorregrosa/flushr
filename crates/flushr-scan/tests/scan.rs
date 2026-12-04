@@ -97,6 +97,30 @@ fn walk_measures_files_and_leaves_them_in_place() {
 }
 
 #[test]
+fn present_cleaners_are_those_that_found_something() {
+    let dir = cache_tree();
+    let cleaner = |id: &str, path: &str| {
+        format!(
+            r#"<cleaner id="{id}"><label>{id}</label>{}</cleaner>"#,
+            option(
+                "cache",
+                &format!(r#"<action command="delete" search="walk.all" path="{path}"/>"#)
+            )
+        )
+    };
+    let found = cleaner("found", r"%LocalAppData%\App\Cache");
+    let absent = cleaner("absent", r"%LocalAppData%\Missing");
+    let (rules, load) = flushr_cleanerml::load([
+        ("found.xml", found.as_str()),
+        ("absent.xml", absent.as_str()),
+    ]);
+    assert_eq!(load.issues, Vec::new());
+    let report = scan(&rules, dir.path());
+    let present: Vec<_> = report.present_cleaners().into_iter().collect();
+    assert_eq!(present, vec![CleanerId::new("found")]);
+}
+
+#[test]
 fn glob_variables_expand_to_every_combination() {
     let dir = TempDir::new().unwrap();
     write(&dir.path().join(r"Browser\Default\Cache\x"), 10);

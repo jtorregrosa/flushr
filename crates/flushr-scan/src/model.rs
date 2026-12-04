@@ -1,5 +1,6 @@
 //! Scan requests, results and progress events.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -70,6 +71,17 @@ impl ScanReport {
     #[must_use]
     pub fn total_files(&self) -> u64 {
         self.options.iter().map(|option| option.files).sum()
+    }
+
+    /// Cleaners for which at least one option found something: the sources the
+    /// catalog treats as installed (`Catalog::visible`).
+    #[must_use]
+    pub fn present_cleaners(&self) -> BTreeSet<CleanerId> {
+        self.options
+            .iter()
+            .filter(|option| !option.items.is_empty())
+            .map(|option| option.cleaner.clone())
+            .collect()
     }
 }
 

@@ -4,6 +4,7 @@
 //! engine as the desktop app. Subcommands land with the feature changes that implement them.
 #![forbid(unsafe_code)]
 
+mod catalog;
 mod rules;
 mod scan;
 
@@ -29,6 +30,8 @@ enum Command {
     Rules(rules::RulesArgs),
     /// Measure what the rules would affect on this machine. Reads only; deletes nothing.
     Scan(scan::ScanArgs),
+    /// List the sources with their category, risk tags and safe defaults.
+    Catalog(catalog::CatalogArgs),
 }
 
 fn main() -> ExitCode {
@@ -47,6 +50,7 @@ fn main() -> ExitCode {
     let result = match &cli.command {
         Some(Command::Rules(args)) => rules::run(args),
         Some(Command::Scan(args)) => scan::run(args),
+        Some(Command::Catalog(args)) => catalog::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {

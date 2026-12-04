@@ -251,6 +251,13 @@ smartftp
   mru
   cache
   log
+system
+  tmp
+  windows_tmp
+  logs
+  memory_dump
+  prefetch
+  muicache
 teamviewer
   logs
   mru

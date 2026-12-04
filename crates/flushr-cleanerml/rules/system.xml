@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr. Ports the file-based Windows options of BleachBit's
+hard-coded System cleaner (Cleaner.py) to CleanerML. Options that need
+native code (Recycle Bin, DNS cache, clipboard, Windows Update) are not
+expressible here.
+
+-->
+<cleaner id="system" os="windows">
+  <label>System</label>
+  <description>The operating system</description>
+  <option id="tmp">
+    <label>Temporary files</label>
+    <description>Delete your temporary files</description>
+    <!-- Keep the Low integrity folder itself, clean its contents. -->
+    <action command="delete" search="walk.all" path="%Temp%" nwholeregex="\\Temp\\Low$"/>
+  </option>
+  <option id="windows_tmp">
+    <label>Windows temporary files</label>
+    <description>Delete temporary files shared by every account</description>
+    <action command="delete" search="walk.all" path="%WinDir%\Temp"/>
+  </option>
+  <option id="logs">
+    <label>Logs</label>
+    <description>Delete error reports and Windows log files</description>
+    <action command="delete" search="glob" path="%LocalAppData%\Microsoft\Windows\WER\ReportArchive\*\*"/>
+    <action command="delete" search="glob" path="%LocalAppData%\Microsoft\Windows\WER\ReportQueue\*\*"/>
+    <action command="delete" search="glob" path="%ProgramData%\Microsoft\Windows\WER\ReportArchive\*\*"/>
+    <action command="delete" search="glob" path="%ProgramData%\Microsoft\Windows\WER\ReportQueue\*\*"/>
+    <action command="delete" search="glob" path="%WinDir%\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\Debug\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\Debug\UserMode\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\Microsoft.NET\Framework\*\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\security\logs\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\security\logs\*.old"/>
+    <action command="delete" search="glob" path="%WinDir%\SoftwareDistribution\*.log"/>
+    <action command="delete" search="glob" path="%WinDir%\SoftwareDistribution\DataStore\Logs\*"/>
+    <action command="delete" search="file" path="%WindowsSystem%\TZLog.log"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\LogFiles\AIT\AitEventLog.etl.???"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\LogFiles\Firewall\pfirewall.log*"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\LogFiles\Scm\SCM.EVM*"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\LogFiles\WMI\Terminal*.etl"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\LogFiles\WMI\RTBackup\EtwRT.*etl"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\wbem\Logs\*.lo_"/>
+    <action command="delete" search="glob" path="%WindowsSystem%\wbem\Logs\*.log"/>
+  </option>
+  <option id="memory_dump">
+    <label>Memory dump</label>
+    <description>Delete the files Windows writes when it crashes</description>
+    <action command="delete" search="file" path="%WinDir%\memory.dmp"/>
+    <action command="delete" search="glob" path="%WinDir%\Minidump\*.dmp"/>
+  </option>
+  <option id="prefetch">
+    <label>Prefetch</label>
+    <description>Delete the cache Windows uses to start programs faster</description>
+    <warning>Programs start more slowly the first time after cleaning.</warning>
+    <action command="delete" search="glob" path="%WinDir%\Prefetch\*.pf"/>
+  </option>
+  <option id="muicache">
+    <label>MUICache</label>
+    <description>Delete the cache of program names shown by the shell</description>
+    <action command="winreg" path="HKCU\Software\Microsoft\Windows\ShellNoRoam\MUICache"/>
+    <action command="winreg" path="HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"/>
+  </option>
+</cleaner>
