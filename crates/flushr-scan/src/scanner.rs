@@ -4,13 +4,15 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crossbeam_channel::Sender;
-use flushr_core::rules::{Action, ActionKind, Cleaner, CleanerOption, RuleSet, Search, VarValue};
+use flushr_core::rules::{
+    Action, ActionKind, Cleaner, CleanerOption, Detection, RuleSet, Search, VarValue,
+};
 use flushr_core::size::ByteSize;
 use rayon::prelude::*;
 
 use crate::env::Environment;
 use crate::expand::{VarValues, expand, expand_text, normalize};
-use crate::filter::keep;
+use crate::filter::{Excluded, excluded, keep};
 use crate::model::{
     CancelToken, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
     ScanReport, ScanRequest, Target,
@@ -205,7 +207,14 @@ impl<'r> Scanner<'r> {
             .into_iter()
             .map(str::to_owned)
             .collect();
-        let status = if unsupported.is_empty() {
+        let status = if !unsupported.is_empty() {
+            OptionStatus::Unsupported {
+                commands: unsupported,
+            }
+        } else if !self.detected(option, vars, cancel) {
+            // Not installed: nothing to measure and nothing to report.
+            OptionStatus::Complete
+        } else {
             let mut searcher = Searcher::new(cancel);
             for action in &option.actions {
                 if cancel.is_cancelled() {
@@ -228,10 +237,6 @@ impl<'r> Scanner<'r> {
                     }),
             );
             OptionStatus::Complete
-        } else {
-            OptionStatus::Unsupported {
-                commands: unsupported,
-            }
         };
 
         let items = collector.items;
@@ -308,8 +313,13 @@ impl<'r> Scanner<'r> {
             }
             return;
         }
+        let Some(exclusions) = self.exclusions(action, vars, searcher) else {
+            return;
+        };
         let mut emit = |found: Found| {
-            if keep(&action.filter, &found.path, found.kind) {
+            if keep(&action.filter, &found.path, found.kind)
+                && !excluded(&exclusions, &found.path, found.kind)
+            {
                 collector.push(Item {
                     target: Target::Path { path: found.path },
                     kind: found.kind,
@@ -332,6 +342,60 @@ impl<'r> Scanner<'r> {
                 Some(Search::Deep) | None => {}
             }
         }
+    }
+
+    /// Whether the option's application is present: always when it has no detection entries,
+    /// otherwise when any entry matches. Failures to evaluate an entry count as no match.
+    fn detected(&self, option: &CleanerOption, vars: &VarValues, cancel: &CancelToken) -> bool {
+        if option.detect.is_empty() {
+            return true;
+        }
+        option.detect.iter().any(|detection| match detection {
+            Detection::RegistryKey(raw) => {
+                RegKeyPath::parse(raw).is_ok_and(|key| self.registry.key_exists(&key))
+            }
+            Detection::Path(template) => expand(template, vars, &self.env).is_ok_and(|expanded| {
+                expanded.iter().any(|path| {
+                    let mut found = false;
+                    Searcher::new(cancel).glob(&path.pattern, &mut |_| found = true);
+                    found
+                })
+            }),
+        })
+    }
+
+    /// Expands and compiles the action's exclusions. An exclusion that cannot be expanded
+    /// makes the whole action unsafe to scan: it is reported and the action skipped (`None`).
+    fn exclusions<'a>(
+        &self,
+        action: &'a Action,
+        vars: &VarValues,
+        searcher: &mut Searcher<'_>,
+    ) -> Option<Vec<Excluded<'a>>> {
+        let mut compiled = Vec::new();
+        for exclusion in &action.filter.exclude {
+            let raw = exclusion.path.raw();
+            let expanded = match expand(&exclusion.path, vars, &self.env) {
+                Ok(expanded) => expanded,
+                Err(error) => {
+                    searcher.problems.push((raw.to_owned(), error.to_string()));
+                    return None;
+                }
+            };
+            for path in expanded {
+                match glob::Pattern::new(&path.pattern) {
+                    Ok(pattern) => compiled.push(Excluded {
+                        path: pattern,
+                        names: &exclusion.names,
+                    }),
+                    Err(error) => {
+                        searcher.problems.push((raw.to_owned(), error.to_string()));
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(compiled)
     }
 
     fn registry_item(

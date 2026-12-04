@@ -68,6 +68,38 @@ fn chrome_is_a_browser_with_risky_options_off() {
 }
 
 #[test]
+fn winapp2_sources_join_the_catalog() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/winapp2.ini");
+    let output = Command::new(env!("CARGO_BIN_EXE_flushr"))
+        .args(["catalog", "--json", "--winapp2", fixture])
+        .output()
+        .expect("flushr runs");
+    // The fixture has one faulty entry, so the command reports it and fails.
+    assert_eq!(output.status.code(), Some(1));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).expect("valid JSON");
+
+    let source = json["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .find(|s| s["id"] == "winapp2_fixture_browser")
+        .expect("community source");
+    assert_eq!(source["community"], true);
+    assert_eq!(source["category"], "browsers");
+    assert_eq!(source["options"][0]["defaultOn"], false);
+
+    assert_eq!(json["skipped"][0]["cleaner"], "google_chrome");
+    let issues = json["issues"].as_array().expect("issues");
+    assert_eq!(issues.len(), 1);
+    assert!(
+        issues[0]
+            .as_str()
+            .is_some_and(|i| i.starts_with("winapp2.ini:") && i.contains("[Broken *]")),
+        "{issues:?}"
+    );
+}
+
+#[test]
 fn deepscan_is_expert_only() {
     let (json, _) = catalog_json();
     let node_modules = option(&json, "deepscan", "node_modules");

@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -12,6 +13,8 @@ use flushr_scan::{
     CancelToken, Environment, OptionRef, OptionStatus, ScanReport, ScanRequest, Scanner, Selection,
     system_registry,
 };
+
+use crate::winapp2;
 
 /// Arguments of `flushr scan`.
 #[derive(Debug, Args)]
@@ -25,11 +28,27 @@ pub(crate) struct ScanArgs {
     /// Print how long the scan took (to stderr).
     #[arg(long)]
     timings: bool,
+    /// Also scan the community sources of this winapp2.ini file.
+    #[arg(long, value_name = "FILE")]
+    winapp2: Option<PathBuf>,
 }
 
-/// Runs the command. Exits with status 2 when a `--cleaner` id is unknown.
+/// Runs the command. Exits with status 2 when a `--cleaner` id is unknown or the winapp2 file
+/// cannot be read.
 pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
-    let (rules, _) = flushr_cleanerml::load_embedded();
+    let (mut rules, _) = flushr_cleanerml::load_embedded();
+    let mut rule_issues = Vec::new();
+    if let Some(path) = &args.winapp2 {
+        let community = match winapp2::read(path, &rules) {
+            Ok(community) => community,
+            Err(message) => {
+                writeln!(io::stderr().lock(), "{message}")?;
+                return Ok(ExitCode::from(2));
+            }
+        };
+        rule_issues = winapp2::issue_messages(&community);
+        rules.merge(community.rules);
+    }
     let selection = match selection(&rules, &args.cleaners) {
         Ok(selection) => selection,
         Err(unknown) => {
@@ -51,9 +70,9 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     let elapsed = started.elapsed();
 
     let out = if args.json {
-        render_json(&report)?
+        render_json(&report, &rule_issues)?
     } else {
-        render_text(&report)
+        render_text(&report, &rule_issues)
     };
     io::stdout().lock().write_all(out.as_bytes())?;
     if args.timings {
@@ -87,7 +106,7 @@ fn selection(rules: &RuleSet, cleaners: &[String]) -> Result<Selection, String> 
         .map(Selection::Only)
 }
 
-fn render_text(report: &ScanReport) -> String {
+fn render_text(report: &ScanReport, rule_issues: &[String]) -> String {
     let mut out = String::new();
     for option in &report.options {
         if option.items.is_empty() {
@@ -108,8 +127,12 @@ fn render_text(report: &ScanReport) -> String {
         report.total_files(),
         report.total_bytes().display(Units::Iec)
     );
-    if !report.issues.is_empty() {
-        let _ = writeln!(out, "\n{} issues:", report.issues.len());
+    let count = rule_issues.len() + report.issues.len();
+    if count > 0 {
+        let _ = writeln!(out, "\n{count} issues:");
+        for issue in rule_issues {
+            let _ = writeln!(out, "  {issue}");
+        }
         for issue in &report.issues {
             let scope = match &issue.option {
                 Some(option) => format!("{}/{option}", issue.cleaner),
@@ -121,7 +144,7 @@ fn render_text(report: &ScanReport) -> String {
     out
 }
 
-fn render_json(report: &ScanReport) -> io::Result<String> {
+fn render_json(report: &ScanReport, rule_issues: &[String]) -> io::Result<String> {
     let options: Vec<_> = report
         .options
         .iter()
@@ -156,6 +179,7 @@ fn render_json(report: &ScanReport) -> io::Result<String> {
         "options": options,
         "total": { "files": report.total_files(), "bytes": report.total_bytes() },
         "issues": issues,
+        "ruleIssues": rule_issues,
     }))
     .map_err(io::Error::other)?;
     out.push('\n');
@@ -192,7 +216,7 @@ mod tests {
     #[test]
     fn text_skips_empty_options_and_lists_issues() {
         assert_eq!(
-            render_text(&report()),
+            render_text(&report(), &[]),
             "Total  0 files  0 B\n\n1 issues:\n  [demo/cache] %Nope%\\x: undefined\n"
         );
     }
@@ -200,7 +224,7 @@ mod tests {
     #[test]
     fn json_shape() {
         let json: serde_json::Value =
-            serde_json::from_str(&render_json(&report()).unwrap()).unwrap();
+            serde_json::from_str(&render_json(&report(), &[]).unwrap()).unwrap();
         assert_eq!(json["options"][0]["option"], "cache");
         assert_eq!(json["total"]["bytes"], 0);
         assert_eq!(json["issues"][0]["path"], r"%Nope%\x");

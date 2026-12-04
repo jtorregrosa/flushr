@@ -10,6 +10,12 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+flushr-core.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flushr-cleanerml.workspace = true
 
 [lints]
 workspace = true

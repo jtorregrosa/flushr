@@ -1190,7 +1190,9 @@ dependencies = [
  "flushr-cleanerml",
  "flushr-core",
  "flushr-scan",
+ "flushr-winapp2",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]
@@ -1229,6 +1231,12 @@ version = "0.1.0"
 [[package]]
 name = "flushr-winapp2"
 version = "0.1.0"
+dependencies = [
+ "flushr-cleanerml",
+ "flushr-core",
+ "regex",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "fnv"

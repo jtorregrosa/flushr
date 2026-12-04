@@ -181,9 +181,12 @@ Irreversible, Caution })`, `admin = false`, `expert = false`, `supported` as usu
 
 `catalog` and `scan` get `--winapp2 <FILE>`. They read the file (an error → exit 2 with `cannot
 read <file>: …`), decode it (→ exit 2) and `load` it against the shipped rules. `catalog` adds
-the community sources and prints the issues as `winapp2.ini:<line> [<entry>]: <reason>`. It
-prints a skipped count in text mode and lists the skipped sources in JSON. `scan` merges the
-rule set into the shipped one. In both commands, `--cleaner` accepts community ids.
+the community sources, marks them `[community]` in text mode and prints the issues as
+`winapp2.ini:<line> [<entry>]: <reason>`. It prints a skipped count in text mode and lists the
+skipped sources in JSON. `scan` merges the rule set into the shipped one, so `--cleaner` accepts
+community ids. Its text output lists the winapp2 issues first under the shared issue heading;
+its JSON keeps them apart in a `ruleIssues` array of strings, because they have a line and entry
+rather than a cleaner, option and path.
 
 ### D9 Tests
 
@@ -193,8 +196,10 @@ table-driven over the FileKey matrix, RegKey, ExcludeKey, detection and the path
 one test for each error reason. Grouping and dedupe tests use a small shipped `RuleSet` built
 with `flushr-cleanerml`. Scanner integration tests cover detection and exclusions with temp
 folders and `MemoryRegistry`. The catalog tests cover community sources. An ignored test reads
-the file named by `FLUSHR_WINAPP2` and asserts zero issues. It is run locally against the
-current upstream file and the numbers go in the PR.
+the file named by `FLUSHR_WINAPP2` and prints the counts and every issue; it does not assert
+zero issues, because the upstream file has a few genuine faults (version 261121: a `FileKey`
+without a pattern part and two paths starting `%Package\`, which is not a variable). It is run
+locally against the current upstream file and the numbers go in the PR.
 
 ## Risks / Trade-offs
 

@@ -7,6 +7,7 @@
 mod catalog;
 mod rules;
 mod scan;
+mod winapp2;
 
 use std::process::ExitCode;
 

@@ -11,6 +11,8 @@
 mod data;
 mod selection;
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 pub use data::{
@@ -58,6 +60,8 @@ pub struct Source {
     pub category: Category,
     /// The whole source is only shown in Expert mode.
     pub expert: bool,
+    /// Comes from community winapp2.ini rules rather than the shipped rules.
+    pub community: bool,
     /// Options in rule order.
     pub options: Vec<SourceOption>,
 }
@@ -173,6 +177,7 @@ impl Catalog {
                 label: cleaner.label.clone(),
                 category: entry.map_or(Category::Other, |e| e.category),
                 expert,
+                community: false,
                 options,
             });
         }
@@ -185,8 +190,57 @@ impl Catalog {
             }
         }
 
-        sources.sort_by_cached_key(|s| (s.category, s.label.to_lowercase(), s.id.clone()));
-        (Self { sources }, issues)
+        let mut catalog = Self { sources };
+        catalog.sort();
+        (catalog, issues)
+    }
+
+    /// Adds community cleaners (from winapp2.ini) as sources.
+    ///
+    /// Community sources are not reviewed, so they never raise catalog issues and none of
+    /// their options is on by default. An option with a warning is tagged
+    /// `IRREVERSIBLE` (caution); a cleaner missing from `categories` is listed under
+    /// [`Category::Other`]. Cleaners whose id is already listed are ignored.
+    pub fn add_community(&mut self, rules: &RuleSet, categories: &BTreeMap<CleanerId, Category>) {
+        for cleaner in &rules.cleaners {
+            if self.source(cleaner.id.as_str()).is_some() {
+                continue;
+            }
+            let options = cleaner
+                .options
+                .iter()
+                .map(|option| SourceOption {
+                    id: option.id.clone(),
+                    label: option.label.clone(),
+                    warning: option.warning.clone(),
+                    risk: option.warning.as_ref().map(|_| Risk {
+                        tag: RiskTag::Irreversible,
+                        level: RiskLevel::Caution,
+                    }),
+                    admin: false,
+                    expert: false,
+                    supported: option.unsupported_commands().is_empty(),
+                    default_on: false,
+                })
+                .collect();
+            self.sources.push(Source {
+                id: cleaner.id.clone(),
+                label: cleaner.label.clone(),
+                category: categories
+                    .get(&cleaner.id)
+                    .copied()
+                    .unwrap_or(Category::Other),
+                expert: false,
+                community: true,
+                options,
+            });
+        }
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        self.sources
+            .sort_by_cached_key(|s| (s.category, s.label.to_lowercase(), s.id.clone()));
     }
 
     /// Finds a source by cleaner id.
@@ -220,7 +274,7 @@ const SYSTEM: &str = "system";
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
     use crate::rules::{Action, ActionKind, Cleaner, CleanerOption, Filter, Search};
@@ -241,6 +295,7 @@ pub(crate) mod tests {
             label: id.to_uppercase(),
             description: String::new(),
             warning: warning.map(str::to_owned),
+            detect: Vec::new(),
             actions: vec![action(kind)],
         }
     }
@@ -427,5 +482,59 @@ pub(crate) mod tests {
             ["system", "google_chrome", "opera"]
         );
         assert_eq!(ids(catalog.visible(|_| true, true, true)).len(), 4);
+    }
+
+    #[test]
+    fn community_sources_are_merged_but_never_on() {
+        let (mut catalog, _) = sample();
+        let community = rules(vec![
+            cleaner(
+                "winapp2_thorium",
+                "Thorium",
+                vec![
+                    option("cache", None, ActionKind::Delete),
+                    option("cookies", Some("Signs you out."), ActionKind::Delete),
+                ],
+            ),
+            cleaner(
+                "winapp2_misc",
+                "Misc",
+                vec![option("logs", None, ActionKind::Delete)],
+            ),
+            cleaner("opera", "Opera", vec![]),
+        ]);
+        let categories = BTreeMap::from([(CleanerId::new("winapp2_thorium"), Category::Browsers)]);
+        catalog.add_community(&community, &categories);
+
+        let ids: Vec<&str> = catalog.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "system",
+                "google_chrome",
+                "opera",
+                "winapp2_thorium",
+                "deepscan",
+                "winapp2_misc"
+            ]
+        );
+        let opera = catalog.source("opera").unwrap();
+        assert!(!opera.community && !opera.options.is_empty());
+
+        let thorium = catalog.source("winapp2_thorium").unwrap();
+        assert!(thorium.community);
+        assert!(thorium.options.iter().all(|o| !o.default_on));
+        assert_eq!(thorium.option("cache").unwrap().risk, None);
+        assert_eq!(
+            thorium.option("cookies").unwrap().risk,
+            Some(Risk {
+                tag: RiskTag::Irreversible,
+                level: RiskLevel::Caution
+            })
+        );
+        assert_eq!(
+            catalog.source("winapp2_misc").unwrap().category,
+            Category::Other
+        );
     }
 }
