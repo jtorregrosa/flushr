@@ -1,0 +1,91 @@
+# cleaner-rules Specification
+
+## Purpose
+Turns the CleanerML rule base embedded in flushr into a validated, Windows-only set of cleaners, options and actions that the scan and flush engines can trust.
+
+## Requirements
+
+### Requirement: Rules are embedded in the binary
+flushr SHALL load its CleanerML rules only from data compiled into the executable. It MUST NOT read rule files from the installation directory, the user profile or the working directory.
+
+#### Scenario: Extra file next to the executable
+- **GIVEN** a file `evil.xml` with a valid cleaner sits next to `flushr.exe`
+- **WHEN** flushr loads its rules
+- **THEN** the cleaner in `evil.xml` is not part of the rule set
+
+### Requirement: Only Windows rules are kept
+flushr SHALL keep a cleaner, option, action, variable value or running detector only when its `os` attribute is absent or matches Windows. A leading `!` negates the match; a comma list matches any entry.
+
+#### Scenario: Linux-only action
+- **WHEN** an option has one action with `os="linux"` and one with no `os`
+- **THEN** the loaded option contains only the action with no `os`
+
+#### Scenario: Negated os
+- **WHEN** a cleaner has `os="!windows"`
+- **THEN** the cleaner is not loaded
+
+#### Scenario: Option left without actions
+- **WHEN** every action of an option is filtered out by `os`
+- **THEN** the option is not loaded
+
+### Requirement: Rule model keeps CleanerML meaning
+Each loaded cleaner SHALL expose its id, label, optional description, running detectors, variables and options. Each option SHALL expose its id, label, description, optional warning and ordered actions. Path templates (`$$var$$`, `%EnvVar%`) MUST be kept unexpanded.
+
+#### Scenario: Chrome cache option
+- **WHEN** the rules are loaded
+- **THEN** cleaner `google_chrome` has label `Google Chrome`, a running detector for `chrome.exe` with same-user set, and option `cache` whose first action deletes `$$base$$/Safe Browsing Channel IDs-journal` with search `file`
+
+#### Scenario: Warning preserved
+- **WHEN** an option in the XML has a `<warning>`
+- **THEN** the loaded option carries that warning text
+
+### Requirement: Malformed rules are isolated
+A rule that fails validation SHALL be dropped at the smallest enclosing unit (action's option, or the cleaner when the cleaner element itself is invalid) and reported with the file name, the cleaner and option ids when known, and the reason. Loading MUST continue with the remaining rules.
+
+#### Scenario: Option without description
+- **WHEN** one option lacks `<description>`
+- **THEN** that option is dropped, the other options of the cleaner load, and a report entry names the file, cleaner, option and missing element
+
+#### Scenario: Invalid regex
+- **WHEN** an action's `regex` attribute is not a valid regular expression
+- **THEN** the option containing it is dropped and reported
+
+#### Scenario: Undefined variable
+- **WHEN** an action path uses `$$cache$$` and the cleaner declares no variable `cache`
+- **THEN** the option containing it is dropped and reported
+
+#### Scenario: Unparsable file
+- **WHEN** a file is not well-formed XML
+- **THEN** no cleaner from that file loads and every other file still loads
+
+### Requirement: Document type declarations are rejected
+flushr SHALL reject any rule file that contains a document type declaration or entity definition, before reading any rule from it.
+
+#### Scenario: Entity expansion attempt
+- **WHEN** a rule file declares `<!DOCTYPE cleaner [<!ENTITY x "...">]>`
+- **THEN** the file is rejected and reported, and no entity is expanded
+
+### Requirement: Unsupported commands are explicit
+Every action command SHALL map to a known action kind. A command flushr does not execute SHALL load as an unsupported action that names the command. A command not defined by CleanerML MUST drop its option and be reported.
+
+#### Scenario: Process termination
+- **WHEN** an option contains a `process.terminate` action
+- **THEN** the loaded option contains an unsupported action naming `process.terminate`
+
+#### Scenario: Unknown command
+- **WHEN** an action has `command="format_disk"`
+- **THEN** its option is dropped and reported as an unknown command
+
+### Requirement: Shipped rules load cleanly
+The rule set compiled into a release SHALL load with zero rejected rules, and the loaded rule set SHALL be stable across builds from the same sources.
+
+#### Scenario: Release build
+- **WHEN** the embedded rules are loaded in a test build
+- **THEN** the rejection report is empty and the cleaner and option ids match the recorded snapshot
+
+### Requirement: Rules can be inspected from the command line
+The `flushr rules` command SHALL list every loaded cleaner with its options, mark options containing unsupported actions, and print the rejection report. It SHALL exit with a non-zero status when any rule was rejected.
+
+#### Scenario: Listing rules
+- **WHEN** the user runs `flushr rules`
+- **THEN** the output lists `google_chrome` with its option ids and the process exits with status 0
