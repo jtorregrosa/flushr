@@ -1,0 +1,198 @@
+# flushr — "Sluice" design system
+
+> A sluice controls what goes out and how much. flushr doesn't "clean": it **measures, shows you the receipt, and lets go**.
+
+All product copy, design files and docs are in **English**.
+
+## 1. Principles
+
+1. **The number leads.** The first thing the user sees is how much *Flush* will reclaim, large and exact. Everything else breaks that number down.
+2. **Receipt, not tree.** No checkbox tree. Sources are listed as ticket lines with dot leaders (`Chrome · cache ........ 1.24 GB`). Selecting a source adds it to the receipt.
+3. **Scanning is free, deleting is explicit.** The scan (preview) runs automatically and fast (Rust, parallel). The app has one primary button: *Flush*. flushr cleans; it does not shred files or wipe free space (out of scope).
+4. **Safe by default.** Anything that can break sessions or passwords starts off and carries a risk tag instead of a modal dialog.
+5. **Instrument, not toy.** 1 px rules, near-square corners, no soft shadows, no gradients, no glassmorphism.
+6. **Keyboard first.** Everything is reachable by keyboard: `Ctrl+K` opens the command palette, `Space` toggles, `Enter` opens detail, `Ctrl+Enter` flushes, `Shift+Ctrl+Enter` does a dry run.
+
+## 2. Color
+
+Two themes: **Paper** (light) and **Ink** (dark). Same semantic name, different value.
+
+| Semantic token | Paper | Ink | Use |
+|---|---|---|---|
+| `bg/base` | `#F2EFE6` | `#121110` | Window background |
+| `bg/raised` | `#FAF8F2` | `#1B1A17` | Panels, receipt |
+| `bg/sunken` | `#E7E2D5` | `#0B0B0A` | Inputs, bar tracks, notices |
+| `line/hair` | `#D3CCBC` | `#38352F` | 1 px rules, separators |
+| `line/strong` | `#191816` | `#EDE9DE` | Active borders, focus, selected segment |
+| `text/primary` | `#191816` | `#EDE9DE` | Main text |
+| `text/secondary` | `#686357` | `#8E887A` | Metadata, paths, placeholders |
+| `text/inverse` | `#F2EFE6` | `#121110` | Text on `line/strong` |
+| `accent/flush` | `#C6F432` | `#C6F432` | Primary action, freed bytes |
+| `accent/flush-ink` | `#191816` | `#121110` | Text on `accent/flush` |
+| `risk/danger` | `#BA3418` | `#FF6A47` | Data the user can't get back: saved passwords, form data; hold-to-flush; error status |
+| `risk/on-danger` | `#FAF8F2` | `#121110` | Text on `risk/danger` |
+| `risk/caution` | `#855B00` | `#E8B43A` | Signs you out, loses state, limited effect; busy status |
+| `state/ok` | `#397146` | `#6FB07E` | Done; ready status |
+| `state/hover` | `#191816` α 0.08 | `#EDE9DE` α 0.08 | Overlay on hovered controls |
+| `state/pressed` | `#191816` α 0.16 | `#EDE9DE` α 0.16 | Overlay on pressed controls |
+| `state/focus` | `#2B59C3` | `#7AA2FF` | 2 px keyboard focus ring, outside the control |
+| `overlay/scrim` | `#191816` α 0.32 | `#000000` α 0.56 | Behind the command palette |
+
+**Contrast:** every text token passes WCAG AA (≥ 4.5:1) on `bg/base`, `bg/raised` and `bg/sunken` in both themes. The Paper values of `text/secondary`, `risk/*` and `state/ok` were darkened for this; don't lighten them back.
+
+**Category palette** (spill-bar segments, always in this order; lifted in Ink to keep contrast):
+
+| Category | Paper | Ink |
+|---|---|---|
+| `cat/browsers` | `#C8693D` clay | `#C8693D` |
+| `cat/system` | `#5D7A8C` slate | `#6F8EA1` |
+| `cat/apps` | `#B8962A` ochre | `#C4A33A` |
+| `cat/dev` | `#6F8F4E` moss | `#7FA05C` |
+| `cat/media` | `#8A5A7A` plum | `#A06E90` |
+| `cat/other` | `#A39C8C` sand | `#7A7466` |
+
+**Lime rule:** `accent/flush` appears **at most twice per screen**. Clean and Flushing: only the Flush button. Done: only the highlighter behind the freed figure (the button becomes secondary). When the receipt holds a `risk/danger` source, the Flush button turns `risk/danger` and there is no lime on screen.
+
+In Figma: collection `Theme` (modes Paper / Ink) and collection `Scale` (`space/*`, `radius/*`, `row/*`). Every paint on screens and components is bound to a variable; switching the root frame's mode switches the whole theme.
+
+## 3. Typography
+
+- **Archivo** (variable, `wght` and `wdth` axes): UI and headings. Large figures use Archivo at `wdth 62` (condensed) — flushr's most recognizable trait.
+- **JetBrains Mono**: paths, sizes in lists, keyboard shortcuts, logs.
+- Both are OFL, so they can be embedded in the Rust binary.
+- Figures are always tabular (`tnum`).
+
+| Style | Family | Size / Line | Weight | Use |
+|---|---|---|---|---|
+| `figure/xl` | Archivo `wdth 62` | 120 / 104, −2% | Bold | Reclaimable figure |
+| `figure/m` | Archivo `wdth 62` | 44 / 44, −1% | SemiBold | Receipt totals, screen headline |
+| `brand/wordmark` | Archivo `wdth 62` | 26 / 26, −1% | Bold | The `flushr` wordmark in the top bar |
+| `title` | Archivo | 20 / 26, −0.5% | SemiBold | Panel header, Flush label |
+| `label` | Archivo | 14 / 20 | Medium | Rows, buttons |
+| `body` | Archivo | 14 / 21 | Regular | Running text |
+| `caption` | Archivo | 12 / 16, +8% | SemiBold, UPPERCASE | Group headers, eyebrows |
+| `mono` | JetBrains Mono | 13 / 20 | Regular | Sizes, paths |
+| `mono/s` | JetBrains Mono | 12 / 16 | Medium, UPPERCASE in risk tags | Shortcuts, chips, status bar |
+
+No text is smaller than 12 px.
+
+## 4. Shape, space and motion
+
+- **Radii:** `0` for panels and rules, `2` for controls, `999` only for the toggle. Nothing else.
+- **Spacing (base 4):** `4 · 8 · 12 · 16 · 24 · 32 · 48 · 64`, plus `2` (spill-bar gaps, key hints), `20`, `40` and `56` (option indent). Every padding and gap is bound to a `space/*` variable.
+- **Borders:** 1 px `line/hair`; active becomes `line/strong`. Keyboard focus is a 2 px `state/focus` ring outside the control (not lime: lime is reserved for the action).
+- **Interaction states:** every control has Default, Hover (`state/hover` overlay), Pressed (`state/pressed` overlay), Focus (ring) and Disabled (40% opacity).
+- **Targets:** at least 24×24 px (WCAG 2.2 AA); toggles and chevrons take the whole row as their hit area.
+- **Shadows:** none. Elevation is `bg/raised` plus a rule.
+- **Density:** standard row 40 px, compact 32 px.
+- **Motion:** 120 ms `cubic-bezier(.2,0,0,1)` for state changes; the byte counter rolls (tabular digits) during a flush. No bounce. Respect `prefers-reduced-motion`.
+
+## 5. Signature components
+
+1. **Spill bar** — horizontal bar segmented by category, 12 px tall, segments separated by 2 px of `bg/base`. The selected part is solid; the unselected part is a 45° hatch in the same color (pattern fill). It is the app's only data visualization.
+2. **Receipt line** — **one row per app or system source**, never one per option: `[toggle] Google Chrome  1 of 15 on ........ 1.24 GB  ›`. The detail counts the options that are on against the cleaner's total (`1 of 15 on`, `15 of 15 on`, `0 of 15 on`); it never lists them, because a browser has 11–15 options and names would not fit. A source with a single option shows what it holds instead (`312 items`); the size is what those options will free (secondary when the row is off). Leaders in `line/hair`, size in `mono`, right-aligned. The row shows a risk tag only when a risky option is on. The chevron expands the row in place (chevron points down while open).
+   **The row toggle is derived from its options; it has no state of its own.** It is on when at least one option is on, off when none is. There is no mixed state: the count in the detail (`1 of 15 on`) already says how much is on, so a half-filled checkbox would only repeat it. Turning the row on restores the options that were on last time; the first time, it turns on the safe defaults (options with no risk tag). Turning the row off turns every option off. Turning the last option off turns the row off. The same rule makes the receipt and the hero total honest: a row can never look selected while it frees 0 B.
+2b. **Option line** — the options inside an expanded row: 32 px, `bg/raised`, indented under the app name, own toggle, label, leader, risk tag (always visible here, so the risk is known before switching it on), size. Options come from the CleanerML options of that cleaner. Receipt line and option line are one component, `SourceLine`, with a `Level` variant (Source / Option).
+3. **Receipt panel** — fixed right column with a zig-zag top edge (6 px) like a torn ticket. Before flushing it is a short receipt by category (never more than six lines), total in `figure/m`, full-width *Flush* button. During and after a flush it prints line by line per source; the sealed receipt is the record of what was deleted. The source list already shows every source, so the panel never repeats it.
+4. **Risk tag** — `mono/s` chip with a border in the risk color. The text says the actual consequence, per source: `SIGNS OUT` (cookies, sessions), `LOSES DOWNLOADS` (offline caches), `SLOW` (rebuilds take time), `IRREVERSIBLE` (passwords, form data). A source with no real side effect gets no tag: clearing history is what the user asked for, not a risk.
+5. **Toggle** — 28×16 switch, `bg/sunken` track, active in `line/strong` (not lime: lime is reserved for the action).
+6. **Key hint** — shortcut in `mono/s`, `line/hair` border, radius 2.
+7. **Command palette** — `Ctrl+K`, actions and sources, fuzzy search.
+8. **Hold-to-confirm** — friction proportional to risk, never a modal. Flush is a single click while the receipt holds only untagged or `caution` sources. If it includes a `risk/danger` source, the button becomes `Hold to flush` in `risk/danger` and must be held for 1.5 s; the fill advances while held and cancels on release. Keyboard: hold `Enter` or `Space`. With `prefers-reduced-motion` the fill is a stepped counter instead of an animation. Settings offers "Confirm by typing" for people who can't hold a key.
+9. **Segmented control** — adjacent options with a 1 px `line/strong` rule; the active one is inverted (`line/strong` fill, `text/inverse`). For real multi-choice settings only (e.g. units, theme). Built as the `Segment` component.
+10. **Highlighter** — on Done, the freed figure sits on an `accent/flush` band, like a marker on the ticket.
+11. **Category breakdown** — under the receipt lines: category, 4 px meter in its color, subtotal in `mono`.
+12. **Notice row** — `bg/sunken` strip with a risk tag, one sentence and an optional ghost action. Used for limitations the user can fix (e.g. a source that needs admin rights).
+
+## 6. Screen architecture
+
+flushr has one main view, **Clean**, plus Settings. There is no tab bar: Settings is a ghost button at the right of the top bar (`Ctrl ,`).
+
+```
+┌ Topbar: brand · · · · · · · · · · · · Ctrl+K · Settings ┐
+├ Hero: ready-to-flush figure (figure/xl) + spill bar     ┤
+├ Sources (receipt lines, grouped)    │ Receipt + Flush   ┤
+└ Status bar: state · files · sources · time · Paper/Ink  ┘
+```
+
+1. **Clean** (home) — scans automatically on open; live results. The hero figure is what *Flush* will delete (the selected total), never the theoretical maximum; the line below says how much more is available and stays out.
+2. **Expanded row** — options of one app inline (see Option line). Only one row is expanded at a time. A side panel (not modal) opens from an option for what needs more room: sample files, or the cookie site picker.
+3. **Flushing** — the source list is locked (dimmed, not interactive) and the status bar says so; the receipt prints line by line; rolling counter; cancellable with `Esc`.
+4. **Done** — flushr rescans: flushed rows read `0 B`, group subtotals and the spill bar show only what is left. Sealed receipt, time, file count, what was left out. No scheduling: BleachBit has none, and flushr runs when you open it.
+5. **Settings** — one scrolling page with a section index on the left. Changes apply at once (no Save button); `Esc` or the *Back* ghost button returns. Lime does not appear. See *Settings content* below.
+6. **First run** — one screen: scan already running + 3 questions (main browser, keep sessions, expert mode).
+
+### States of the Clean view
+
+Designed in Figma (page Screens, one section per state, Paper and Ink); the transitions are on the Specs page (`Spec — Screen states and transitions`).
+
+| State | What changes | Status bar |
+|---|---|---|
+| Scanning | Hero figure counts up; rows appear as their source finishes; Flush disabled until the first result | Busy |
+| Empty | Nothing to reclaim: hero reads `0 B`, the source list shows an empty message instead of rows, Flush disabled | Ready |
+| Command palette | `Ctrl+K` opens a palette over an `overlay/scrim`; `Esc` closes it | unchanged |
+| Confirm risky | Receipt holds a `risk/danger` source: Flush becomes *Hold to flush* in `risk/danger`; while held, the fill advances and the label counts down (`Keep holding · 0.9 s`) | unchanged |
+| Flushing | Source list locked; receipt prints line by line; `Esc` cancels (`Esc to cancel · can't be undone`) | Busy |
+| Done | Sealed receipt (`Freed`), highlighter on the freed figure, rescan | Ready |
+| Error | Some sources failed (e.g. a locked file): they are listed as skipped with the reason and a *Retry* action; the rest is reported as freed | Error |
+
+The status bar has three variants (`Ready` = `state/ok` dot, `Busy` = `risk/caution`, `Error` = `risk/danger`).
+
+**Unselected rows are not disabled.** An unselected row keeps full-contrast text; only its size is secondary (it is not counted). The toggle and the hatched spill-bar segment carry the state.
+
+### Cookies to keep
+
+flushr's only exclusion list. It lets the user clear cookies without being signed out of the sites they use. Verified against the fork (`bleachbit/Cookie.py`, `Action.py`):
+
+- **One list of domains for every browser** that has a cookie cleaner (Chromium-based and Firefox databases; Safari on macOS). Not one list per browser.
+- **A domain covers its subdomains:** keeping `google.com` keeps `mail.google.com`.
+- **The picker suggests real hosts:** it lists the distinct cookie hosts found across all browsers, so the user picks instead of typing.
+- **Fail safe:** if the list can't be read, cookies are not cleaned at all and the row reports an error. Other options of that browser still run.
+
+Where it shows up:
+
+- The Cookies row says how many sites are kept (`Cookies · 3 sites kept`). The `SIGNS OUT` tag stays: every other site still signs out.
+- Source detail for a Cookies row shows the kept sites and lets the user add or remove them in place.
+- Settings → *Cookies to keep* holds the full list. First run asks "Keep sessions?" and, if yes, opens the same picker.
+
+Protected paths and languages to keep from BleachBit are not inherited.
+
+### Settings content
+
+Every entry maps to a BleachBit preference (`bleachbit/GuiPreferences.py`, `Options.py`). Toggles for on/off, segmented controls for real choices.
+
+| Section | Setting | Control | BleachBit |
+|---|---|---|---|
+| General | Theme: System / Paper / Ink | segmented | Dark mode (flushr adds "follow the system") |
+| General | Size units: IEC / SI | segmented | `units_iec` |
+| General | Language: Auto · English | select | Language (auto-detect) |
+| General | Remember window size and position | toggle, on | Remember window geometry |
+| Cleaning | Show only installed apps | toggle, on | Hide irrelevant cleaners (`auto_hide`) |
+| Cleaning | Close after flushing | toggle, off | Exit after cleaning |
+| Cleaning | Confirm risky flushes: Hold 1.5 s / Type to confirm | segmented | Confirm before delete (flushr never uses a modal; see Hold-to-confirm) |
+| Cleaning | Expert mode | toggle, off | Expert mode: relaxes guardrails, allows protected system paths in Custom locations |
+| Cookies to keep | Site list + *Add site* (picker of real cookie hosts) | list | Cookie keep list |
+| Custom locations | Path list + *Add folder* / *Add file* | list | Custom locations; they appear as *Custom* in the System group, off by default |
+| Updates | Check for updates | toggle, on | Check for updates |
+| Updates | Include beta releases | toggle, off | Beta releases |
+| Updates | Community cleaners (winapp2.ini, Windows only) | toggle, off | winapp2.ini |
+| Advanced | Debug log | toggle, off | Debug messages |
+
+List rows (sites, paths) use the receipt grammar: mono value, leader, mono note, remove icon. Removing is reversible (re-add), so it needs no confirmation.
+
+## 7. What we inherit and what we don't
+
+**Inherit** (from BleachBit / the flushr fork): CleanerML definitions (108 cleaners) as the rule base, per-option warnings, cookies to keep (see §6), custom locations, deep scan, CLI behavior.
+
+**Don't inherit:** file shredding, wipe free space, "overwrite files when cleaning", "Make chaff" (all out of scope: flushr reclaims space, it does not do secure deletion), protected paths (keep list), languages to keep, checkbox tree, separate Preview button, modal warning dialogs, GTK toolbar, plain-text log, tabbed preferences.
+
+## 8. Figma file
+
+| Page | Contents |
+|---|---|
+| Foundations | Color swatches for both themes, typography specimens, spacing / radius / size scale — all bound to the variables and styles |
+| Components | Sections: Primitives (Toggle, KeyHint, RiskTag, CatSwatch, hatch tiles), Icons (+ IconButton), Actions & inputs (Button, Segment, Segmented, Select, CommandField), Lists & rows (SourceLine, GroupHeader, SettingRow, SideNavItem), App shell (Topbar, Statusbar) |
+| Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings), each with a Paper and an Ink frame |
+| Specs | `Spec — Row toggle` (derived app-row toggle) and `Spec — Screen states and transitions` |
+
+Every component has a description in Figma (what it is, props, behaviour). Node ids and build notes: [FIGMA.md](FIGMA.md). Still to design: First run, the option side panel (sample files, cookie site picker).

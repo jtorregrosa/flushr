@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "figwright": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@figwright/mcp@0.8.1"],
+      "env": {}
+    }
+  }
+}
