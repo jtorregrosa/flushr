@@ -1,0 +1,232 @@
+//! Scan requests, results and progress events.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use flushr_core::rules::{CleanerId, OptionId};
+use flushr_core::size::ByteSize;
+use serde::Serialize;
+
+/// What to scan.
+#[derive(Debug, Clone, Default)]
+pub struct ScanRequest {
+    /// Which options to scan.
+    pub selection: Selection,
+    /// Folders `search="deep"` actions walk. Empty means deep actions yield nothing.
+    pub deep_roots: Vec<PathBuf>,
+}
+
+/// A subset of the loaded options.
+#[derive(Debug, Clone, Default)]
+pub enum Selection {
+    /// Every loaded option.
+    #[default]
+    All,
+    /// Only these cleaners or options.
+    Only(Vec<OptionRef>),
+}
+
+/// A whole cleaner, or one of its options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionRef {
+    /// Cleaner id.
+    pub cleaner: CleanerId,
+    /// Option id, or `None` for every option of the cleaner.
+    pub option: Option<OptionId>,
+}
+
+impl Selection {
+    pub(crate) fn includes(&self, cleaner: &CleanerId, option: &OptionId) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(refs) => refs.iter().any(|selected| {
+                &selected.cleaner == cleaner && selected.option.as_ref().is_none_or(|o| o == option)
+            }),
+        }
+    }
+}
+
+/// The result of a scan.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    /// Scanned options in rule order (cleaner id, then option order).
+    pub options: Vec<OptionScan>,
+    /// Problems met while scanning; the scan continued past each of them.
+    pub issues: Vec<ScanIssue>,
+    /// Whether the scan was cancelled before finishing. Only finished options are listed.
+    pub cancelled: bool,
+}
+
+impl ScanReport {
+    /// Reclaimable bytes over every listed option.
+    #[must_use]
+    pub fn total_bytes(&self) -> ByteSize {
+        self.options.iter().map(|option| option.bytes).sum()
+    }
+
+    /// Files over every listed option.
+    #[must_use]
+    pub fn total_files(&self) -> u64 {
+        self.options.iter().map(|option| option.files).sum()
+    }
+}
+
+/// What one option would affect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptionScan {
+    /// Cleaner id.
+    pub cleaner: CleanerId,
+    /// Option id.
+    pub option: OptionId,
+    /// Whether flushr can act on this option.
+    pub status: OptionStatus,
+    /// Affected entries, deduplicated, in discovery order.
+    pub items: Vec<Item>,
+    /// Number of items that are files.
+    pub files: u64,
+    /// Bytes freed by deleting the files.
+    pub bytes: ByteSize,
+}
+
+/// Whether flushr can act on an option.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OptionStatus {
+    /// Every action is supported; the items are complete.
+    Complete,
+    /// The option uses commands flushr does not run yet; it lists no items.
+    Unsupported {
+        /// The unsupported commands.
+        commands: Vec<String>,
+    },
+}
+
+/// One affected file, folder, link or registry entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    /// Where it is.
+    pub target: Target,
+    /// What it is.
+    pub kind: ItemKind,
+    /// Logical size (files only; zero otherwise).
+    pub bytes: u64,
+    /// What would be done to it.
+    pub operation: Operation,
+}
+
+/// Location of an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Target {
+    /// A file-system path.
+    Path {
+        /// The path.
+        path: PathBuf,
+    },
+    /// A registry key, or one value of it.
+    Registry {
+        /// Key path, e.g. `HKCU\Software\Foo`.
+        key: String,
+        /// Value name, when the item is a value.
+        value: Option<String>,
+    },
+}
+
+/// The type of an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemKind {
+    /// A regular file.
+    File,
+    /// A folder.
+    Dir,
+    /// A symbolic link or junction (never followed).
+    Link,
+    /// A registry key.
+    RegistryKey,
+    /// A registry value.
+    RegistryValue,
+}
+
+/// What an action would do to an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Operation {
+    /// Remove it.
+    Delete,
+    /// Change it in place, e.g. vacuum a database.
+    Modify {
+        /// The CleanerML command, e.g. `sqlite.vacuum`.
+        command: String,
+    },
+}
+
+/// A problem met while scanning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanIssue {
+    /// Cleaner being scanned.
+    pub cleaner: CleanerId,
+    /// Option being scanned, when the problem belongs to one.
+    pub option: Option<OptionId>,
+    /// The path or registry key involved, as far as it was resolved.
+    pub path: String,
+    /// What went wrong.
+    pub message: String,
+}
+
+/// Progress of a running scan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+pub enum ScanEvent {
+    /// An option started scanning.
+    OptionStarted {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+    },
+    /// An option finished scanning.
+    OptionFinished {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+        /// Files found.
+        files: u64,
+        /// Reclaimable bytes.
+        bytes: ByteSize,
+    },
+    /// The scan ended; always the last event.
+    Finished {
+        /// Whether it was cancelled.
+        cancelled: bool,
+    },
+}
+
+/// Requests cancellation of a running scan. Clones share the same flag.
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken(Arc<AtomicBool>);
+
+impl CancelToken {
+    /// A token that has not been cancelled.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Requests cancellation.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether cancellation was requested.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}

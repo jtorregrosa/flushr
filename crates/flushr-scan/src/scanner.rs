@@ -1,0 +1,418 @@
+//! The scanner: resolves selected options to items, in parallel across options.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use crossbeam_channel::Sender;
+use flushr_core::rules::{Action, ActionKind, Cleaner, CleanerOption, RuleSet, Search, VarValue};
+use flushr_core::size::ByteSize;
+use rayon::prelude::*;
+
+use crate::env::Environment;
+use crate::expand::{VarValues, expand, expand_text, normalize};
+use crate::filter::keep;
+use crate::model::{
+    CancelToken, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
+    ScanReport, ScanRequest, Target,
+};
+use crate::registry::{RegKeyPath, Registry};
+use crate::search::{Found, Searcher, Walk};
+
+/// Scans loaded rules against this machine (or an injected environment and registry).
+#[derive(Debug)]
+pub struct Scanner<'r> {
+    rules: &'r RuleSet,
+    env: Environment,
+    registry: Box<dyn Registry>,
+}
+
+/// Cleaner variables resolved once per cleaner, plus the problems met doing so.
+#[derive(Debug, Default)]
+struct Resolved {
+    vars: VarValues,
+    issues: Vec<ScanIssue>,
+}
+
+impl<'r> Scanner<'r> {
+    /// A scanner over `rules`, resolving paths with `env` and registry entries with `registry`.
+    #[must_use]
+    pub fn new(rules: &'r RuleSet, env: Environment, registry: Box<dyn Registry>) -> Self {
+        Self {
+            rules,
+            env,
+            registry,
+        }
+    }
+
+    /// Scans the requested options. Never modifies anything.
+    ///
+    /// Progress is sent to `events` when given (send failures are ignored); the last event is
+    /// always [`ScanEvent::Finished`]. When `cancel` is triggered the scan returns promptly with
+    /// the options finished so far and `cancelled` set.
+    #[must_use]
+    pub fn scan(
+        &self,
+        request: &ScanRequest,
+        events: Option<&Sender<ScanEvent>>,
+        cancel: &CancelToken,
+    ) -> ScanReport {
+        let selected: Vec<(&Cleaner, &CleanerOption)> = self
+            .rules
+            .cleaners
+            .iter()
+            .flat_map(|cleaner| cleaner.options.iter().map(move |option| (cleaner, option)))
+            .filter(|(cleaner, option)| request.selection.includes(&cleaner.id, &option.id))
+            .collect();
+
+        let mut cleaners: Vec<&Cleaner> = selected.iter().map(|(cleaner, _)| *cleaner).collect();
+        cleaners.dedup_by(|a, b| a.id == b.id);
+        let resolved: HashMap<&str, Resolved> = cleaners
+            .par_iter()
+            .map(|cleaner| (cleaner.id.as_str(), self.resolve_vars(cleaner, cancel)))
+            .collect();
+
+        let results: Vec<Option<(OptionScan, Vec<ScanIssue>)>> = selected
+            .par_iter()
+            .map(|(cleaner, option)| {
+                let vars: &VarValues = match resolved.get(cleaner.id.as_str()) {
+                    Some(r) => &r.vars,
+                    None => empty_vars(),
+                };
+                self.scan_option(cleaner, option, vars, request, events, cancel)
+            })
+            .collect();
+
+        let mut report = ScanReport::default();
+        for cleaner in &cleaners {
+            if let Some(r) = resolved.get(cleaner.id.as_str()) {
+                report.issues.extend(r.issues.iter().cloned());
+            }
+        }
+        for (scan, issues) in results.into_iter().flatten() {
+            report.options.push(scan);
+            report.issues.extend(issues);
+        }
+        report.cancelled = cancel.is_cancelled();
+        if let Some(events) = events {
+            events
+                .send(ScanEvent::Finished {
+                    cancelled: report.cancelled,
+                })
+                .ok();
+        }
+        report
+    }
+
+    fn resolve_vars(&self, cleaner: &Cleaner, cancel: &CancelToken) -> Resolved {
+        let mut resolved = Resolved::default();
+        let none = VarValues::new();
+        for var in &cleaner.vars {
+            let mut values: Vec<String> = Vec::new();
+            let mut push = |value: String| {
+                if !values.iter().any(|v| v.eq_ignore_ascii_case(&value)) {
+                    values.push(value);
+                }
+            };
+            for value in &var.values {
+                match value {
+                    VarValue::Literal(template) | VarValue::Glob(template)
+                        if is_unix_style(template.raw()) => {}
+                    VarValue::Literal(template) | VarValue::Glob(template) => {
+                        // Literal values may be path fragments; glob values are searched, so
+                        // they must be absolute.
+                        let result = if matches!(value, VarValue::Literal(_)) {
+                            expand_text(template, &none, &self.env)
+                        } else {
+                            expand(template, &none, &self.env)
+                        };
+                        let expanded = match result {
+                            Ok(expanded) => expanded,
+                            Err(error) => {
+                                resolved.issues.push(ScanIssue {
+                                    cleaner: cleaner.id.clone(),
+                                    option: None,
+                                    path: template.raw().to_owned(),
+                                    message: error.to_string(),
+                                });
+                                continue;
+                            }
+                        };
+                        for path in expanded {
+                            if matches!(value, VarValue::Literal(_)) {
+                                push(path.path);
+                                continue;
+                            }
+                            let mut searcher = Searcher::new(cancel);
+                            searcher.glob(&path.pattern, &mut |found| {
+                                push(normalize(&found.path.to_string_lossy()));
+                            });
+                            for (path, message) in searcher.problems {
+                                resolved.issues.push(ScanIssue {
+                                    cleaner: cleaner.id.clone(),
+                                    option: None,
+                                    path,
+                                    message,
+                                });
+                            }
+                        }
+                    }
+                    VarValue::WinReg { key, name } => match RegKeyPath::parse(key) {
+                        Ok(key) => {
+                            let name = name.as_deref().unwrap_or("");
+                            if let Some(data) = self.registry.string_value(&key, name) {
+                                push(data);
+                            }
+                        }
+                        Err(error) => resolved.issues.push(ScanIssue {
+                            cleaner: cleaner.id.clone(),
+                            option: None,
+                            path: key.clone(),
+                            message: error.to_string(),
+                        }),
+                    },
+                }
+            }
+            resolved.vars.insert(var.name.clone(), values);
+        }
+        resolved
+    }
+
+    fn scan_option(
+        &self,
+        cleaner: &Cleaner,
+        option: &CleanerOption,
+        vars: &VarValues,
+        request: &ScanRequest,
+        events: Option<&Sender<ScanEvent>>,
+        cancel: &CancelToken,
+    ) -> Option<(OptionScan, Vec<ScanIssue>)> {
+        if cancel.is_cancelled() {
+            return None;
+        }
+        if let Some(events) = events {
+            events
+                .send(ScanEvent::OptionStarted {
+                    cleaner: cleaner.id.clone(),
+                    option: option.id.clone(),
+                })
+                .ok();
+        }
+
+        let mut collector = Collector::default();
+        let mut issues = Vec::new();
+        let unsupported: Vec<String> = option
+            .unsupported_commands()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let status = if unsupported.is_empty() {
+            let mut searcher = Searcher::new(cancel);
+            for action in &option.actions {
+                if cancel.is_cancelled() {
+                    return None;
+                }
+                self.scan_action(action, vars, request, &mut collector, &mut searcher);
+            }
+            if cancel.is_cancelled() {
+                return None;
+            }
+            issues.extend(
+                searcher
+                    .problems
+                    .into_iter()
+                    .map(|(path, message)| ScanIssue {
+                        cleaner: cleaner.id.clone(),
+                        option: Some(option.id.clone()),
+                        path,
+                        message,
+                    }),
+            );
+            OptionStatus::Complete
+        } else {
+            OptionStatus::Unsupported {
+                commands: unsupported,
+            }
+        };
+
+        let items = collector.items;
+        let files = items
+            .iter()
+            .filter(|item| item.kind == ItemKind::File)
+            .count() as u64;
+        let bytes = ByteSize(
+            items
+                .iter()
+                .filter(|item| item.kind == ItemKind::File && item.operation == Operation::Delete)
+                .map(|item| item.bytes)
+                .sum(),
+        );
+        if let Some(events) = events {
+            events
+                .send(ScanEvent::OptionFinished {
+                    cleaner: cleaner.id.clone(),
+                    option: option.id.clone(),
+                    files,
+                    bytes,
+                })
+                .ok();
+        }
+        let scan = OptionScan {
+            cleaner: cleaner.id.clone(),
+            option: option.id.clone(),
+            status,
+            items,
+            files,
+            bytes,
+        };
+        Some((scan, issues))
+    }
+
+    /// Resolves one action and adds what it finds to `collector`.
+    fn scan_action(
+        &self,
+        action: &Action,
+        vars: &VarValues,
+        request: &ScanRequest,
+        collector: &mut Collector,
+        searcher: &mut Searcher<'_>,
+    ) {
+        let operation = match &action.kind {
+            ActionKind::Delete | ActionKind::WinReg { .. } => Operation::Delete,
+            other => Operation::Modify {
+                command: other.command().to_owned(),
+            },
+        };
+        let expanded = match (&action.path, action.search) {
+            (_, Some(Search::Deep)) | (None, _) => Vec::new(),
+            // Unix-style paths (`~/…`, `/…`, `$XDG_…`) in actions without an
+            // `os` attribute can never exist on Windows: not applicable, not an issue.
+            (Some(template), _) if is_unix_style(template.raw()) => return,
+            (Some(template), _) => match if matches!(action.kind, ActionKind::WinReg { .. }) {
+                // Registry key paths are not file-system paths.
+                expand_text(template, vars, &self.env)
+            } else {
+                expand(template, vars, &self.env)
+            } {
+                Ok(expanded) => expanded,
+                Err(error) => {
+                    searcher
+                        .problems
+                        .push((template.raw().to_owned(), error.to_string()));
+                    return;
+                }
+            },
+        };
+        if let ActionKind::WinReg { name } = &action.kind {
+            for path in &expanded {
+                self.registry_item(&path.path, name.as_deref(), collector, searcher);
+            }
+            return;
+        }
+        let mut emit = |found: Found| {
+            if keep(&action.filter, &found.path, found.kind) {
+                collector.push(Item {
+                    target: Target::Path { path: found.path },
+                    kind: found.kind,
+                    bytes: found.bytes,
+                    operation: operation.clone(),
+                });
+            }
+        };
+        if action.search == Some(Search::Deep) {
+            searcher.deep(&request.deep_roots, &mut emit);
+            return;
+        }
+        for path in expanded {
+            match action.search {
+                Some(Search::File) => searcher.file(Path::new(&path.path), &mut emit),
+                Some(Search::Glob) => searcher.glob(&path.pattern, &mut emit),
+                Some(Search::WalkFiles) => searcher.walk(&path.pattern, Walk::Files, &mut emit),
+                Some(Search::WalkAll) => searcher.walk(&path.pattern, Walk::All, &mut emit),
+                Some(Search::WalkTop) => searcher.walk(&path.pattern, Walk::Top, &mut emit),
+                Some(Search::Deep) | None => {}
+            }
+        }
+    }
+
+    fn registry_item(
+        &self,
+        raw: &str,
+        name: Option<&str>,
+        collector: &mut Collector,
+        searcher: &mut Searcher<'_>,
+    ) {
+        let key = match RegKeyPath::parse(raw) {
+            Ok(key) => key,
+            Err(error) => {
+                searcher.problems.push((raw.to_owned(), error.to_string()));
+                return;
+            }
+        };
+        let (exists, kind) = match name {
+            Some(name) => (
+                self.registry.value_exists(&key, name),
+                ItemKind::RegistryValue,
+            ),
+            None => (self.registry.key_exists(&key), ItemKind::RegistryKey),
+        };
+        if exists {
+            collector.push(Item {
+                target: Target::Registry {
+                    key: key.to_string(),
+                    value: name.map(str::to_owned),
+                },
+                kind,
+                bytes: 0,
+                operation: Operation::Delete,
+            });
+        }
+    }
+}
+
+fn empty_vars() -> &'static VarValues {
+    static EMPTY: std::sync::OnceLock<VarValues> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(VarValues::new)
+}
+
+/// Whether a raw CleanerML path is written for Unix (`~`, `/` or a single-`$`
+/// shell variable) and therefore cannot apply on Windows.
+fn is_unix_style(raw: &str) -> bool {
+    raw.starts_with('~') || raw.starts_with('/') || (raw.starts_with('$') && !raw.starts_with("$$"))
+}
+
+/// Items of one option, deduplicated case-insensitively (first occurrence wins).
+#[derive(Debug, Default)]
+struct Collector {
+    items: Vec<Item>,
+    seen: HashSet<String>,
+}
+
+impl Collector {
+    fn push(&mut self, item: Item) {
+        let key = match &item.target {
+            Target::Path { path } => normalize(&path.to_string_lossy()).to_lowercase(),
+            Target::Registry { key, value } => {
+                format!("{key}\u{0}{}", value.as_deref().unwrap_or("\u{1}")).to_lowercase()
+            }
+        };
+        if self.seen.insert(key) {
+            self.items.push(item);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_unix_style;
+
+    #[test]
+    fn unix_style_paths_are_recognised() {
+        assert!(is_unix_style("~/.cache/foo"));
+        assert!(is_unix_style("/var/tmp"));
+        assert!(is_unix_style("$XDG_CACHE_HOME/foo"));
+        assert!(is_unix_style(r"$USERPROFILE\foo"));
+        assert!(!is_unix_style(r"$$base$$\Cache"));
+        assert!(!is_unix_style(r"%LocalAppData%\Temp"));
+        assert!(!is_unix_style(r"C:\Temp"));
+    }
+}

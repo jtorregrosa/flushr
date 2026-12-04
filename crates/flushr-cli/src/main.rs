@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod rules;
+mod scan;
 
 use std::process::ExitCode;
 
@@ -26,6 +27,8 @@ struct Cli {
 enum Command {
     /// List the embedded cleaning rules and any rule rejected while loading them.
     Rules(rules::RulesArgs),
+    /// Measure what the rules would affect on this machine. Reads only; deletes nothing.
+    Scan(scan::ScanArgs),
 }
 
 fn main() -> ExitCode {
@@ -43,6 +46,7 @@ fn main() -> ExitCode {
 
     let result = match &cli.command {
         Some(Command::Rules(args)) => rules::run(args),
+        Some(Command::Scan(args)) => scan::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {
