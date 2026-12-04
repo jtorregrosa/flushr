@@ -1,0 +1,66 @@
+# Architecture
+
+flushr is a Cargo workspace (`crates/`) plus a Svelte UI (`ui/`) hosted by Tauri 2. The engine is plain Rust libraries; the desktop app and the CLI are thin hosts over the same engine.
+
+## Crates
+
+```mermaid
+flowchart TD
+  app["flushr-app<br/>Tauri host"] --> scan & clean & cleanerml & winapp2 & settings
+  cli["flushr-cli<br/>clap host"] --> scan & clean & cleanerml & winapp2 & settings
+  scan["flushr-scan<br/>measure (read-only)"] --> core
+  clean["flushr-clean<br/>delete (OS layer)"] --> core
+  cleanerml["flushr-cleanerml<br/>CleanerML rules"] --> core
+  winapp2["flushr-winapp2<br/>winapp2.ini rules"] --> core
+  settings["flushr-settings<br/>TOML settings"] --> core
+  core["flushr-core<br/>domain, no I/O"]
+```
+
+| Crate | Responsibility | May depend on | I/O |
+|---|---|---|---|
+| `flushr-core` | Domain types: byte sizes, rule model, sources, selections, `DeletionPlan`, risk kinds. Pure functions. | `serde`, `regex`, `thiserror` | none |
+| `flushr-cleanerml` | Parse the embedded CleanerML files into the core rule model. | core, `quick-xml` | none (data is embedded) |
+| `flushr-winapp2` | Parse winapp2.ini into the core rule model. | core | reads the community file |
+| `flushr-scan` | Resolve variables, globs and registry values; walk the file system in parallel; measure what each option would free; produce a `DeletionPlan`. Cancellable, streams progress. | core, `rayon`, `jwalk`, `globset`, `crossbeam-channel`, `windows` | read-only |
+| `flushr-clean` | Execute a `DeletionPlan`: delete files, vacuum SQLite, clean cookies honoring "cookies to keep", empty the Recycle Bin. Owns the Windows OS layer. | core, `rusqlite`, `windows`, `trash` | writes |
+| `flushr-settings` | Load and save user settings (TOML in the roaming app-data folder), with schema versioning. | core, `toml`, `directories` | settings file only |
+| `flushr-app` | Tauri host: commands and events (typed with `tauri-specta`), view models for the UI, window and single-instance plugins. | all engine crates | via engine |
+| `flushr-cli` | Command-line host for scripting and debugging (`flushr rules`, later `scan`, `flush --dry-run`). | all engine crates | via engine |
+
+Rules:
+
+- Dependencies point **down** only. `flushr-core` depends on no other workspace crate.
+- Only `flushr-clean` writes to disk (apart from settings). Only its OS layer may use `unsafe`.
+- Hosts contain no business logic: they translate input into engine calls and engine output into view models.
+
+## Data flow
+
+```
+rules (CleanerML, winapp2) ─► RuleSet ─► scan ─► Sources + sizes ─► user selection ─► DeletionPlan ─► clean ─► Receipt
+                                           ▲                                                │
+                                           └──────────────── rescan ◄──────────────────────┘
+```
+
+1. **Load rules** at startup (embedded, validated; see `openspec/specs/cleaner-rules`).
+2. **Scan** automatically: each option's actions become a measured set of paths. Results stream to the UI as they arrive.
+3. **Select**: the UI toggles sources and options; the core recomputes totals (pure, instant).
+4. **Plan**: the selection is turned into a `DeletionPlan`, a concrete, reviewable list of operations. Dry run stops here.
+5. **Flush**: `flushr-clean` executes the plan, reporting per-source progress; `Esc` cancels between operations.
+6. **Rescan** to show what is left.
+
+## UI ↔ backend
+
+- The UI calls Rust only through Tauri commands generated into `ui/src/lib/bindings.ts` by `tauri-specta` (`cargo test -p flushr-app export_bindings`). Long operations report through typed events.
+- Capabilities (`crates/flushr-app/capabilities/`) grant the webview the minimum: no file system, shell or HTTP plugins. The CSP only allows local content.
+- The UI holds view state only. Domain state (rules, scan results, selection, settings) lives in Rust.
+
+## Safety model
+
+- Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.
+- Paths come only from rules plus well-known folders. The scanner never follows symlinks or junctions, and refuses a denylist of protected system paths unless Expert mode allows it (Custom locations only).
+- Risky options (signs out, irreversible) start off and need hold-to-confirm, never a modal.
+- Cookies-to-keep fails safe: if the list can't be read, cookies are not cleaned.
+
+## Decisions
+
+Recorded in [docs/adr/](adr/).

@@ -2,9 +2,33 @@
 
 Measure what can go, show the receipt, let it go.
 
-flushr is a fast desktop disk cleaner written in Rust. It scans automatically, shows reclaimable space as a receipt you can edit, and deletes only what you put on it. It reclaims space; it does not do secure deletion (no shredding, no free-space wiping).
+flushr is a fast disk cleaner for Windows written in Rust. It scans automatically, shows reclaimable space as a receipt you can edit, and deletes only what you put on it. It reclaims space; it does not do secure deletion (no shredding, no free-space wiping).
 
-It builds on what BleachBit learned (cleaner rules, exceptions, edge cases) but has a new interface.
+It builds on what [BleachBit](https://www.bleachbit.org/) learned (its CleanerML rules, exceptions and edge cases) but has a new interface.
 
-- Design system and screens: [docs/design/DESIGN.md](docs/design/DESIGN.md)
-- Status: design phase; the Rust implementation has not started.
+> **Status:** early development. The workspace, app shell and design system are in place; the rule engine is next. Nothing deletes files yet.
+
+## Documentation
+
+- [Design system and screens](docs/design/DESIGN.md)
+- [Architecture](docs/architecture.md) and [decision records](docs/adr/)
+- [Specifications](openspec/specs/) (current behavior) and [changes in progress](openspec/changes/)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+## Development
+
+Requirements: Windows 10/11 with WebView2, [rustup](https://rustup.rs/) (the toolchain in `rust-toolchain.toml` installs itself), Node 24+ and pnpm 12 (`corepack enable`).
+
+```powershell
+pnpm install          # UI dependencies
+pnpm dev              # run the desktop app with hot reload
+cargo nextest run --workspace   # Rust tests (cargo install cargo-nextest)
+pnpm test             # UI tests
+pnpm build            # NSIS installer in target/release/bundle
+```
+
+The CLI (`cargo run -p flushr-cli -- --help`) shares the same engine as the app.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). The CleanerML rule files come from BleachBit (© Andrew Ziem and contributors, GPL-3.0-or-later).
