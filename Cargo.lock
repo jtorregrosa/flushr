@@ -1218,6 +1218,7 @@ dependencies = [
  "flushr-cleanerml",
  "flushr-core",
  "flushr-scan",
+ "flushr-settings",
  "flushr-winapp2",
  "serde_json",
  "tempfile",
@@ -1232,6 +1233,7 @@ dependencies = [
  "proptest",
  "regex",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "toml",
 ]
@@ -1255,6 +1257,13 @@ dependencies = [
 [[package]]
 name = "flushr-settings"
 version = "0.1.0"
+dependencies = [
+ "directories",
+ "flushr-core",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "flushr-winapp2"

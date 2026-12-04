@@ -10,6 +10,8 @@
 //!   as themselves and never followed, and nothing is removed through one;
 //! - folders are removed only when empty;
 //! - sources whose application is running are skipped, never killed;
+//! - cookie databases keep the cookies of the keep list
+//!   ([`Flusher::with_keep_list`]); an unreadable list leaves them untouched;
 //! - a dry run walks the very same plan and changes nothing;
 //! - every outcome is recorded in the [`FlushReport`] for the receipt.
 //!
@@ -31,6 +33,7 @@
 //! assert_eq!(result.deleted(), 0);
 //! ```
 
+mod cookie;
 mod execute;
 pub mod os;
 mod plan;
@@ -40,6 +43,7 @@ mod report;
 mod running;
 mod sqlite;
 
+pub use cookie::{CookieHosts, cookie_hosts};
 pub use execute::{Flusher, Mode};
 pub use plan::{DeletionPlan, PlannedOption};
 pub use protect::{Depth, Protected, ProtectedPaths, UserFolders, check_registry_key};

@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod cookies;
 mod flush;
 mod rules;
 mod scan;
@@ -36,6 +37,8 @@ enum Command {
     Catalog(catalog::CatalogArgs),
     /// Scan and delete the selected options; `--dry-run` deletes nothing.
     Flush(flush::FlushArgs),
+    /// List cookie hosts and edit the cookies to keep.
+    Cookies(cookies::CookiesArgs),
 }
 
 fn main() -> ExitCode {
@@ -56,6 +59,7 @@ fn main() -> ExitCode {
         Some(Command::Scan(args)) => scan::run(args),
         Some(Command::Catalog(args)) => catalog::run(args),
         Some(Command::Flush(args)) => flush::run(args),
+        Some(Command::Cookies(args)) => cookies::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {

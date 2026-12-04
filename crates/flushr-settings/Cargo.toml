@@ -1,6 +1,6 @@
 [package]
 name = "flushr-settings"
-description = "User settings: load, validate and persist as TOML."
+description = "User settings and the cookies to keep list, stored in the per-user config folder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,13 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+directories.workspace = true
+flushr-core.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
