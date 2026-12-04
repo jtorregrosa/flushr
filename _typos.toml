@@ -1,0 +1,6 @@
+[default.extend-words]
+# OpenType variation axis tag (font-variation-settings: "wdth" 62)
+wdth = "wdth"
+
+[files]
+extend-exclude = ["pnpm-lock.yaml", "Cargo.lock", "LICENSE", "ui/src/lib/bindings.ts", "*.svg"]
