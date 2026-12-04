@@ -1,7 +1,7 @@
 //! Behaviour of the loader against small inline rule files and the shipped corpus.
 
 use flushr_cleanerml::{IssueReason, load, load_embedded};
-use flushr_core::rules::{ActionKind, OptionId, RunningDetector, Search};
+use flushr_core::rules::{ActionKind, NativeCommand, OptionId, RunningDetector, Search};
 
 /// Lines 1–3 of every fixture; the first option starts on line 4.
 const HEAD: &str = "<cleaner id=\"t\">\n  <label>T</label>\n  <var name=\"base\"><value>%LocalAppData%\\T</value></var>\n";
@@ -94,9 +94,19 @@ fn shipped_rules_include_the_authored_system_cleaner() {
             "logs",
             "memory_dump",
             "prefetch",
-            "muicache"
+            "muicache",
+            "recycle_bin",
+            "dns_cache",
+            "clipboard",
+            "updates"
         ]
     );
+    let updates = system.option("updates").expect("updates");
+    assert_eq!(
+        updates.warning.as_deref(),
+        Some("Removing downloaded updates may prevent uninstalling some updates.")
+    );
+    assert_eq!(updates.actions[0].search, Some(Search::WalkAll));
     assert!(
         system
             .options
@@ -291,6 +301,46 @@ fn unsupported_commands_are_listed_on_the_option() {
         .and_then(|t| t.option("o"))
         .expect("o kept");
     assert_eq!(o.unsupported_commands(), ["process.terminate"]);
+}
+
+#[test]
+fn native_commands_need_no_search_or_path() {
+    let xml = cleaner(&option(
+        "    <action command=\"flushr.recycle_bin\"/>\n    <action command=\"flushr.dns_cache\"/>\n    <action command=\"flushr.clipboard\"/>\n",
+    ));
+    let (rules, report) = load([("t.xml", xml.as_str())]);
+    assert_eq!(report.issues.len(), 0);
+    let o = rules
+        .cleaner("t")
+        .and_then(|t| t.option("o"))
+        .expect("o kept");
+    let kinds: Vec<_> = o.actions.iter().map(|a| a.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            ActionKind::Native(NativeCommand::RecycleBin),
+            ActionKind::Native(NativeCommand::DnsCache),
+            ActionKind::Native(NativeCommand::Clipboard),
+        ]
+    );
+    assert!(
+        o.actions
+            .iter()
+            .all(|a| a.search.is_none() && a.path.is_none())
+    );
+    assert_eq!(o.unsupported_commands().len(), 0);
+}
+
+#[test]
+fn native_commands_reject_a_path() {
+    assert_eq!(
+        action_issue("<action command=\"flushr.recycle_bin\" path=\"$$base$$\\x\"/>"),
+        ["t.xml:7 [t/o]: `<action>` has invalid `path=\"$$base$$\\x\"`"]
+    );
+    assert_eq!(
+        action_issue("<action command=\"flushr.clipboard\" search=\"file\"/>"),
+        ["t.xml:7 [t/o]: `<action>` has invalid `search=\"file\"`"]
+    );
 }
 
 #[test]

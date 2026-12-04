@@ -14,7 +14,9 @@ use flushr_scan::{
     system_registry,
 };
 
-use crate::winapp2;
+use flushr_clean::os::native::SystemNative;
+
+use crate::{context, winapp2};
 
 /// Arguments of `flushr scan`.
 #[derive(Debug, Args)]
@@ -36,7 +38,8 @@ pub(crate) struct ScanArgs {
 /// Runs the command. Exits with status 2 when a `--cleaner` id is unknown or the winapp2 file
 /// cannot be read.
 pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
-    let (mut rules, _) = flushr_cleanerml::load_embedded();
+    let settings = crate::settings::current();
+    let mut rules = context::rules(&settings);
     let mut rule_issues = Vec::new();
     if let Some(path) = &args.winapp2 {
         let community = match winapp2::read(path, &rules) {
@@ -59,10 +62,11 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
             return Ok(ExitCode::from(2));
         }
     };
-    let scanner = Scanner::new(&rules, Environment::from_process(), system_registry());
+    let scanner = Scanner::new(&rules, Environment::from_process(), system_registry())
+        .with_native(Box::new(SystemNative));
     let request = ScanRequest {
         selection,
-        ..ScanRequest::default()
+        deep_roots: context::deep_roots(&settings),
     };
 
     let started = Instant::now();
@@ -72,11 +76,7 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     let out = if args.json {
         render_json(&report, &rule_issues)?
     } else {
-        render_text(
-            &report,
-            &rule_issues,
-            crate::settings::current().general.units,
-        )
+        render_text(&report, &rule_issues, settings.general.units)
     };
     io::stdout().lock().write_all(out.as_bytes())?;
     if args.timings {

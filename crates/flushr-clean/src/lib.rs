@@ -12,6 +12,8 @@
 //! - sources whose application is running are skipped, never killed;
 //! - cookie databases keep the cookies of the keep list
 //!   ([`Flusher::with_keep_list`]); an unreadable list leaves them untouched;
+//! - native items (Recycle Bin, DNS cache, clipboard) run only through the
+//!   [`NativeOps`] the caller supplies ([`Flusher::with_native`]);
 //! - a dry run walks the very same plan and changes nothing;
 //! - every outcome is recorded in the [`FlushReport`] for the receipt.
 //!
@@ -35,6 +37,7 @@
 
 mod cookie;
 mod execute;
+mod native;
 pub mod os;
 mod plan;
 mod protect;
@@ -45,6 +48,7 @@ mod sqlite;
 
 pub use cookie::{CookieHosts, cookie_hosts};
 pub use execute::{Flusher, Mode};
+pub use native::NativeOps;
 pub use plan::{DeletionPlan, PlannedOption};
 pub use protect::{Depth, Protected, ProtectedPaths, UserFolders, check_registry_key};
 #[cfg(windows)]

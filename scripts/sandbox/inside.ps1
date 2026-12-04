@@ -44,17 +44,32 @@ try {
     Write-Bytes "$seed\held.tmp" 100
     $held = [IO.File]::Open("$seed\held.tmp", 'Open', 'Read', 'None')
 
+    # Native facilities: a file in the Recycle Bin and text on the clipboard.
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    Write-Bytes "$env:USERPROFILE\binned.txt" 4000
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("$env:USERPROFILE\binned.txt", 'OnlyErrorDialogs', 'SendToRecycleBin')
+    Set-Clipboard -Value 'flushr sandbox clipboard'
+    $shell = New-Object -ComObject Shell.Application
+    Check 'Recycle Bin seeded' ($shell.Namespace(10).Items().Count -ge 1)
+    Check 'clipboard seeded' ([bool](Get-Clipboard))
+
+    $native = @('--option', 'system/recycle_bin', '--option', 'system/clipboard')
+
     Invoke-Flushr 'scan-before' @('scan', '--json', '--cleaner', 'system') | Out-Null
 
-    Invoke-Flushr 'dry-run' @('flush', '--dry-run', '--cleaner', 'system', '--json') | Out-Null
+    Invoke-Flushr 'dry-run' (@('flush', '--dry-run', '--cleaner', 'system', '--json') + $native) | Out-Null
     $dry = Get-Content "$out\dry-run.json" -Raw | ConvertFrom-Json
     Check 'dry run reports what it would free' ($dry.dryRun -and ($dry.options | Measure-Object -Property freed -Sum).Sum -ge 6500)
     Check 'dry run keeps every file' ((Test-Path "$seed\a.tmp") -and (Test-Path "$seed\cache\deep\c.dat"))
+    Check 'dry run keeps the Recycle Bin and clipboard' (($shell.Namespace(10).Items().Count -ge 1) -and [bool](Get-Clipboard))
 
     # A real flush exits with 1 when an item failed; the checks below judge the outcome.
-    try { $flushExit = Invoke-Flushr 'flush' @('flush', '--yes', '--cleaner', 'system', '--json') }
+    try { $flushExit = Invoke-Flushr 'flush' (@('flush', '--yes', '--cleaner', 'system', '--json') + $native) }
     catch { $flushExit = $_.ToString() }
     $held.Dispose()
+
+    Check 'Recycle Bin emptied' ($shell.Namespace(10).Items().Count -eq 0)
+    Check 'clipboard emptied' (-not [bool](Get-Clipboard))
 
     Check 'junk files deleted' (-not (Test-Path "$seed\a.tmp") -and -not (Test-Path "$seed\cache\deep\c.dat"))
     Check 'emptied folders deleted' (-not (Test-Path "$seed\cache"))

@@ -19,6 +19,14 @@ options.windows_tmp = { admin = true }
 options.logs = { admin = true }
 options.memory_dump = { admin = true }
 options.prefetch = { risk = "SLOW", level = "caution", admin = true }
+options.recycle_bin = { risk = "IRREVERSIBLE", level = "danger" }
+options.clipboard = { risk = "IRREVERSIBLE", level = "caution" }
+options.updates = { risk = "IRREVERSIBLE", level = "caution", admin = true }
+
+# Built at run time from the `cleaning.custom_locations` setting; absent when the list is empty.
+[custom]
+category = "system"
+options.locations = { risk = "IRREVERSIBLE", level = "caution" }
 
 [windows_defender]
 category = "system"

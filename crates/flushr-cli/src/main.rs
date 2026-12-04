@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod context;
 mod cookies;
 mod flush;
 mod rules;

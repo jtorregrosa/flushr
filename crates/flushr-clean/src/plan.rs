@@ -86,7 +86,9 @@ impl DeletionPlan {
                     });
                     continue;
                 }
-                if item.kind == ItemKind::File && item.operation == Operation::Delete {
+                if item.kind == ItemKind::Native
+                    || (item.kind == ItemKind::File && item.operation == Operation::Delete)
+                {
                     planned.bytes = ByteSize(planned.bytes.0.saturating_add(item.bytes));
                 }
                 planned.items.push(item.clone());
@@ -114,6 +116,7 @@ pub(crate) fn refusal(protected: &ProtectedPaths, target: &Target) -> Option<Str
     match target {
         Target::Path { path } => protected.check(path),
         Target::Registry { key, .. } => check_registry_key(key),
+        Target::Native { .. } => None,
     }
 }
 
@@ -125,6 +128,7 @@ fn identity(target: &Target) -> String {
             key.to_lowercase(),
             value.as_deref().map(str::to_lowercase).unwrap_or_default()
         ),
+        Target::Native { command } => format!("n:{command}"),
     }
 }
 

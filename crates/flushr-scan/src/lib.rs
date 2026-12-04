@@ -31,6 +31,7 @@ mod env;
 mod expand;
 mod filter;
 mod model;
+mod native;
 mod registry;
 mod scanner;
 mod search;
@@ -40,6 +41,7 @@ pub use model::{
     CancelToken, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus, ScanEvent,
     ScanIssue, ScanReport, ScanRequest, Selection, Target,
 };
+pub use native::NativeProbe;
 #[cfg(windows)]
 pub use registry::WinRegistry;
 pub use registry::{Hive, MemoryRegistry, RegKeyPath, Registry, UnsupportedHive, system_registry};
