@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod flush;
 mod rules;
 mod scan;
 mod winapp2;
@@ -33,6 +34,8 @@ enum Command {
     Scan(scan::ScanArgs),
     /// List the sources with their category, risk tags and safe defaults.
     Catalog(catalog::CatalogArgs),
+    /// Scan and delete the selected options; `--dry-run` deletes nothing.
+    Flush(flush::FlushArgs),
 }
 
 fn main() -> ExitCode {
@@ -52,6 +55,7 @@ fn main() -> ExitCode {
         Some(Command::Rules(args)) => rules::run(args),
         Some(Command::Scan(args)) => scan::run(args),
         Some(Command::Catalog(args)) => catalog::run(args),
+        Some(Command::Flush(args)) => flush::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {

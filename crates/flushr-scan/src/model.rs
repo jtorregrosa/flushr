@@ -38,7 +38,9 @@ pub struct OptionRef {
 }
 
 impl Selection {
-    pub(crate) fn includes(&self, cleaner: &CleanerId, option: &OptionId) -> bool {
+    /// Whether the option is part of the selection.
+    #[must_use]
+    pub fn includes(&self, cleaner: &CleanerId, option: &OptionId) -> bool {
         match self {
             Self::All => true,
             Self::Only(refs) => refs.iter().any(|selected| {
