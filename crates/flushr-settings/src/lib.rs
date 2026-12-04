@@ -4,10 +4,16 @@
 //! `FLUSHR_CONFIG_DIR` environment variable overrides (used by tests). Writes are atomic: a
 //! temporary file next to the target is renamed over it.
 //!
-//! Today the folder holds the *cookies to keep* list (`cookies-to-keep.json`, a JSON array
-//! of domains). A missing list is empty; a list that cannot be read is an error, never an
-//! empty list, so cookie cleaning fails safe. The remaining settings (`settings.toml`) land
-//! with the `settings` OpenSpec change.
+//! The folder holds three files:
+//!
+//! - `settings.toml` ([`Settings`]): versioned preferences. Missing keys take safe
+//!   defaults, unknown keys are ignored, and a damaged or newer file is moved aside to
+//!   `settings.toml.<seconds>.bak` and the defaults are used; loading never fails.
+//!   [`update_settings`] changes one key and saves at once.
+//! - `selections.json` ([`Selections`]): the last selection of every source, recovered
+//!   the same way.
+//! - `cookies-to-keep.json`: the *cookies to keep* list. A missing list is empty; a list
+//!   that cannot be read is an error, never an empty list, so cookie cleaning fails safe.
 //!
 //! ```
 //! use flushr_core::cookies::KeepList;
@@ -15,15 +21,34 @@
 //! let list = KeepList::from_domains(["github.com"]).unwrap();
 //! flushr_settings::save_keep_list_to(&dir, &list).unwrap();
 //! assert_eq!(flushr_settings::load_keep_list_from(&dir).unwrap(), list);
+//!
+//! flushr_settings::update_settings_in(&dir, "general.theme", "ink").unwrap();
+//! let loaded = flushr_settings::load_settings_from(&dir);
+//! assert_eq!(loaded.value.general.theme, flushr_settings::Theme::Ink);
 //! # std::fs::remove_dir_all(&dir).unwrap();
 //! ```
 #![forbid(unsafe_code)]
+
+mod recovery;
+mod selections;
+mod settings;
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use flushr_core::cookies::KeepList;
+
+pub use recovery::{Loaded, Recovery};
+pub use selections::{
+    SELECTIONS_FILE, Selections, load_selections, load_selections_from, save_selections,
+    save_selections_to,
+};
+pub use settings::{
+    Advanced, Cleaning, Confirm, General, Language, SETTINGS_FILE, SETTINGS_VERSION, SetError,
+    Settings, Theme, UpdateError, Updates, load_settings, load_settings_from, normalize_location,
+    save_settings, save_settings_to, update_settings, update_settings_in,
+};
 
 /// Environment variable that overrides the config folder.
 pub const CONFIG_DIR_ENV: &str = "FLUSHR_CONFIG_DIR";
@@ -120,7 +145,7 @@ pub fn save_keep_list_to(dir: &Path, list: &KeepList) -> Result<(), SettingsErro
     write_atomic(&dir.join(KEEP_LIST_FILE), json.as_bytes())
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SettingsError> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), SettingsError> {
     let io_error = |source| SettingsError::Io {
         path: path.to_path_buf(),
         source,
