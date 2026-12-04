@@ -27,7 +27,7 @@ pnpm test             # UI tests
 pnpm build            # NSIS installer in target/release/bundle
 ```
 
-The CLI (`cargo run -p flushr-cli -- --help`) shares the same engine as the app. `cargo run -p flushr-cli -- rules` lists the embedded cleaning rules (BleachBit's CleanerML, see [crates/flushr-cleanerml](crates/flushr-cleanerml/README.md)) and any rule rejected while loading them.
+The CLI (`cargo run -p flushr-cli -- --help`) shares the same engine as the app. `cargo run -p flushr-cli -- rules` lists the embedded cleaning rules (BleachBit's CleanerML, see [crates/flushr-cleanerml](crates/flushr-cleanerml/README.md)) and any rule rejected while loading them. `cargo run -p flushr-cli -- scan [--cleaner <id>] [--json]` measures what each option would remove on this machine, without changing anything.
 
 ## License
 

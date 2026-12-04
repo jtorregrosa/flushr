@@ -10,6 +10,20 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+flushr-core.workspace = true
+rayon.workspace = true
+glob.workspace = true
+crossbeam-channel.workspace = true
+directories.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+
+[dev-dependencies]
+flushr-cleanerml.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

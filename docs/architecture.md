@@ -21,7 +21,7 @@ flowchart TD
 | `flushr-core` | Domain types: byte sizes, rule model, sources, selections, `DeletionPlan`, risk kinds. Pure functions. | `serde`, `regex`, `thiserror` | none |
 | `flushr-cleanerml` | Parse the embedded CleanerML files into the core rule model. | core, `quick-xml` | none (data is embedded) |
 | `flushr-winapp2` | Parse winapp2.ini into the core rule model. | core | reads the community file |
-| `flushr-scan` | Resolve variables, globs and registry values; walk the file system in parallel; measure what each option would free; produce a `DeletionPlan`. Cancellable, streams progress. | core, `rayon`, `jwalk`, `globset`, `crossbeam-channel`, `windows` | read-only |
+| `flushr-scan` | Resolve variables, environment, globs and registry values; walk the file system (options and sub-folders in parallel, links never followed); list and measure what each option would affect. Its item lists feed the `DeletionPlan` built by `flush-engine`. Cancellable, streams progress. | core, `rayon`, `glob`, `crossbeam-channel`, `directories`, `winreg` | read-only |
 | `flushr-clean` | Execute a `DeletionPlan`: delete files, vacuum SQLite, clean cookies honoring "cookies to keep", empty the Recycle Bin. Owns the Windows OS layer. | core, `rusqlite`, `windows`, `trash` | writes |
 | `flushr-settings` | Load and save user settings (TOML in the roaming app-data folder), with schema versioning. | core, `toml`, `directories` | settings file only |
 | `flushr-app` | Tauri host: commands and events (typed with `tauri-specta`), view models for the UI, window and single-instance plugins. | all engine crates | via engine |

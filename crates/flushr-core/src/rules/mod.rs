@@ -19,7 +19,11 @@ pub const BUILTIN_VARS: &[&str] = &["ProgramFiles", "CommonProgramFiles", "Windo
 macro_rules! id_type {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(
+            Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize,
+            serde::Deserialize,
+        )]
+        #[serde(transparent)]
         pub struct $name(String);
 
         impl $name {
@@ -148,11 +152,11 @@ pub enum Search {
     File,
     /// A glob pattern.
     Glob,
-    /// Everything below the path, the path itself included.
+    /// Every file and folder below the path, not the path itself.
     WalkAll,
     /// Every file below the path, recursively.
     WalkFiles,
-    /// Every entry below the path, not the path itself.
+    /// Every file and folder below the path, then the path itself.
     WalkTop,
     /// Deep scan over user folders (expert mode only).
     Deep,
@@ -255,6 +259,25 @@ impl ActionKind {
             },
             _ => return None,
         })
+    }
+
+    /// The CleanerML command this kind was read from, e.g. `sqlite.vacuum`.
+    #[must_use]
+    pub fn command(&self) -> &str {
+        match self {
+            Self::Delete => "delete",
+            Self::SqliteVacuum => "sqlite.vacuum",
+            Self::WinReg { .. } => "winreg",
+            Self::Cookie => "cookie",
+            Self::ChromeAutofill => "chrome.autofill",
+            Self::ChromeDatabasesDb => "chrome.databases_db",
+            Self::ChromeFavicons => "chrome.favicons",
+            Self::ChromeHistory => "chrome.history",
+            Self::ChromeKeywords => "chrome.keywords",
+            Self::MozillaFavicons => "mozilla.favicons",
+            Self::MozillaUrlHistory => "mozilla.url.history",
+            Self::Unsupported { command } => command,
+        }
     }
 
     /// Whether the action works on files found by a `search` (as opposed to the registry or

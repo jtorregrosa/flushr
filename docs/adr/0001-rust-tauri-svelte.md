@@ -9,7 +9,7 @@ flushr replaces a Python/GTK fork of BleachBit. Priorities are scan speed, a pre
 
 ## Decision
 
-- Engine in Rust (parallel scanning with `rayon`/`jwalk`, no GC pauses, single binary).
+- Engine in Rust (parallel scanning with `rayon`, no GC pauses, single binary).
 - UI with **Tauri 2** and **Svelte 5** (runes) + TypeScript + Vite.
 
 ## Consequences
