@@ -6,6 +6,7 @@
 //! to depend on from the UI layer.
 #![forbid(unsafe_code)]
 
+pub mod rules;
 pub mod size;
 
 pub use size::{ByteSize, Units};

@@ -1,0 +1,5 @@
+repository: https://github.com/jtorregrosa/flushr-old
+commit: d6606acb0e389f1a2f036410a831c5989f8dfbcf
+date: 2026-12-03
+path: cleaners/*.xml
+license: GPL-3.0-or-later (BleachBit authors)

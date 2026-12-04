@@ -46,7 +46,9 @@ pub struct Cleaner { pub id: CleanerId, pub label: String, pub description: Opti
                      pub running: Vec<RunningDetector>, pub vars: Vec<Var>, pub options: Vec<CleanerOption> }
 pub struct CleanerOption { pub id: OptionId, pub label: String, pub description: String,
                            pub warning: Option<String>, pub actions: Vec<Action> }
-pub struct Action { pub kind: ActionKind, pub search: Search, pub path: PathTemplate, pub filter: Filter }
+pub struct Action { pub kind: ActionKind, pub search: Option<Search>, pub path: Option<PathTemplate>, pub filter: Filter }
+// search is None for `winreg` (and may be for unsupported commands); path is None only for `deep`
+// searches, which run over user-chosen folders. For `winreg`, path holds the registry key.
 pub enum Search { File, Glob, WalkAll, WalkFiles, WalkTop, Deep }
 pub enum ActionKind { Delete, SqliteVacuum, WinReg { name: Option<String> }, Cookie,
                       ChromeAutofill, ChromeDatabasesDb, ChromeFavicons, ChromeHistory, ChromeKeywords,
@@ -64,7 +66,7 @@ pub enum RunningDetector { Exe { name: String, same_user: bool }, Path(PathTempl
 Patterns are compiled at load time. Python's `re` and Rust's `regex` agree on everything the Windows corpus uses; the only lookaround in the corpus is Unix-only. If a future rule needs lookaround, D8's test fails in CI and we decide then (`fancy-regex` for that pattern, or patching the rule).
 
 ### D6. Report, don't fail
-`load(files) -> (RuleSet, LoadReport)`; `LoadReport { issues: Vec<RuleIssue> }`, `RuleIssue { file, line, cleaner: Option<CleanerId>, option: Option<OptionId>, reason: IssueReason }` where `IssueReason` is a `thiserror` enum. Duplicate cleaner ids keep the first by file name and report the second. The app logs issues with `tracing::warn!`; the CLI prints them.
+`load(files) -> (RuleSet, LoadReport)`; `LoadReport { issues: Vec<RuleIssue> }`, `RuleIssue { file, line, cleaner: Option<CleanerId>, option: Option<OptionId>, reason: IssueReason }` where `IssueReason` is a `thiserror` enum. Duplicate cleaner ids keep the first by file name and report the second. Dropping for being non-Windows is silent, not an issue: a cleaner, option or action whose `os` excludes Windows; an option left with no actions because all of them were for other systems; and a cleaner left with no options for the same reason. An option with no `<action>` at all is reported (`EmptyOption`). The app logs issues with `tracing::warn!`; the CLI prints them.
 
 ### D7. `flushr rules`
 A `rules` subcommand in `flushr-cli` (clap) prints `cleaner_id  Label` and indented `option_id  Label  [unsupported: cmd]` lines, then the report; exit code 1 if the report is not empty. `--json` prints the same structure for scripting. It does not touch the file system.

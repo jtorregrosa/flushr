@@ -1,0 +1,353 @@
+---
+source: crates/flushr-cleanerml/tests/load.rs
+expression: out
+---
+adobe_reader
+  cache
+  mru
+  tmp
+amule
+  logs
+  temp
+  known_files
+  known_clients
+  backup
+android_studio
+  gradle_cache
+  ide_cache
+  logs
+brave
+  cache  [unsupported: json]
+  cookies
+  crash_reports
+  form_history
+  history
+  search_engines
+  session
+  site_data
+  statistics
+  sync  [unsupported: json]
+  passwords
+  vacuum
+  site_preferences  [unsupported: json]
+chromium
+  cache  [unsupported: json]
+  cookies
+  crash_reports
+  form_history
+  history  [unsupported: json]
+  search_engines
+  session
+  site_data
+  statistics
+  sync  [unsupported: json]
+  passwords
+  vacuum
+  site_preferences  [unsupported: json]
+claude
+  backup
+  cache
+  file_history
+  logs
+  memory
+  session
+  shell_snapshots
+  tmp
+deepscan
+  angular
+  backup
+  ds_store
+  node_modules
+  venv
+  pycache
+  thumbs_db
+  tmp
+  vim_swap_user
+discord
+  cache
+  cookies
+  history
+  vacuum
+docker
+  cache
+  logs
+  session
+filezilla
+  mru
+firefox
+  backup
+  cache
+  cookies
+  crash_reports
+  forms
+  passwords
+  session
+  site_data
+  site_preferences
+  url_history
+  vacuum
+flash
+  cache
+  cookies
+gimp
+  tmp
+  cache
+google_chrome
+  ai
+  cache  [unsupported: json]
+  cookies
+  crash_reports
+  form_history
+  history  [unsupported: json]
+  search_engines
+  session
+  site_data
+  statistics
+  sync  [unsupported: json]
+  passwords
+  vacuum
+  site_preferences  [unsupported: json]
+google_earth
+  temporary_files
+google_toolbar
+  search_history
+gpodder
+  cache
+  downloaded_podcasts
+  logs
+  vacuum
+helium
+  cache  [unsupported: json]
+  cookies
+  crash_reports
+  form_history
+  history  [unsupported: json]
+  search_engines
+  session
+  site_data
+  statistics
+  sync  [unsupported: json]
+  passwords
+  vacuum
+  site_preferences  [unsupported: json]
+hexchat
+  logs
+hippo_opensim_viewer
+  cache
+  logs
+internet_explorer
+  cookies
+  forms
+  history
+  cache
+  downloads
+  logs
+java
+  cache
+libreoffice
+  history  [unsupported: office_registrymodifications]
+librewolf
+  backup
+  cache
+  cookies
+  crash_reports
+  forms
+  passwords
+  session
+  site_data
+  site_preferences
+  url_history
+  vacuum
+microsoft_edge
+  cache
+  cookies
+  crash_reports
+  form_history
+  history  [unsupported: json]
+  search_engines
+  session
+  site_data
+  statistics
+  sync  [unsupported: json]
+  passwords
+  vacuum
+  site_preferences  [unsupported: json]
+microsoft_office
+  debug_logs
+  mru
+midnightcommander
+  history
+miro
+  cache
+  logs
+octave
+  history
+openoffice
+  cache
+  recent_documents  [unsupported: office_registrymodifications]
+opera
+  cache  [unsupported: json]
+  cookies
+  crash_reports
+  form_history
+  history
+  site_data
+  statistics
+  passwords
+  session
+  vacuum
+  site_preferences  [unsupported: json]
+paint
+  mru
+palemoon
+  backup
+  cache
+  cookies
+  crash_reports
+  forms
+  passwords
+  session
+  site_data
+  site_preferences
+  url_history
+  vacuum
+pidgin
+  cache
+  logs
+python
+  history
+realplayer
+  cookies
+  history
+  logs
+safari_windows
+  cache
+  cookies
+  history
+  vacuum
+screenlets
+  logs
+seamonkey
+  cache
+  chat_logs
+  cookies
+  download_history
+  history
+secondlife_viewer
+  Cache
+  Logs
+silverlight
+  cookies
+  temp
+skype
+  chat_logs
+  installers
+slack
+  cache
+  cookies
+  history
+  vacuum
+smartftp
+  mru
+  cache
+  log
+teamviewer
+  logs
+  mru
+thunderbird
+  cache
+  cookies
+  crash_reports
+  index
+  sessionjson
+  passwords
+  vacuum
+tortoisesvn
+  history
+vim
+  history
+vivaldi
+  cache
+  cookies
+  crash_reports
+  form_history
+  history  [unsupported: json]
+  session
+  site_data
+  statistics
+  sync
+  passwords
+  vacuum
+vlc
+  mru  [unsupported: ini]
+  memory_dump
+vscode
+  backup
+  cache
+  crash_reports
+  logs
+vuze
+  backup
+  cache
+  logs
+  stats
+  temp
+warzone2100
+  logs
+waterfox
+  backup
+  cache
+  cookies
+  crash_reports
+  forms
+  passwords
+  session
+  site_data
+  site_preferences
+  url_history
+  vacuum
+winamp
+  mru
+windows_defender
+  history
+  temp
+  quarantine
+  backup
+  logs
+windows_explorer
+  mru  [unsupported: win.shell.change.notify]
+  recent_documents
+  run
+  search_history
+  shellbags
+  thumbnails  [unsupported: process.terminate, process]
+windows_media_player
+  mru
+  cache
+winrar
+  history
+  temp
+winzip
+  mru
+wordpad
+  mru
+yahoo_messenger
+  cache
+  chat_logs
+  logs
+zen
+  backup
+  cache
+  cookies
+  crash_reports
+  forms
+  passwords
+  session
+  site_data
+  site_preferences
+  url_history
+  vacuum
+zoom
+  cache
+  logs
+  recordings

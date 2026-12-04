@@ -4,7 +4,11 @@
 //! engine as the desktop app. Subcommands land with the feature changes that implement them.
 #![forbid(unsafe_code)]
 
-use clap::Parser;
+mod rules;
+
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
 /// Measure what can go, show the receipt, let it go.
@@ -14,9 +18,17 @@ struct Cli {
     /// Increase log verbosity (-v debug, -vv trace).
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
+    #[command(subcommand)]
+    command: Option<Command>,
 }
 
-fn main() {
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// List the embedded cleaning rules and any rule rejected while loading them.
+    Rules(rules::RulesArgs),
+}
+
+fn main() -> ExitCode {
     let cli = Cli::parse();
     let level = match cli.verbose {
         0 => "warn",
@@ -28,6 +40,15 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
     tracing::debug!(?cli, "flushr cli started");
+
+    let result = match &cli.command {
+        Some(Command::Rules(args)) => rules::run(args),
+        None => Ok(ExitCode::SUCCESS),
+    };
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "command failed");
+        ExitCode::from(2)
+    })
 }
 
 #[cfg(test)]
