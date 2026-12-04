@@ -11,6 +11,9 @@ use flushr_core::size::ByteSize;
 use flushr_scan::{CancelToken, Item, ItemKind, Operation, RegKeyPath, Target};
 use rayon::prelude::*;
 
+use flushr_core::cookies::KeepList;
+
+use crate::cookie::{self, CookieError};
 use crate::plan::{DeletionPlan, PlannedOption, refusal};
 use crate::protect::ProtectedPaths;
 use crate::registry::RegistryEditor;
@@ -33,6 +36,7 @@ pub enum Mode {
 pub struct Flusher<'a> {
     protected: &'a ProtectedPaths,
     registry: &'a dyn RegistryEditor,
+    keep: Result<KeepList, String>,
 }
 
 /// What happened to one item.
@@ -60,7 +64,17 @@ impl<'a> Flusher<'a> {
         Self {
             protected,
             registry,
+            keep: Ok(KeepList::new()),
         }
+    }
+
+    /// Uses `keep` for `cookie` items. An `Err` means the list could not be
+    /// read: cookie items then fail and stay untouched. The default is an
+    /// empty list, which deletes cookie databases whole.
+    #[must_use]
+    pub fn with_keep_list(mut self, keep: Result<KeepList, String>) -> Self {
+        self.keep = keep;
+        self
     }
 
     /// Runs the plan. `running` is a fresh running-application check: those
@@ -182,7 +196,7 @@ impl<'a> Flusher<'a> {
         }
         match &item.target {
             Target::Registry { key, value } => self.run_registry(key, value.as_deref(), mode),
-            Target::Path { path } => run_path(path, item, mode, safe_folders),
+            Target::Path { path } => run_path(path, item, mode, &self.keep, safe_folders),
         }
     }
 
@@ -218,7 +232,13 @@ fn send(events: Option<&Sender<FlushEvent>>, event: FlushEvent) {
     }
 }
 
-fn run_path(path: &Path, item: &Item, mode: Mode, safe_folders: &mut HashSet<PathBuf>) -> Outcome {
+fn run_path(
+    path: &Path,
+    item: &Item,
+    mode: Mode,
+    keep: &Result<KeepList, String>,
+    safe_folders: &mut HashSet<PathBuf>,
+) -> Outcome {
     if has_linked_ancestor(path, safe_folders) {
         return Outcome::Skipped(SkipReason::LinkedPath);
     }
@@ -242,6 +262,9 @@ fn run_path(path: &Path, item: &Item, mode: Mode, safe_folders: &mut HashSet<Pat
         }
         (Operation::Delete, ItemKind::Link) => dry_or(mode, || remove_link(path, &metadata)),
         (Operation::Delete, ItemKind::Dir) => dry_or(mode, || fs::remove_dir(path)),
+        (Operation::Modify { command }, ItemKind::File) if command == "cookie" => {
+            cookies(path, &metadata, keep, mode)
+        }
         (Operation::Modify { command }, ItemKind::File) if command == "sqlite.vacuum" => {
             vacuum(path, mode)
         }
@@ -262,6 +285,58 @@ fn dry_or(mode: Mode, act: impl FnOnce() -> io::Result<()>) -> Outcome {
         Ok(()) => Outcome::Done { freed: 0 },
         Err(error) => io_outcome(&error),
     }
+}
+
+fn cookies(
+    path: &Path,
+    metadata: &Metadata,
+    keep: &Result<KeepList, String>,
+    mode: Mode,
+) -> Outcome {
+    let keep = match keep {
+        Ok(keep) => keep,
+        Err(message) => {
+            return Outcome::Failed(FailReason::KeepListUnreadable {
+                message: message.clone(),
+            });
+        }
+    };
+    if keep.is_empty() {
+        return delete_cookie_files(path, metadata, mode);
+    }
+    match cookie::clean(path, keep, mode == Mode::DryRun) {
+        Ok(freed) => Outcome::Done { freed },
+        Err(CookieError::NotCookieDatabase) => Outcome::Skipped(SkipReason::NotCookieDatabase),
+        Err(CookieError::Busy) => Outcome::Skipped(SkipReason::InUse),
+        Err(CookieError::Io(error)) => io_outcome(&error),
+        Err(CookieError::Sqlite(message)) => Outcome::Failed(FailReason::Io { message }),
+    }
+}
+
+/// Nothing is kept: the database goes whole, with its `-wal` and `-shm` files.
+fn delete_cookie_files(path: &Path, metadata: &Metadata, mode: Mode) -> Outcome {
+    let side: Vec<(PathBuf, Metadata)> = cookie::side_files(path)
+        .filter_map(|side| fs::symlink_metadata(&side).ok().map(|m| (side, m)))
+        .filter(|(_, m)| m.is_file())
+        .collect();
+    let mut freed = metadata.len();
+    if mode == Mode::DryRun {
+        return Outcome::Done {
+            freed: side
+                .iter()
+                .fold(freed, |sum, (_, m)| sum.saturating_add(m.len())),
+        };
+    }
+    if let Err(error) = remove_file(path, metadata) {
+        return io_outcome(&error);
+    }
+    for (side, side_metadata) in side {
+        // The database is gone; a side file that cannot go is left for SQLite to discard.
+        if remove_file(&side, &side_metadata).is_ok() {
+            freed = freed.saturating_add(side_metadata.len());
+        }
+    }
+    Outcome::Done { freed }
 }
 
 fn vacuum(path: &Path, mode: Mode) -> Outcome {

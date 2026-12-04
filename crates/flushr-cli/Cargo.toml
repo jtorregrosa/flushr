@@ -19,6 +19,7 @@ flushr-clean.workspace = true
 flushr-cleanerml.workspace = true
 flushr-core.workspace = true
 flushr-scan.workspace = true
+flushr-settings.workspace = true
 flushr-winapp2.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

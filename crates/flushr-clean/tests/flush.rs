@@ -293,7 +293,7 @@ fn registry_values_are_deleted_alone() {
 fn other_commands_are_vacuumed_or_skipped() {
     let dir = TempDir::new().unwrap();
     write(&dir.path().join(r"App\notes.sqlite"), 64);
-    write(&dir.path().join(r"App\Cookies"), 64);
+    write(&dir.path().join(r"App\History"), 64);
     let rules = rules(&format!(
         "{}{}",
         option(
@@ -301,8 +301,8 @@ fn other_commands_are_vacuumed_or_skipped() {
             r#"<action command="sqlite.vacuum" search="file" path="%LocalAppData%\App\notes.sqlite"/>"#,
         ),
         option(
-            "cookies",
-            r#"<action command="cookie" search="file" path="%LocalAppData%\App\Cookies"/>"#,
+            "history",
+            r#"<action command="chrome.history" search="file" path="%LocalAppData%\App\History"/>"#,
         ),
     ));
     let report = flush(&plan(&scan(&rules, dir.path())), Mode::Execute);
@@ -318,9 +318,9 @@ fn other_commands_are_vacuumed_or_skipped() {
     };
     assert_eq!(reason("vacuum"), SkipReason::NotSqlite);
     assert_eq!(
-        reason("cookies"),
+        reason("history"),
         SkipReason::Unavailable {
-            command: "cookie".to_owned()
+            command: "chrome.history".to_owned()
         }
     );
     assert_eq!(

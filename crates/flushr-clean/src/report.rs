@@ -43,6 +43,8 @@ pub enum SkipReason {
     NotEmpty,
     /// The file to vacuum is not a SQLite database.
     NotSqlite,
+    /// The cookie file is not a Chromium or Firefox cookie database.
+    NotCookieDatabase,
     /// A folder on the item's path is a link or junction.
     LinkedPath,
     /// The command is not available in this version.
@@ -58,6 +60,11 @@ pub enum SkipReason {
 pub enum FailReason {
     /// The operating system denied access.
     AccessDenied,
+    /// The cookies to keep list could not be read, so cookies were not cleaned.
+    KeepListUnreadable {
+        /// Why the list could not be read.
+        message: String,
+    },
     /// Any other error.
     Io {
         /// The error text.

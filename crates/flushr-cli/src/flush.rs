@@ -82,13 +82,11 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     } else {
         Mode::Execute
     };
-    let report = Flusher::new(&protected, registry.as_ref()).execute(
-        &plan,
-        fresh.reasons(),
-        mode,
-        None,
-        &cancel,
-    );
+    // An unreadable keep list makes every cookie item fail instead of deleting.
+    let keep = flushr_settings::load_keep_list().map_err(|error| error.to_string());
+    let report = Flusher::new(&protected, registry.as_ref())
+        .with_keep_list(keep)
+        .execute(&plan, fresh.reasons(), mode, None, &cancel);
 
     let out = if args.json {
         let mut out = serde_json::to_string_pretty(&report).map_err(io::Error::other)?;
