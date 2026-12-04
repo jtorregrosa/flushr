@@ -1,0 +1,57 @@
+/*
+ * Text styles, mirrored from the Figma text styles. Use the classes, never raw sizes.
+ * Figures are always tabular. Nothing renders below 12 px.
+ */
+
+:root {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 21px;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.t-figure-xl {
+  font: 700 120px/104px var(--font-ui);
+  font-stretch: 62%;
+  font-variation-settings: 'wdth' 62;
+}
+
+.t-figure-m {
+  font: 600 44px/44px var(--font-ui);
+  font-stretch: 62%;
+  font-variation-settings: 'wdth' 62;
+}
+
+.t-brand {
+  font: 700 26px/26px var(--font-ui);
+  font-stretch: 62%;
+  font-variation-settings: 'wdth' 62;
+  letter-spacing: -0.01em;
+}
+
+.t-title {
+  font: 600 20px/26px var(--font-ui);
+}
+
+.t-label {
+  font: 500 14px/20px var(--font-ui);
+}
+
+.t-body {
+  font: 400 14px/21px var(--font-ui);
+}
+
+.t-caption {
+  font: 600 12px/16px var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.t-mono {
+  font: 400 13px/20px var(--font-mono);
+}
+
+.t-mono-s {
+  font: 500 12px/16px var(--font-mono);
+}

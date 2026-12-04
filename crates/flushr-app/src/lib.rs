@@ -1,0 +1,73 @@
+//! flushr desktop app.
+//!
+//! Hosts the Svelte UI in a Tauri window and exposes typed IPC commands generated with
+//! `tauri-specta`. This crate owns process concerns only (window, plugins, logging, IPC); all
+//! cleaning logic lives in the engine crates.
+#![forbid(unsafe_code)]
+
+pub mod commands;
+
+use tauri::Manager;
+use tauri_specta::{Builder, collect_commands};
+
+/// Builds the typed IPC surface shared by the app and the bindings exporter.
+pub fn specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new().commands(collect_commands![commands::app_info])
+}
+
+/// Starts the desktop app.
+///
+/// # Panics
+///
+/// Panics if the Tauri runtime cannot start (for example, when `WebView2` is missing).
+#[allow(clippy::expect_used)] // Nothing to recover from if the window cannot be created.
+pub fn run() {
+    init_tracing();
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting flushr");
+    let builder = specta_builder();
+
+    #[cfg(debug_assertions)]
+    builder
+        .export(
+            specta_typescript::Typescript::default(),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/lib/bindings.ts"),
+        )
+        .expect("failed to export TypeScript bindings");
+
+    tauri::Builder::default()
+        // Must be registered first: a second launch focuses the existing window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .invoke_handler(builder.invoke_handler())
+        .setup(move |app| {
+            builder.mount_events(app);
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running flushr");
+}
+
+fn init_tracing() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+}
+
+#[cfg(test)]
+mod tests {
+    /// Regenerates `ui/src/lib/bindings.ts`. CI runs this and fails if the file changed.
+    #[test]
+    fn export_bindings() {
+        super::specta_builder()
+            .export(
+                specta_typescript::Typescript::default(),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/lib/bindings.ts"),
+            )
+            .expect("failed to export TypeScript bindings");
+    }
+}

@@ -1,0 +1,4 @@
+packages:
+  - ui
+minimumReleaseAgeExclude:
+  - svelte@5.60.2

@@ -1,0 +1,124 @@
+/*
+ * Design tokens, mirrored from the Figma variables (collections `Theme` and `Scale`).
+ * Source of truth: docs/design/DESIGN.md. Names map 1:1: `bg/base` -> `--bg-base`.
+ * Theme: <html data-theme="paper|ink">; without the attribute the system preference wins.
+ */
+
+:root {
+  /* Scale */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-56: 56px;
+  --space-64: 64px;
+  --radius-none: 0;
+  --radius-control: 2px;
+  --radius-pill: 999px;
+  --row-standard: 40px;
+  --row-compact: 32px;
+  --target-min: 24px;
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Typography */
+  --font-ui: 'Archivo Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+/* Paper (light) */
+:root,
+:root[data-theme='paper'] {
+  color-scheme: light;
+  --bg-base: #f2efe6;
+  --bg-raised: #faf8f2;
+  --bg-sunken: #e7e2d5;
+  --line-hair: #d3ccbc;
+  --line-strong: #191816;
+  --text-primary: #191816;
+  --text-secondary: #686357;
+  --text-inverse: #f2efe6;
+  --accent-flush: #c6f432;
+  --accent-flush-ink: #191816;
+  --risk-danger: #ba3418;
+  --risk-on-danger: #faf8f2;
+  --risk-caution: #855b00;
+  --state-ok: #397146;
+  --state-hover: rgb(25 24 22 / 0.08);
+  --state-pressed: rgb(25 24 22 / 0.16);
+  --state-focus: #2b59c3;
+  --overlay-scrim: rgb(25 24 22 / 0.32);
+  --cat-browsers: #c8693d;
+  --cat-system: #5d7a8c;
+  --cat-apps: #b8962a;
+  --cat-dev: #6f8f4e;
+  --cat-media: #8a5a7a;
+  --cat-other: #a39c8c;
+}
+
+/* Ink (dark) */
+:root[data-theme='ink'] {
+  color-scheme: dark;
+  --bg-base: #121110;
+  --bg-raised: #1b1a17;
+  --bg-sunken: #0b0b0a;
+  --line-hair: #38352f;
+  --line-strong: #ede9de;
+  --text-primary: #ede9de;
+  --text-secondary: #8e887a;
+  --text-inverse: #121110;
+  --accent-flush: #c6f432;
+  --accent-flush-ink: #121110;
+  --risk-danger: #ff6a47;
+  --risk-on-danger: #121110;
+  --risk-caution: #e8b43a;
+  --state-ok: #6fb07e;
+  --state-hover: rgb(237 233 222 / 0.08);
+  --state-pressed: rgb(237 233 222 / 0.16);
+  --state-focus: #7aa2ff;
+  --overlay-scrim: rgb(0 0 0 / 0.56);
+  --cat-browsers: #c8693d;
+  --cat-system: #6f8ea1;
+  --cat-apps: #c4a33a;
+  --cat-dev: #7fa05c;
+  --cat-media: #a06e90;
+  --cat-other: #7a7466;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg-base: #121110;
+    --bg-raised: #1b1a17;
+    --bg-sunken: #0b0b0a;
+    --line-hair: #38352f;
+    --line-strong: #ede9de;
+    --text-primary: #ede9de;
+    --text-secondary: #8e887a;
+    --text-inverse: #121110;
+    --accent-flush: #c6f432;
+    --accent-flush-ink: #121110;
+    --risk-danger: #ff6a47;
+    --risk-on-danger: #121110;
+    --risk-caution: #e8b43a;
+    --state-ok: #6fb07e;
+    --state-hover: rgb(237 233 222 / 0.08);
+    --state-pressed: rgb(237 233 222 / 0.16);
+    --state-focus: #7aa2ff;
+    --overlay-scrim: rgb(0 0 0 / 0.56);
+    --cat-browsers: #c8693d;
+    --cat-system: #6f8ea1;
+    --cat-apps: #c4a33a;
+    --cat-dev: #7fa05c;
+    --cat-media: #a06e90;
+    --cat-other: #7a7466;
+  }
+}

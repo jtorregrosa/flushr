@@ -1,0 +1,95 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = [
+    "crates/flushr-core",
+    "crates/flushr-cleanerml",
+    "crates/flushr-winapp2",
+    "crates/flushr-scan",
+    "crates/flushr-clean",
+    "crates/flushr-settings",
+    "crates/flushr-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/jtorregrosa/flushr"
+authors = ["Jorge Torregrosa"]
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+flushr-core = { path = "crates/flushr-core" }
+flushr-cleanerml = { path = "crates/flushr-cleanerml" }
+flushr-winapp2 = { path = "crates/flushr-winapp2" }
+flushr-scan = { path = "crates/flushr-scan" }
+flushr-clean = { path = "crates/flushr-clean" }
+flushr-settings = { path = "crates/flushr-settings" }
+
+# Errors and diagnostics
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+
+# Serialization and rule formats
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+quick-xml = { version = "0.42.0", features = ["serialize"] }
+toml = "1.2.3"
+
+# Scanning and deletion
+rayon = "1.12.0"
+jwalk = "0.9.0"
+globset = "0.4.22"
+crossbeam-channel = "0.5.17"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+trash = "5.4.0"
+directories = "6.0.0"
+
+# CLI
+clap = { version = "4.6.10", features = ["derive"] }
+
+# Desktop app
+tauri = { version = "2.13.0", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-window-state = "2.5.1"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+
+# Testing
+insta = "1.49.0"
+proptest = "1.12.0"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 1

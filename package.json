@@ -1,0 +1,17 @@
+{
+  "name": "flushr",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter flushr-ui tauri dev",
+    "build": "pnpm --filter flushr-ui tauri build",
+    "lint": "pnpm --filter flushr-ui lint",
+    "check": "pnpm --filter flushr-ui check",
+    "test": "pnpm --filter flushr-ui test",
+    "format": "pnpm --filter flushr-ui format"
+  }
+}

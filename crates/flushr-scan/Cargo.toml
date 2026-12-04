@@ -1,0 +1,15 @@
+[package]
+name = "flushr-scan"
+description = "Parallel, cancellable scan engine that measures what each cleaner option would free."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
