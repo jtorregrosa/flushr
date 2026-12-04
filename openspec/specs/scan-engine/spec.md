@@ -89,7 +89,7 @@ The scanner MUST NOT descend into symbolic links or junctions. A link inside a w
 - **THEN** `T\j` is yielded and nothing under `D:\Data` is
 
 ### Requirement: Filters narrow the result
-`regex` and `nregex` SHALL be tested against the item's file name and `wholeregex` and `nwholeregex` against its full path, case-insensitively, keeping items that match the positive and do not match the negative patterns. `type="f"` SHALL keep only files and `type="d"` only folders. An action's exclusions SHALL be expanded like action paths and matched case-insensitively. An exclusion without name patterns SHALL remove items whose path, or any parent folder of it, matches the exclusion path. An exclusion with name patterns SHALL remove files whose parent folder, or any folder above it, matches the exclusion path and whose file name matches one of the patterns.
+`regex` and `nregex` SHALL be tested against the item's file name and `wholeregex` and `nwholeregex` against its full path, case-insensitively, keeping items that match the positive and do not match the negative patterns. `type="f"` SHALL keep only files and `type="d"` only folders.
 
 #### Scenario: Name filter
 - **WHEN** a `walk.files` action with `regex="\.tmp$"` scans a folder with `a.tmp` and `b.dat`
@@ -98,6 +98,9 @@ The scanner MUST NOT descend into symbolic links or junctions. A link inside a w
 #### Scenario: Type filter
 - **WHEN** a `glob` action with `type="d"` matches a file and a folder
 - **THEN** only the folder is yielded
+
+### Requirement: Exclusions remove items
+An action's exclusions SHALL be expanded like action paths and matched case-insensitively. An exclusion without name patterns SHALL remove items whose path, or any parent folder of it, matches the exclusion path. An exclusion with name patterns SHALL remove files whose parent folder, or any folder above it, matches the exclusion path and whose file name matches one of the patterns.
 
 #### Scenario: Excluded folder
 - **GIVEN** an action walking `%LocalAppData%\App` with an exclusion `%LocalAppData%\App\Keep`
