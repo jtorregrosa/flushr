@@ -4,11 +4,13 @@
 //! community winapp2.ini (parsed by `flushr-winapp2`). Both map onto these types. Everything here is pure data: paths stay as
 //! unexpanded [`PathTemplate`]s and nothing touches the file system or the registry.
 
+mod custom;
 mod os;
 mod template;
 
 use std::fmt;
 
+pub use custom::{CUSTOM, CUSTOM_OPTION, custom_cleaner};
 pub use os::os_matches_windows;
 pub use template::{PathTemplate, Segment, TemplateError};
 
@@ -240,11 +242,48 @@ pub enum ActionKind {
     MozillaFavicons,
     /// Clear Firefox URL history.
     MozillaUrlHistory,
+    /// A flushr-only Windows operation that has no path (Recycle Bin, DNS cache, clipboard).
+    Native(NativeCommand),
     /// A CleanerML command flushr does not run (yet). The option says so in the UI.
     Unsupported {
         /// The command as written, e.g. `process.terminate`.
         command: String,
     },
+}
+
+/// A flushr-only operation implemented natively on Windows. Only flushr-authored rules use
+/// these commands; they take neither `search` nor `path`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum NativeCommand {
+    /// Empty the Recycle Bin of every drive (`flushr.recycle_bin`).
+    RecycleBin,
+    /// Flush the DNS resolver cache (`flushr.dns_cache`).
+    DnsCache,
+    /// Empty the clipboard (`flushr.clipboard`).
+    Clipboard,
+}
+
+impl NativeCommand {
+    /// Every native command.
+    pub const ALL: [Self; 3] = [Self::RecycleBin, Self::DnsCache, Self::Clipboard];
+
+    /// The rule command, e.g. `flushr.recycle_bin`.
+    #[must_use]
+    pub fn command(self) -> &'static str {
+        match self {
+            Self::RecycleBin => "flushr.recycle_bin",
+            Self::DnsCache => "flushr.dns_cache",
+            Self::Clipboard => "flushr.clipboard",
+        }
+    }
+
+    /// Parses a rule command.
+    #[must_use]
+    pub fn from_command(command: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|native| native.command() == command)
+    }
 }
 
 /// Commands CleanerML defines that flushr loads but does not execute.
@@ -291,7 +330,7 @@ impl ActionKind {
             c if UNSUPPORTED_COMMANDS.contains(&c) => Self::Unsupported {
                 command: c.to_owned(),
             },
-            _ => return None,
+            c => Self::Native(NativeCommand::from_command(c)?),
         })
     }
 
@@ -310,15 +349,19 @@ impl ActionKind {
             Self::ChromeKeywords => "chrome.keywords",
             Self::MozillaFavicons => "mozilla.favicons",
             Self::MozillaUrlHistory => "mozilla.url.history",
+            Self::Native(native) => native.command(),
             Self::Unsupported { command } => command,
         }
     }
 
-    /// Whether the action works on files found by a `search` (as opposed to the registry or
-    /// to unsupported commands, which may have no search).
+    /// Whether the action works on files found by a `search` (as opposed to the registry,
+    /// native operations or unsupported commands, which may have no search).
     #[must_use]
     pub fn needs_search(&self) -> bool {
-        !matches!(self, Self::WinReg { .. } | Self::Unsupported { .. })
+        !matches!(
+            self,
+            Self::WinReg { .. } | Self::Native(_) | Self::Unsupported { .. }
+        )
     }
 }
 

@@ -183,7 +183,7 @@ impl Catalog {
         }
 
         for id in data.cleaners.keys() {
-            if rules.cleaner(id).is_none() {
+            if rules.cleaner(id).is_none() && id != crate::rules::CUSTOM {
                 issues.push(CatalogIssue::UnknownCleaner {
                     cleaner: id.clone(),
                 });
@@ -440,7 +440,7 @@ pub(crate) mod tests {
             ),
         ]);
         let data = CatalogData::parse(
-            "[opera]\ncategory = \"browsers\"\noptions.gone = {}\n[ghost]\ncategory = \"apps\"",
+            "[opera]\ncategory = \"browsers\"\noptions.gone = {}\n[ghost]\ncategory = \"apps\"\n[custom]\ncategory = \"system\"",
         )
         .unwrap();
         let (catalog, issues) = Catalog::build(&rules, &data);

@@ -26,7 +26,13 @@ pub(crate) struct CatalogArgs {
 /// Runs the command. Exits with status 1 when the rules, the catalog data or the winapp2 file
 /// have issues, and with status 2 when the winapp2 file cannot be read.
 pub(crate) fn run(args: &CatalogArgs) -> io::Result<ExitCode> {
-    let (rules, report) = flushr_cleanerml::load_embedded();
+    let (mut rules, report) = flushr_cleanerml::load_embedded();
+    let settings = crate::settings::current();
+    if let Some(custom) = flushr_core::rules::custom_cleaner(&settings.cleaning.custom_locations) {
+        rules.merge(flushr_core::rules::RuleSet {
+            cleaners: vec![custom],
+        });
+    }
     let data = CatalogData::embedded().map_err(io::Error::other)?;
     let (mut catalog, mut issues) = Catalog::build(&rules, &data);
     let mut messages: Vec<String> = report.issues.iter().map(ToString::to_string).collect();

@@ -57,7 +57,7 @@ fn paths(report: &ScanReport, option: usize) -> Vec<PathBuf> {
         .iter()
         .filter_map(|item| match &item.target {
             Target::Path { path } => Some(path.clone()),
-            Target::Registry { .. } => None,
+            Target::Registry { .. } | Target::Native { .. } => None,
         })
         .collect()
 }

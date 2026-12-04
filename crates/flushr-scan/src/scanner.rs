@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crossbeam_channel::Sender;
 use flushr_core::rules::{
-    Action, ActionKind, Cleaner, CleanerOption, Detection, RuleSet, Search, VarValue,
+    Action, ActionKind, Cleaner, CleanerOption, Detection, NativeCommand, RuleSet, Search, VarValue,
 };
 use flushr_core::size::ByteSize;
 use rayon::prelude::*;
@@ -17,6 +17,7 @@ use crate::model::{
     CancelToken, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
     ScanReport, ScanRequest, Target,
 };
+use crate::native::NativeProbe;
 use crate::registry::{RegKeyPath, Registry};
 use crate::search::{Found, Searcher, Walk};
 
@@ -26,6 +27,7 @@ pub struct Scanner<'r> {
     rules: &'r RuleSet,
     env: Environment,
     registry: Box<dyn Registry>,
+    native: Option<Box<dyn NativeProbe>>,
 }
 
 /// Cleaner variables resolved once per cleaner, plus the problems met doing so.
@@ -43,6 +45,43 @@ impl<'r> Scanner<'r> {
             rules,
             env,
             registry,
+            native: None,
+        }
+    }
+
+    /// Measures native commands (`flushr.*`) with `probe`. Without a probe, native actions
+    /// find nothing and report nothing.
+    #[must_use]
+    pub fn with_native(mut self, probe: Box<dyn NativeProbe>) -> Self {
+        self.native = Some(probe);
+        self
+    }
+
+    /// Adds the item of a native command when the probe finds something to clean.
+    fn native_item(
+        &self,
+        command: NativeCommand,
+        collector: &mut Collector,
+        searcher: &mut Searcher<'_>,
+    ) {
+        let Some(probe) = &self.native else {
+            return;
+        };
+        match probe.probe(command) {
+            Ok(Some(bytes)) => collector.push(Item {
+                target: Target::Native {
+                    command: command.command().to_owned(),
+                },
+                kind: ItemKind::Native,
+                bytes,
+                operation: Operation::Modify {
+                    command: command.command().to_owned(),
+                },
+            }),
+            Ok(None) => {}
+            Err(error) => searcher
+                .problems
+                .push((command.command().to_owned(), error.to_string())),
         }
     }
 
@@ -247,7 +286,10 @@ impl<'r> Scanner<'r> {
         let bytes = ByteSize(
             items
                 .iter()
-                .filter(|item| item.kind == ItemKind::File && item.operation == Operation::Delete)
+                .filter(|item| {
+                    item.kind == ItemKind::Native
+                        || (item.kind == ItemKind::File && item.operation == Operation::Delete)
+                })
                 .map(|item| item.bytes)
                 .sum(),
         );
@@ -281,6 +323,10 @@ impl<'r> Scanner<'r> {
         collector: &mut Collector,
         searcher: &mut Searcher<'_>,
     ) {
+        if let ActionKind::Native(command) = action.kind {
+            self.native_item(command, collector, searcher);
+            return;
+        }
         let operation = match &action.kind {
             ActionKind::Delete | ActionKind::WinReg { .. } => Operation::Delete,
             other => Operation::Modify {
@@ -458,6 +504,7 @@ impl Collector {
             Target::Registry { key, value } => {
                 format!("{key}\u{0}{}", value.as_deref().unwrap_or("\u{1}")).to_lowercase()
             }
+            Target::Native { command } => format!("native\u{0}{command}"),
         };
         if self.seen.insert(key) {
             self.items.push(item);

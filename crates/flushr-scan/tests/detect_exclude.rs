@@ -61,7 +61,7 @@ fn found(report: &ScanReport, root: &Path) -> Vec<String> {
                     .to_string_lossy()
                     .into_owned(),
             ),
-            Target::Registry { .. } => None,
+            Target::Registry { .. } | Target::Native { .. } => None,
         })
         .collect();
     found.sort();

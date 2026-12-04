@@ -1,0 +1,86 @@
+## Purpose
+
+Native System operations that CleanerML cannot express (Recycle Bin, DNS cache, clipboard), the Windows Update download cache, the *Custom* locations source, and the Expert mode relaxations read from the settings.
+
+## ADDED Requirements
+
+### Requirement: Native commands are flushr-only actions
+The rule loader SHALL accept the flushr-only commands `flushr.recycle_bin`, `flushr.dns_cache` and `flushr.clipboard` as native actions that take no `search` and no `path`. Native commands SHALL NOT be accepted with a `search` or `path` attribute.
+
+#### Scenario: Native action in the System cleaner
+- **WHEN** the embedded rules are loaded
+- **THEN** option `system/recycle_bin` contains one native action for the Recycle Bin
+
+#### Scenario: Native command with a path
+- **WHEN** an action has `command="flushr.clipboard"` and a `path` attribute
+- **THEN** its option is dropped and reported as an invalid attribute
+
+### Requirement: Native items come from a probe
+The scanner SHALL report native actions through a native probe supplied by the caller. The Recycle Bin item SHALL carry the bytes the Recycle Bin holds and SHALL be absent when it is empty; the DNS cache and clipboard items SHALL carry 0 bytes. Without a probe the scanner SHALL report no native items. A probe failure SHALL be reported as a scan issue.
+
+#### Scenario: Recycle Bin with content
+- **WHEN** the probe reports 3 items totalling 5,000 bytes in the Recycle Bin
+- **THEN** option `system/recycle_bin` has one native item of 5,000 bytes that counts towards reclaimable bytes
+
+#### Scenario: Empty Recycle Bin
+- **WHEN** the probe reports an empty Recycle Bin
+- **THEN** option `system/recycle_bin` has no items
+
+#### Scenario: No probe
+- **WHEN** a scan runs without a native probe
+- **THEN** native options have no items and no issues
+
+### Requirement: Native operations run only when supplied
+The flush engine SHALL run a planned native item through native operations supplied by the caller. Without them the item SHALL be skipped as not available. A native operation SHALL NOT show any user interface or play a sound. Dry run SHALL NOT call native operations and SHALL count the planned bytes.
+
+#### Scenario: Library default
+- **WHEN** a plan contains `system/recycle_bin` and the flusher has no native operations
+- **THEN** the item is skipped as not available
+
+#### Scenario: Emptying the Recycle Bin
+- **WHEN** native operations are supplied and the plan contains a 5,000-byte Recycle Bin item
+- **THEN** the Recycle Bin is emptied and the option reports 5,000 bytes freed and 1 deleted
+
+#### Scenario: Native failure
+- **WHEN** the native operation reports an error
+- **THEN** the item fails with the error message and the other items still run
+
+### Requirement: System lists Windows Update leftovers
+The System cleaner SHALL offer option `updates` that deletes the contents of `%WinDir%\SoftwareDistribution\Download`, carries the warning that it may prevent uninstalling some updates, and is marked as needing administrator rights.
+
+#### Scenario: Update cache contents
+- **WHEN** the update download folder contains files
+- **THEN** option `system/updates` lists them and never the folder itself
+
+### Requirement: New System options are off by default
+The catalog SHALL tag `recycle_bin` IRREVERSIBLE danger, `clipboard` IRREVERSIBLE caution and `updates` IRREVERSIBLE caution with administrator rights; `dns_cache` SHALL have no risk tag. Default selection rules are unchanged.
+
+#### Scenario: Defaults of the native options
+- **WHEN** the catalog is built
+- **THEN** `system/dns_cache` is on by default and `recycle_bin`, `clipboard` and `updates` are off
+
+### Requirement: Custom locations become a source
+When `cleaning.custom_locations` is not empty, a `custom` source labelled `Custom` in the System group SHALL be added with option `locations` tagged IRREVERSIBLE caution, off by default. It SHALL list each listed file and the contents of each listed folder, never the folder itself, and SHALL follow every flush safety rule. Locations containing `%` or `$$` SHALL be ignored.
+
+#### Scenario: Folder location
+- **WHEN** custom locations contain `C:\Logs` and it holds `a.log` and `old\b.log`
+- **THEN** option `custom/locations` lists both files and folder `old`, and not `C:\Logs`
+
+#### Scenario: No custom locations
+- **WHEN** custom locations are empty
+- **THEN** no `custom` source exists and the catalog reports no issue
+
+#### Scenario: Protected location
+- **WHEN** a custom location is the user's Documents folder
+- **THEN** the flush refuses its items as protected
+
+### Requirement: Expert mode gates expert-only sources
+With `cleaning.expert` off, the command line SHALL reject expert-only sources and options. With it on they SHALL be selectable and the deep scan SHALL search the user profile folder.
+
+#### Scenario: Expert off
+- **WHEN** `flushr flush --dry-run --cleaner deepscan` runs with expert mode off
+- **THEN** it exits with code 2 and names expert mode
+
+#### Scenario: Expert on
+- **WHEN** `flushr flush --dry-run --option deepscan/tmp` runs with expert mode on
+- **THEN** the deep scan searches the user profile and the report is printed

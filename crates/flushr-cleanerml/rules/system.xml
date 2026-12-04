@@ -5,8 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Authored by flushr. Ports the file-based Windows options of BleachBit's
 hard-coded System cleaner (Cleaner.py) to CleanerML. Options that need
-native code (Recycle Bin, DNS cache, clipboard, Windows Update) are not
-expressible here.
+native code (Recycle Bin, DNS cache, clipboard) use flushr-only
+`flushr.*` commands, which carry no search or path.
 
 -->
 <cleaner id="system" os="windows">
@@ -64,5 +64,28 @@ expressible here.
     <description>Delete the cache of program names shown by the shell</description>
     <action command="winreg" path="HKCU\Software\Microsoft\Windows\ShellNoRoam\MUICache"/>
     <action command="winreg" path="HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"/>
+  </option>
+  <option id="recycle_bin">
+    <label>Recycle Bin</label>
+    <description>Empty the Recycle Bin on every drive</description>
+    <warning>Deleted files can no longer be restored from the Recycle Bin.</warning>
+    <action command="flushr.recycle_bin"/>
+  </option>
+  <option id="dns_cache">
+    <label>DNS cache</label>
+    <description>Forget the network names Windows looked up recently</description>
+    <action command="flushr.dns_cache"/>
+  </option>
+  <option id="clipboard">
+    <label>Clipboard</label>
+    <description>Empty the clipboard</description>
+    <action command="flushr.clipboard"/>
+  </option>
+  <option id="updates">
+    <label>Windows Update leftovers</label>
+    <description>Delete updates Windows already downloaded</description>
+    <warning>Removing downloaded updates may prevent uninstalling some updates.</warning>
+    <!-- Clean the folder's contents; Windows Update needs the folder itself. -->
+    <action command="delete" search="walk.all" path="%WinDir%\SoftwareDistribution\Download"/>
   </option>
 </cleaner>

@@ -258,6 +258,10 @@ system
   memory_dump
   prefetch
   muicache
+  recycle_bin
+  dns_cache
+  clipboard
+  updates
 teamviewer
   logs
   mru

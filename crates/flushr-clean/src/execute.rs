@@ -13,7 +13,10 @@ use rayon::prelude::*;
 
 use flushr_core::cookies::KeepList;
 
+use flushr_core::rules::NativeCommand;
+
 use crate::cookie::{self, CookieError};
+use crate::native::NativeOps;
 use crate::plan::{DeletionPlan, PlannedOption, refusal};
 use crate::protect::ProtectedPaths;
 use crate::registry::RegistryEditor;
@@ -37,6 +40,7 @@ pub struct Flusher<'a> {
     protected: &'a ProtectedPaths,
     registry: &'a dyn RegistryEditor,
     keep: Result<KeepList, String>,
+    native: Option<&'a dyn NativeOps>,
 }
 
 /// What happened to one item.
@@ -65,7 +69,17 @@ impl<'a> Flusher<'a> {
             protected,
             registry,
             keep: Ok(KeepList::new()),
+            native: None,
         }
+    }
+
+    /// Runs native items (Recycle Bin, DNS cache, clipboard) through `ops`.
+    /// Without it they are skipped as not available, so tests never touch
+    /// the real Windows facilities.
+    #[must_use]
+    pub fn with_native(mut self, ops: &'a dyn NativeOps) -> Self {
+        self.native = Some(ops);
+        self
     }
 
     /// Uses `keep` for `cookie` items. An `Err` means the list could not be
@@ -197,6 +211,30 @@ impl<'a> Flusher<'a> {
         match &item.target {
             Target::Registry { key, value } => self.run_registry(key, value.as_deref(), mode),
             Target::Path { path } => run_path(path, item, mode, &self.keep, safe_folders),
+            Target::Native { command } => self.run_native(item, command, mode),
+        }
+    }
+
+    fn run_native(&self, item: &Item, command: &str, mode: Mode) -> Outcome {
+        let unavailable = || {
+            Outcome::Skipped(SkipReason::Unavailable {
+                command: command.to_owned(),
+            })
+        };
+        let (Some(ops), Some(native)) = (self.native, NativeCommand::from_command(command)) else {
+            return unavailable();
+        };
+        if item.kind != ItemKind::Native {
+            return Outcome::Skipped(SkipReason::Changed);
+        }
+        if mode == Mode::DryRun {
+            return Outcome::Done { freed: item.bytes };
+        }
+        match ops.run(native) {
+            Ok(()) => Outcome::Done { freed: item.bytes },
+            Err(error) => Outcome::Failed(FailReason::Io {
+                message: error.to_string(),
+            }),
         }
     }
 
@@ -271,7 +309,7 @@ fn run_path(
         (Operation::Modify { command }, _) => Outcome::Skipped(SkipReason::Unavailable {
             command: command.clone(),
         }),
-        (Operation::Delete, ItemKind::RegistryKey | ItemKind::RegistryValue) => {
+        (Operation::Delete, ItemKind::RegistryKey | ItemKind::RegistryValue | ItemKind::Native) => {
             Outcome::Skipped(SkipReason::Changed)
         }
     }

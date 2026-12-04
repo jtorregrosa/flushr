@@ -337,6 +337,14 @@ fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
         )
     })?;
     let unsupported = matches!(kind, ActionKind::Unsupported { .. });
+    if matches!(kind, ActionKind::Native(_)) {
+        for attribute in ["search", "path"] {
+            if let Some(value) = elem.attr(attribute) {
+                return Err(invalid_attr(elem, attribute, value));
+            }
+        }
+    }
+    let pathless = unsupported || matches!(kind, ActionKind::Native(_));
 
     let search = match elem.attr("search") {
         Some(v) => Some(Search::from_attr(v).ok_or_else(|| invalid_attr(elem, "search", v))?),
@@ -357,7 +365,7 @@ fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
             }
             Some(template)
         }
-        None if unsupported || search == Some(Search::Deep) => None,
+        None if pathless || search == Some(Search::Deep) => None,
         None => return Err(missing_attr(elem, "path")),
     };
 

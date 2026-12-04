@@ -148,6 +148,11 @@ pub enum Target {
         /// Value name, when the item is a value.
         value: Option<String>,
     },
+    /// A Windows facility cleaned through a native call (Recycle Bin, DNS cache, clipboard).
+    Native {
+        /// The native command, e.g. `flushr.recycle_bin`.
+        command: String,
+    },
 }
 
 /// The type of an item.
@@ -164,6 +169,8 @@ pub enum ItemKind {
     RegistryKey,
     /// A registry value.
     RegistryValue,
+    /// A Windows facility cleaned through a native call; its bytes count as reclaimable.
+    Native,
 }
 
 /// What an action would do to an item.

@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::Args;
+use flushr_clean::os::native::SystemNative;
 use flushr_clean::{
     DeletionPlan, FlushReport, Flusher, Mode, ProcessList, ProtectedPaths, RunningApps,
     UserFolders, system_registry_editor,
@@ -15,6 +16,8 @@ use flushr_core::size::Units;
 use flushr_scan::{
     CancelToken, Environment, OptionRef, ScanRequest, Scanner, Selection, system_registry,
 };
+
+use crate::context;
 
 /// Arguments of `flushr flush`.
 #[derive(Debug, Args)]
@@ -46,10 +49,14 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         )?;
         return Ok(ExitCode::from(2));
     }
-    let (rules, _) = flushr_cleanerml::load_embedded();
+    let settings = crate::settings::current();
+    let rules = context::rules(&settings);
     let data = CatalogData::embedded().map_err(io::Error::other)?;
     let (catalog, _) = Catalog::build(&rules, &data);
-    let refs = match selection(&catalog, &args.cleaners, &args.options) {
+    let picked = selection(&catalog, &args.cleaners, &args.options).and_then(|refs| {
+        require_expert(&catalog, &args.cleaners, &refs, settings.cleaning.expert).map(|()| refs)
+    });
+    let refs = match picked {
         Ok(refs) => refs,
         Err(message) => {
             writeln!(io::stderr().lock(), "{message}")?;
@@ -61,10 +68,10 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let env = Environment::from_process();
     let protected = ProtectedPaths::for_windows(&env, &UserFolders::from_system());
     let running = RunningApps::detect(&rules, &env, &ProcessList::from_system());
-    let scanner = Scanner::new(&rules, env, system_registry());
+    let scanner = Scanner::new(&rules, env, system_registry()).with_native(Box::new(SystemNative));
     let request = ScanRequest {
         selection: selection.clone(),
-        ..ScanRequest::default()
+        deep_roots: context::deep_roots(&settings),
     };
     let cancel = CancelToken::new();
     let measured = scanner.scan(&request, None, &cancel);
@@ -86,6 +93,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let keep = flushr_settings::load_keep_list().map_err(|error| error.to_string());
     let report = Flusher::new(&protected, registry.as_ref())
         .with_keep_list(keep)
+        .with_native(&SystemNative)
         .execute(&plan, fresh.reasons(), mode, None, &cancel);
 
     let out = if args.json {
@@ -93,7 +101,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         out.push('\n');
         out
     } else {
-        render_text(&report, crate::settings::current().general.units)
+        render_text(&report, settings.general.units)
     };
     io::stdout().lock().write_all(out.as_bytes())?;
     Ok(if report.failures() > 0 {
@@ -159,6 +167,47 @@ fn selection(
     Ok(refs)
 }
 
+/// Refuses expert-only sources and options unless expert mode is on.
+fn require_expert(
+    catalog: &Catalog,
+    cleaners: &[String],
+    refs: &[OptionRef],
+    expert: bool,
+) -> Result<(), String> {
+    if expert {
+        return Ok(());
+    }
+    if let Some(source) = cleaners
+        .iter()
+        .filter_map(|id| catalog.source(id))
+        .find(|source| source.expert)
+    {
+        return Err(format!(
+            "`{}` needs expert mode: {}",
+            source.id,
+            context::EXPERT_HINT
+        ));
+    }
+    for item in refs {
+        let Some(source) = catalog.source(item.cleaner.as_str()) else {
+            continue;
+        };
+        let option_expert = item
+            .option
+            .as_ref()
+            .and_then(|id| source.option(id.as_str()))
+            .is_some_and(|option| option.expert);
+        if source.expert || option_expert {
+            return Err(format!(
+                "`{}` needs expert mode: {}",
+                source.id,
+                context::EXPERT_HINT
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn render_text(report: &FlushReport, units: Units) -> String {
     let mut out = String::new();
     if report.dry_run {
@@ -201,7 +250,7 @@ fn render_text(report: &FlushReport, units: Units) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{render_text, selection};
+    use super::{render_text, require_expert, selection};
     use flushr_clean::{Blocked, FlushReport};
     use flushr_core::catalog::{Catalog, CatalogData};
     use flushr_core::rules::CleanerId;
@@ -227,6 +276,19 @@ mod tests {
         assert!(names.contains(&"crash_reports"));
         assert!(names.contains(&"cookies"));
         assert!(!names.contains(&"passwords"));
+    }
+
+    #[test]
+    fn expert_only_sources_need_expert_mode() {
+        let catalog = catalog();
+        let cleaners = ["deepscan".to_owned()];
+        let refs = selection(&catalog, &[], &["deepscan/tmp".to_owned()]).unwrap();
+        let error = require_expert(&catalog, &cleaners, &[], false).unwrap_err();
+        assert!(error.contains("needs expert mode"), "{error}");
+        assert!(require_expert(&catalog, &[], &refs, false).is_err());
+        assert!(require_expert(&catalog, &cleaners, &refs, true).is_ok());
+        let chrome = selection(&catalog, &["google_chrome".to_owned()], &[]).unwrap();
+        assert!(require_expert(&catalog, &[], &chrome, false).is_ok());
     }
 
     #[test]
