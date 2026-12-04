@@ -321,6 +321,7 @@ fn option(elem: &Elem, declared: &HashSet<&str>) -> Checked<Option<CleanerOption
         label,
         description,
         warning,
+        detect: Vec::new(),
         actions,
     }))
 }
@@ -385,6 +386,7 @@ fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
         wholeregex: pattern("wholeregex")?,
         nwholeregex: pattern("nwholeregex")?,
         kind: kind_filter,
+        exclude: Vec::new(),
     };
 
     Ok(Action {

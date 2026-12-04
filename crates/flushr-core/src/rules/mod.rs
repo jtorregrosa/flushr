@@ -1,7 +1,7 @@
 //! The rule model: what flushr knows how to clean.
 //!
-//! Rules come from BleachBit's CleanerML files (parsed by `flushr-cleanerml`) and, later, from
-//! winapp2.ini. Both map onto these types. Everything here is pure data: paths stay as
+//! Rules come from BleachBit's CleanerML files (parsed by `flushr-cleanerml`) and from the
+//! community winapp2.ini (parsed by `flushr-winapp2`). Both map onto these types. Everything here is pure data: paths stay as
 //! unexpanded [`PathTemplate`]s and nothing touches the file system or the registry.
 
 mod os;
@@ -73,6 +73,19 @@ impl RuleSet {
             .ok()
             .and_then(|i| self.cleaners.get(i))
     }
+
+    /// Adds the cleaners of `other`, keeping the set sorted by id. A cleaner whose id is
+    /// already present is not added; the ids of those cleaners are returned.
+    pub fn merge(&mut self, other: RuleSet) -> Vec<CleanerId> {
+        let mut dropped = Vec::new();
+        for cleaner in other.cleaners {
+            match self.cleaners.binary_search_by(|c| c.id.cmp(&cleaner.id)) {
+                Ok(_) => dropped.push(cleaner.id),
+                Err(at) => self.cleaners.insert(at, cleaner),
+            }
+        }
+        dropped
+    }
 }
 
 /// An application or system area with options the user can switch on.
@@ -111,8 +124,29 @@ pub struct CleanerOption {
     pub description: String,
     /// Upstream free-text warning, mapped to a risk tag by the source catalog.
     pub warning: Option<String>,
+    /// Probes telling whether the application is installed. When there are any, the option
+    /// only finds something if at least one of them matches. CleanerML options have none.
+    pub detect: Vec<Detection>,
     /// Actions in rule order.
     pub actions: Vec<Action>,
+}
+
+/// A probe telling whether an application is installed (winapp2 `Detect`, `DetectFile`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detection {
+    /// The registry key exists, e.g. `HKCU\Software\App`.
+    RegistryKey(String),
+    /// Something exists at the path, which may contain wildcards.
+    Path(PathTemplate),
+}
+
+/// Entries an action must leave alone (winapp2 `ExcludeKey=FILE|…` and `PATH|…`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exclusion {
+    /// A file or folder; everything at or below it is excluded. May contain wildcards.
+    pub path: PathTemplate,
+    /// When not empty, only files below `path` whose name matches one of these are excluded.
+    pub names: Vec<Pattern>,
 }
 
 impl CleanerOption {
@@ -301,6 +335,8 @@ pub struct Filter {
     pub nwholeregex: Option<Pattern>,
     /// Only files or only directories.
     pub kind: Option<EntryKind>,
+    /// Entries to leave alone. CleanerML actions have none.
+    pub exclude: Vec<Exclusion>,
 }
 
 /// File or directory (CleanerML `type` attribute).
@@ -406,7 +442,31 @@ pub enum RunningDetector {
 
 #[cfg(test)]
 mod tests {
-    use super::{ActionKind, Pattern, Search};
+    use super::{ActionKind, Cleaner, CleanerId, Pattern, RuleSet, Search};
+
+    fn cleaner(id: &str) -> Cleaner {
+        Cleaner {
+            id: CleanerId::new(id),
+            label: id.to_owned(),
+            description: None,
+            running: Vec::new(),
+            vars: Vec::new(),
+            options: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn merge_keeps_order_and_first_cleaner() {
+        let mut rules = RuleSet {
+            cleaners: vec![cleaner("a"), cleaner("c")],
+        };
+        let dropped = rules.merge(RuleSet {
+            cleaners: vec![cleaner("b"), cleaner("c"), cleaner("d")],
+        });
+        let ids: Vec<&str> = rules.cleaners.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b", "c", "d"]);
+        assert_eq!(dropped, [CleanerId::new("c")]);
+    }
 
     #[test]
     fn search_values() {

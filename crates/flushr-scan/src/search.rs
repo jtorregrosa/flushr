@@ -48,7 +48,7 @@ pub(crate) struct Searcher<'a> {
     pub(crate) problems: Vec<(String, String)>,
 }
 
-const GLOB_OPTIONS: glob::MatchOptions = glob::MatchOptions {
+pub(crate) const GLOB_OPTIONS: glob::MatchOptions = glob::MatchOptions {
     case_sensitive: false,
     require_literal_separator: true,
     require_literal_leading_dot: false,
