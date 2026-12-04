@@ -22,7 +22,7 @@ flowchart TD
 | `flushr-cleanerml` | Parse the embedded CleanerML files into the core rule model. | core, `quick-xml` | none (data is embedded) |
 | `flushr-winapp2` | Parse winapp2.ini (untrusted text) into the core rule model as community sources: grouping, stable `winapp2_` ids, dedupe against shipped cleaners, detection and exclusions. | core, `regex`, `thiserror` | none (callers pass the text) |
 | `flushr-scan` | Resolve variables, environment, globs and registry values; walk the file system (options and sub-folders in parallel, links never followed); list and measure what each option would affect. Its item lists feed the `DeletionPlan` built by `flush-engine`. Cancellable, streams progress. | core, `rayon`, `glob`, `crossbeam-channel`, `directories`, `winreg` | read-only |
-| `flushr-clean` | Execute a `DeletionPlan`: delete files, vacuum SQLite, clean cookies honoring "cookies to keep", empty the Recycle Bin. Owns the Windows OS layer. | core, `rusqlite`, `windows`, `trash` | writes |
+| `flushr-clean` | Build a reviewable `DeletionPlan` from a scan and execute it: refuse protected locations, skip sources whose application is running, re-validate every item, delete files, folders, links and registry entries, vacuum SQLite; dry run uses the same plan. Owns the Windows OS layer (elevation). | core, scan, `rayon`, `rusqlite`, `sysinfo`, `winreg`, `windows-sys` | writes |
 | `flushr-settings` | Load and save user settings (TOML in the roaming app-data folder), with schema versioning. | core, `toml`, `directories` | settings file only |
 | `flushr-app` | Tauri host: commands and events (typed with `tauri-specta`), view models for the UI, window and single-instance plugins. | all engine crates | via engine |
 | `flushr-cli` | Command-line host for scripting and debugging (`flushr rules`, later `scan`, `flush --dry-run`). | all engine crates | via engine |
@@ -57,7 +57,11 @@ rules (CleanerML, winapp2) ─► RuleSet ─► scan ─► Sources + sizes ─
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.
-- Paths come only from rules plus well-known folders. The scanner never follows symlinks or junctions, and refuses a denylist of protected system paths unless Expert mode allows it (Custom locations only).
+- Paths come only from rules plus well-known folders. Neither the scanner nor the flusher follows symlinks or junctions: a planned link is removed itself, and an item reached through a link that appeared after the scan is skipped.
+- `ProtectedPaths` (system and profile roots, user libraries, sync folders, credential folders, anything inside `.git`/`.hg`/`.svn`/`.bzr`) is checked when the plan is built and again right before each item is touched; protected items are refused, never deleted. Registry keys with fewer than three components are refused.
+- Every item is re-checked before acting: gone or changed items are skipped, folders are removed only when empty, files in use are skipped. Deletion is permanent (no Recycle Bin).
+- Sources whose application is running are skipped with a notice; processes are never killed.
+- Real flushes are tested only inside Windows Sandbox (`scripts/sandbox/`).
 - Risky options (signs out, irreversible) start off and need hold-to-confirm, never a modal.
 - Cookies-to-keep fails safe: if the list can't be read, cookies are not cleaned.
 

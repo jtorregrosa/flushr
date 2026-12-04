@@ -87,16 +87,16 @@ Read the first 16 bytes; anything other than `SQLite format 3\0` -> skipped `Not
 ```rust
 pub struct FlushReport { pub dry_run: bool, pub cancelled: bool, pub options: Vec<OptionResult>, pub blocked: Vec<Blocked>, pub refused: Vec<Refused> }
 pub struct OptionResult { pub cleaner, pub option, pub freed: ByteSize, pub deleted: u64, pub skipped: Vec<ItemNote<SkipReason>>, pub failed: Vec<ItemNote<FailReason>> }
-pub enum SkipReason { Gone, Changed, InUse, NotEmpty, NotSqlite, LinkedPath, Unavailable { command }, AppRunning }
+pub enum SkipReason { Gone, Changed, InUse, NotEmpty, NotSqlite, LinkedPath, Unavailable { command } }
 pub enum FailReason { AccessDenied, Io { message } }
 pub enum FlushEvent { OptionStarted { cleaner, option }, OptionFinished { cleaner, option, freed, deleted }, Finished { cancelled } }
 ```
 
-Refusals found at execution join `refused`. Sources blocked by the fresh running check at execution are added to `blocked` and their options are not run. All types serialize in camelCase for the UI.
+Refusals found at execution join `refused`. Sources blocked by the fresh running check at execution are added to `blocked` and their options are not run. All types serialize in camelCase for the UI. A running application is reported once per source in `blocked` rather than as a per-item skip reason, so there is no `AppRunning` skip reason. `Refused.reason` is a human-readable `String` (for example ``inside a `.git` folder``) because the UI only displays it. `RunningApps::reasons()` exposes the map that `DeletionPlan::build` and `Flusher::execute` take.
 
 ### D9. Elevation (OS layer)
 
-`os::elevation::is_elevated() -> io::Result<bool>` (`OpenProcessToken` + `GetTokenInformation(TokenElevation)`), `restart_elevated(exe: &Path) -> io::Result<()>` (`ShellExecuteExW`, verb `runas`, parameters `ELEVATED_RESTART_FLAG = "--elevated-restart"`, `SW_SHOWNORMAL`; a cancelled UAC prompt is `ERROR_CANCELLED` and returned as an error the UI can ignore). Uses the `windows` crate. The parameter string is a constant, so no path or selection can cross the privilege boundary. Tests cover `is_elevated` returning without error and the constant; nothing in CI triggers UAC.
+`os::elevation::is_elevated() -> io::Result<bool>` (`OpenProcessToken` + `GetTokenInformation(TokenElevation)`), `restart_elevated(exe: &Path) -> io::Result<()>` (`ShellExecuteExW`, verb `runas`, parameters `ELEVATED_RESTART_FLAG = "--elevated-restart"`, `SW_SHOWNORMAL`; a cancelled UAC prompt is `ERROR_CANCELLED` and returned as an error the UI can ignore). Uses `windows-sys` (already in the dependency tree through Tauri and `sysinfo`; plain function bindings are all this needs) instead of the `windows` crate. The parameter string is a constant, so no path or selection can cross the privilege boundary. Tests cover `is_elevated` returning without error and the constant; nothing in CI triggers UAC.
 
 ### D10. Command line
 
@@ -113,6 +113,8 @@ Refusals found at execution join `refused`. Sources blocked by the fresh running
 Unit and integration tests delete only inside `tempfile` folders they create: plan building, protection matching, re-validation (gone, changed, junction on the path via `mklink /J`), link removal keeps the target, read-only files, non-empty folders, file held open without delete sharing (`OpenOptions` + `share_mode(0)` from `std::os::windows::fs::OpenOptionsExt`), SQLite vacuum on a real database and on a text file, memory registry editor, running detection with fake process lists, dry run leaves everything, cancellation within 200 ms on 10,000 files.
 
 `scripts/sandbox/run.ps1` builds `flushr.exe` (release), writes a `.wsb` that maps the binary folder read-only and a results folder read-write, and starts Windows Sandbox with `inside.ps1` as logon command. `inside.ps1` creates a synthetic profile (temp files, a read-only file, a junction from `%Temp%` to a folder of *precious* files, a `.git` folder under `%Temp%`), runs `flushr scan`, `flushr flush --dry-run`, `flushr flush --yes`, verifies that the precious files and `.git` survive and that temp is emptied, and writes `results/summary.json`. `run.ps1` waits for the summary and prints it.
+
+The first sandbox run showed that `flushr.exe` did not start there (`STATUS_DLL_NOT_FOUND`): the sandbox, like a fresh Windows install, has no Visual C++ Redistributable. `.cargo/config.toml` therefore links the C runtime statically (`+crt-static`) for `x86_64-pc-windows-msvc`, which also keeps the desktop installer free of a redistributable prerequisite.
 
 ## Risks / Trade-offs
 

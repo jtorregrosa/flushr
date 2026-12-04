@@ -1,0 +1,258 @@
+//! `flushr flush`: scan, plan and delete (or rehearse with `--dry-run`).
+
+use std::fmt::Write as _;
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+use clap::Args;
+use flushr_clean::{
+    DeletionPlan, FlushReport, Flusher, Mode, ProcessList, ProtectedPaths, RunningApps,
+    UserFolders, system_registry_editor,
+};
+use flushr_core::catalog::{Catalog, CatalogData};
+use flushr_core::rules::{CleanerId, OptionId};
+use flushr_core::size::Units;
+use flushr_scan::{
+    CancelToken, Environment, OptionRef, ScanRequest, Scanner, Selection, system_registry,
+};
+
+/// Arguments of `flushr flush`.
+#[derive(Debug, Args)]
+pub(crate) struct FlushArgs {
+    /// Run every check but delete nothing.
+    #[arg(long, conflicts_with = "yes")]
+    dry_run: bool,
+    /// Really delete. Required unless `--dry-run` is given.
+    #[arg(long)]
+    yes: bool,
+    /// Flush the default options of this cleaner only (repeatable).
+    #[arg(long = "cleaner", value_name = "ID")]
+    cleaners: Vec<String>,
+    /// Also flush this option, written `cleaner/option` (repeatable).
+    #[arg(long = "option", value_name = "CLEANER/OPTION")]
+    options: Vec<String>,
+    /// Print JSON instead of text.
+    #[arg(long)]
+    json: bool,
+}
+
+/// Runs the command. Exits with 2 when neither `--dry-run` nor `--yes` is
+/// given or an id is unknown, with 1 when any item failed.
+pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
+    if !args.dry_run && !args.yes {
+        writeln!(
+            io::stderr().lock(),
+            "refusing to flush without `--yes`; use `--dry-run` to see what would go"
+        )?;
+        return Ok(ExitCode::from(2));
+    }
+    let (rules, _) = flushr_cleanerml::load_embedded();
+    let data = CatalogData::embedded().map_err(io::Error::other)?;
+    let (catalog, _) = Catalog::build(&rules, &data);
+    let refs = match selection(&catalog, &args.cleaners, &args.options) {
+        Ok(refs) => refs,
+        Err(message) => {
+            writeln!(io::stderr().lock(), "{message}")?;
+            return Ok(ExitCode::from(2));
+        }
+    };
+    let selection = Selection::Only(refs);
+
+    let env = Environment::from_process();
+    let protected = ProtectedPaths::for_windows(&env, &UserFolders::from_system());
+    let running = RunningApps::detect(&rules, &env, &ProcessList::from_system());
+    let scanner = Scanner::new(&rules, env, system_registry());
+    let request = ScanRequest {
+        selection: selection.clone(),
+        ..ScanRequest::default()
+    };
+    let cancel = CancelToken::new();
+    let measured = scanner.scan(&request, None, &cancel);
+    let plan = DeletionPlan::build(&measured, &selection, &protected, running.reasons());
+
+    // Check again right before acting: an application may have started since.
+    let fresh = RunningApps::detect(
+        &rules,
+        &Environment::from_process(),
+        &ProcessList::from_system(),
+    );
+    let registry = system_registry_editor();
+    let mode = if args.dry_run {
+        Mode::DryRun
+    } else {
+        Mode::Execute
+    };
+    let report = Flusher::new(&protected, registry.as_ref()).execute(
+        &plan,
+        fresh.reasons(),
+        mode,
+        None,
+        &cancel,
+    );
+
+    let out = if args.json {
+        let mut out = serde_json::to_string_pretty(&report).map_err(io::Error::other)?;
+        out.push('\n');
+        out
+    } else {
+        render_text(&report)
+    };
+    io::stdout().lock().write_all(out.as_bytes())?;
+    Ok(if report.failures() > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// The options to flush: the default options of every source (or of the
+/// `--cleaner` sources) plus each `--option`.
+fn selection(
+    catalog: &Catalog,
+    cleaners: &[String],
+    options: &[String],
+) -> Result<Vec<OptionRef>, String> {
+    let mut refs = Vec::new();
+    let mut push = |cleaner: &CleanerId, option: &OptionId| {
+        let candidate = OptionRef {
+            cleaner: cleaner.clone(),
+            option: Some(option.clone()),
+        };
+        if !refs.contains(&candidate) {
+            refs.push(candidate);
+        }
+    };
+    let sources: Vec<_> = if cleaners.is_empty() {
+        if options.is_empty() {
+            catalog.sources.iter().collect()
+        } else {
+            Vec::new()
+        }
+    } else {
+        cleaners
+            .iter()
+            .map(|id| {
+                catalog
+                    .source(id)
+                    .ok_or_else(|| format!("unknown cleaner `{id}`; see `flushr catalog`"))
+            })
+            .collect::<Result<_, _>>()?
+    };
+    for source in sources {
+        for option in source.options.iter().filter(|o| o.default_on) {
+            push(&source.id, &option.id);
+        }
+    }
+    for spec in options {
+        let (cleaner, option) = spec
+            .split_once('/')
+            .ok_or_else(|| format!("`{spec}` is not written `cleaner/option`"))?;
+        let source = catalog
+            .source(cleaner)
+            .ok_or_else(|| format!("unknown cleaner `{cleaner}`; see `flushr catalog`"))?;
+        let found = source
+            .option(option)
+            .ok_or_else(|| format!("unknown option `{spec}`; see `flushr catalog`"))?;
+        if !found.supported {
+            return Err(format!("option `{spec}` is not supported yet"));
+        }
+        push(&source.id, &found.id);
+    }
+    Ok(refs)
+}
+
+fn render_text(report: &FlushReport) -> String {
+    let mut out = String::new();
+    if report.dry_run {
+        let _ = writeln!(out, "Dry run: nothing was deleted.");
+    }
+    for option in &report.options {
+        if option.deleted == 0 && option.skipped.is_empty() && option.failed.is_empty() {
+            continue;
+        }
+        let _ = write!(
+            out,
+            "{}/{}  {}  {} deleted",
+            option.cleaner,
+            option.option,
+            option.freed.display(Units::Iec),
+            option.deleted
+        );
+        if !option.skipped.is_empty() {
+            let _ = write!(out, "  {} skipped", option.skipped.len());
+        }
+        if !option.failed.is_empty() {
+            let _ = write!(out, "  {} failed", option.failed.len());
+        }
+        out.push('\n');
+    }
+    for blocked in &report.blocked {
+        let _ = writeln!(out, "{}  skipped: {}", blocked.cleaner, blocked.reason);
+    }
+    if !report.refused.is_empty() {
+        let _ = writeln!(out, "{} protected items refused", report.refused.len());
+    }
+    let _ = writeln!(
+        out,
+        "Total  {}  {} deleted",
+        report.freed().display(Units::Iec),
+        report.deleted()
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{render_text, selection};
+    use flushr_clean::{Blocked, FlushReport};
+    use flushr_core::catalog::{Catalog, CatalogData};
+    use flushr_core::rules::CleanerId;
+
+    fn catalog() -> Catalog {
+        let (rules, _) = flushr_cleanerml::load_embedded();
+        Catalog::build(&rules, &CatalogData::embedded().unwrap()).0
+    }
+
+    #[test]
+    fn defaults_and_extra_options_are_selected() {
+        let catalog = catalog();
+        let refs = selection(
+            &catalog,
+            &["google_chrome".to_owned()],
+            &["google_chrome/cookies".to_owned()],
+        )
+        .unwrap();
+        let names: Vec<_> = refs
+            .iter()
+            .map(|r| r.option.as_ref().unwrap().as_str())
+            .collect();
+        assert!(names.contains(&"crash_reports"));
+        assert!(names.contains(&"cookies"));
+        assert!(!names.contains(&"passwords"));
+    }
+
+    #[test]
+    fn unknown_and_unsupported_options_are_rejected() {
+        let catalog = catalog();
+        assert!(selection(&catalog, &["nope".to_owned()], &[]).is_err());
+        assert!(selection(&catalog, &[], &["google_chrome/nope".to_owned()]).is_err());
+        assert!(selection(&catalog, &[], &["google_chrome/cache".to_owned()]).is_err());
+        assert!(selection(&catalog, &[], &["google_chrome".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn text_lists_blocked_sources_and_total() {
+        let report = FlushReport {
+            dry_run: true,
+            blocked: vec![Blocked {
+                cleaner: CleanerId::new("google_chrome"),
+                reason: "chrome.exe is running".to_owned(),
+            }],
+            ..FlushReport::default()
+        };
+        assert_eq!(
+            render_text(&report),
+            "Dry run: nothing was deleted.\ngoogle_chrome  skipped: chrome.exe is running\nTotal  0 B  0 deleted\n"
+        );
+    }
+}

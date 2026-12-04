@@ -48,8 +48,9 @@ glob = "0.3.4"
 winreg = "0.56.0"
 crossbeam-channel = "0.5.17"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
-trash = "5.4.0"
 directories = "6.0.0"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "user"] }
+windows-sys = "0.101.0"
 
 # CLI
 clap = { version = "4.6.10", features = ["derive"] }
