@@ -35,11 +35,15 @@ The page SHALL show a section index and the sections *General* (theme, size unit
 - **THEN** the *Updates* section scrolls into view
 
 ### Requirement: Changes that affect the catalog rescan
-Changing *Custom locations* or *Community cleaners* SHALL rebuild the sources and start a scan, so the Clean view lists the new sources. Changing other settings SHALL NOT start a scan.
+Changing *Custom locations* or *Community cleaners* SHALL rebuild the sources and, when a scan has already run, start a scan so the Clean view lists the new sources. Before the first scan it SHALL NOT start one; it SHALL re-run the presence check instead. Changing other settings SHALL NOT start a scan.
 
 #### Scenario: Custom location added
-- **WHEN** the owner adds a folder to *Custom locations*
-- **THEN** a *Custom* source is listed after the scan, off by default
+- **WHEN** the owner adds a folder to *Custom locations* after a scan
+- **THEN** a *Custom* source is listed after the rescan, off by default
+
+#### Scenario: Not scanned yet
+- **WHEN** the owner adds a folder before any scan
+- **THEN** no scan starts
 
 ### Requirement: Cookies to keep is edited as one list of sites
 The screen SHALL list the kept sites and their count, let the owner add a site by typing it or by choosing from the cookie hosts found in the browsers' databases, and remove a site with its remove button. A site covers its subdomains. A host already kept SHALL be marked in the picker. An invalid domain SHALL be refused with a message.
