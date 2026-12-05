@@ -5,8 +5,10 @@ import type {
   CleanView,
   FlushLine,
   FlushView,
+  LocationView,
   OptionView,
   Progress,
+  SettingsView,
   SourceView,
   Theme,
 } from './types';
@@ -202,9 +204,19 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
+/** Hosts the demo browsers hold cookies for, for the site picker. */
+const DEMO_HOSTS = [
+  { host: 'github.com', browsers: ['Chrome'] },
+  { host: 'gist.github.com', browsers: ['Firefox'] },
+  { host: 'google.com', browsers: ['Chrome', 'Firefox'] },
+  { host: 'news.ycombinator.com', browsers: ['Chrome'] },
+  { host: 'notion.so', browsers: ['Edge'] },
+  { host: 'proton.me', browsers: ['Firefox'] },
+];
+
 /** Creates a fresh demo app. */
 export function createDemoApi(options: DemoOptions = {}): Api & { readonly view: CleanView } {
-  const units: Units = options.units ?? 'iec';
+  let units: Units = options.units ?? 'iec';
   const stepMs = options.stepMs ?? 120;
   let theme: Theme = 'system';
   let scanning: Progress | null = null;
@@ -227,7 +239,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     return found;
   }
 
-  const confirm = options.confirm ?? 'hold';
+  let confirm: 'hold' | 'type' = options.confirm ?? 'hold';
   const blocked = new Map<string, string>(Object.entries(options.blocked ?? {}));
   const flushed = new Set<string>();
   let flush: DemoFlush | null = null;
@@ -572,6 +584,127 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     flush = null;
   }
 
+  const preferences = {
+    language: 'auto',
+    rememberWindow: true,
+    onlyInstalled: true,
+    closeAfterFlush: false,
+    expert: false,
+    check: true,
+    beta: false,
+    communityCleaners: false,
+    debugLog: false,
+  };
+  const kept = ['github.com', 'google.com', 'proton.me'];
+  let locations: LocationView[] = [{ path: 'D:\\Builds\\obj', kind: 'folder' }];
+
+  const underSite = (host: string, domain: string) =>
+    host === domain || host.endsWith(`.${domain}`);
+
+  function settingsView(): SettingsView {
+    return {
+      general: {
+        theme,
+        units,
+        language: preferences.language,
+        rememberWindow: preferences.rememberWindow,
+      },
+      cleaning: {
+        onlyInstalled: preferences.onlyInstalled,
+        closeAfterFlush: preferences.closeAfterFlush,
+        confirm,
+        expert: preferences.expert,
+      },
+      sites: [...kept].sort().map((domain) => ({
+        domain,
+        note: DEMO_HOSTS.filter((h) => underSite(h.host, domain))
+          .flatMap((h) => h.browsers)
+          .filter((browser, index, all) => all.indexOf(browser) === index)
+          .sort()
+          .join(' \u00b7 '),
+      })),
+      locations: locations.map((location) => ({ ...location })),
+      updates: {
+        check: preferences.check,
+        beta: preferences.beta,
+        communityCleaners: preferences.communityCleaners,
+      },
+      advanced: { debugLog: preferences.debugLog },
+    };
+  }
+
+  const flag = (key: string, value: string): boolean => {
+    if (value !== 'true' && value !== 'false') {
+      throw new Error(`\`${value}\` is not valid for ${key}: expected true or false`);
+    }
+    return value === 'true';
+  };
+
+  const oneOf = <T extends string>(key: string, value: string, allowed: readonly T[]): T => {
+    const found = allowed.find((candidate) => candidate === value);
+    if (!found) throw new Error(`\`${value}\` is not valid for ${key}: use ${allowed.join(', ')}`);
+    return found;
+  };
+
+  function changeSetting(key: string, value: string): void {
+    switch (key) {
+      case 'general.theme':
+        theme = oneOf(key, value, ['system', 'paper', 'ink'] as const);
+        break;
+      case 'general.units':
+        units = oneOf(key, value, ['iec', 'si'] as const);
+        break;
+      case 'general.language':
+        preferences.language = oneOf(key, value, ['auto', 'en'] as const);
+        break;
+      case 'general.remember_window':
+        preferences.rememberWindow = flag(key, value);
+        break;
+      case 'cleaning.only_installed':
+        preferences.onlyInstalled = flag(key, value);
+        break;
+      case 'cleaning.close_after_flush':
+        preferences.closeAfterFlush = flag(key, value);
+        break;
+      case 'cleaning.confirm':
+        confirm = oneOf(key, value, ['hold', 'type'] as const);
+        break;
+      case 'cleaning.expert':
+        preferences.expert = flag(key, value);
+        break;
+      case 'updates.check':
+        preferences.check = flag(key, value);
+        break;
+      case 'updates.beta':
+        preferences.beta = flag(key, value);
+        break;
+      case 'updates.community_cleaners':
+        preferences.communityCleaners = flag(key, value);
+        break;
+      case 'advanced.debug_log':
+        preferences.debugLog = flag(key, value);
+        break;
+      default:
+        throw new Error(`unknown setting \`${key}\``);
+    }
+  }
+
+  function normalizeDomain(raw: string): string {
+    const domain = raw
+      .trim()
+      .toLowerCase()
+      .replace(/^\*?\./, '');
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) {
+      throw new Error(`\`${raw.trim()}\` is not a valid domain`);
+    }
+    return domain;
+  }
+
+  function locationKind(path: string): string {
+    if (/^[a-z]:\\windows(\\|$)/i.test(path)) return 'protected';
+    return /\.[a-z0-9]+$/i.test(path) ? 'file' : 'folder';
+  }
+
   if (options.state === 'scanning') runScan();
 
   return {
@@ -682,6 +815,42 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       return build();
     },
     restartElevated: async () => {},
+    getSettings: async () => settingsView(),
+    setSetting: async (key, value) => {
+      changeSetting(key, value);
+      return settingsView();
+    },
+    addSite: async (domain) => {
+      const normalized = normalizeDomain(domain);
+      if (!kept.includes(normalized)) kept.push(normalized);
+      return settingsView();
+    },
+    removeSite: async (domain) => {
+      const index = kept.indexOf(domain.trim().toLowerCase());
+      if (index >= 0) kept.splice(index, 1);
+      return settingsView();
+    },
+    listCookieHosts: async () =>
+      DEMO_HOSTS.map((h) => ({
+        host: h.host,
+        browsers: [...h.browsers],
+        kept: kept.some((domain) => underSite(h.host, domain)),
+      })),
+    addLocation: async (path) => {
+      const clean = path.trim().replace(/[\\/]+$/, '');
+      if (!/^([a-z]:|\\\\)/i.test(clean))
+        throw new Error(`\`${path.trim()}\` is not an absolute path`);
+      if (!locations.some((l) => l.path.toLowerCase() === clean.toLowerCase())) {
+        locations = [...locations, { path: clean, kind: locationKind(clean) }];
+      }
+      return settingsView();
+    },
+    removeLocation: async (path) => {
+      locations = locations.filter((l) => l.path.toLowerCase() !== path.trim().toLowerCase());
+      return settingsView();
+    },
+    pickLocation: async (kind) =>
+      kind === 'folder' ? 'D:\\Projects\\cache' : 'D:\\Projects\\notes.log',
     onProgress: async (callback) => {
       progressListeners.add(callback);
       return () => progressListeners.delete(callback);

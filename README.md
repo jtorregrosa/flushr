@@ -6,7 +6,7 @@ flushr is a fast disk cleaner for Windows written in Rust. It scans automaticall
 
 It builds on what [BleachBit](https://www.bleachbit.org/) learned (its CleanerML rules, exceptions and edge cases) but has a new interface.
 
-> **Status:** early development. The engine works end to end through the CLI (rules, scan, flush) and the desktop app shows its Clean view and flushes from it (hold to confirm risky receipts, live receipt, cancel, retry); settings and the remaining views are next. Nothing is released yet.
+> **Status:** early development. The engine works end to end through the CLI (rules, scan, flush) and the desktop app shows its Clean view and flushes from it (hold to confirm risky receipts, live receipt, cancel, retry); its Settings screen (`Ctrl ,`) edits preferences, the cookies to keep and custom locations; the command palette and first run are next. Nothing is released yet.
 
 ## Documentation
 

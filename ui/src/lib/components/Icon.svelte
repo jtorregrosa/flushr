@@ -1,6 +1,6 @@
 <script lang="ts">
   /** The few line icons the Clean view uses. Decorative: the label lives on the control. */
-  type Name = 'search' | 'chevron-down' | 'chevron-right' | 'sun-moon';
+  type Name = 'search' | 'chevron-down' | 'chevron-right' | 'sun-moon' | 'x' | 'folder' | 'file';
 
   let { name, size = 16 }: { name: Name; size?: number } = $props();
 </script>
@@ -23,6 +23,14 @@
     <path d="m4 6 4 4 4-4" />
   {:else if name === 'chevron-right'}
     <path d="m6 4 4 4-4 4" />
+  {:else if name === 'x'}
+    <path d="m4 4 8 8M12 4l-8 8" />
+  {:else if name === 'folder'}
+    <path
+      d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"
+    />
+  {:else if name === 'file'}
+    <path d="M4 2h5l3 3v8.5a.5.5 0 0 1-.5.5h-7.5a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5zM9 2v3h3" />
   {:else}
     <circle cx="8" cy="8" r="3" />
     <path

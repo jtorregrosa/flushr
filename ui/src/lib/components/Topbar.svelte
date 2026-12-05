@@ -1,5 +1,14 @@
 <script lang="ts">
   import CommandField from './CommandField.svelte';
+
+  /** On the Settings screen the ghost action reads *Back* and returns to the Clean view. */
+  let {
+    back = false,
+    onaction,
+  }: {
+    back?: boolean;
+    onaction: () => void;
+  } = $props();
 </script>
 
 <header class="topbar">
@@ -9,11 +18,10 @@
   <button
     class="settings t-label"
     type="button"
-    tabindex="-1"
-    aria-disabled="true"
-    title="Settings arrive with the settings-view change"
+    title={back ? 'Back (Esc)' : 'Settings (Ctrl ,)'}
+    onclick={onaction}
   >
-    Settings
+    {back ? 'Back' : 'Settings'}
   </button>
 </header>
 
@@ -47,6 +55,11 @@
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-secondary);
-    cursor: default;
+    cursor: pointer;
+  }
+
+  .settings:hover {
+    background: var(--state-hover);
+    color: var(--text-primary);
   }
 </style>

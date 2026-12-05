@@ -4,6 +4,7 @@
   import Hero from './lib/components/Hero.svelte';
   import NoticeRow from './lib/components/NoticeRow.svelte';
   import Receipt from './lib/components/Receipt.svelte';
+  import SettingsPage from './lib/components/SettingsPage.svelte';
   import SourceList from './lib/components/SourceList.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
   import Topbar from './lib/components/Topbar.svelte';
@@ -41,7 +42,27 @@
     if (event.key === 'Enter' || event.key === 'Control' || event.key === 'Meta') held = false;
   }
 
+  const inSettings = $derived(store.screen === 'settings' && store.settings !== null);
+
+  function toggleSettings(): void {
+    if (store.screen === 'settings') store.closeSettings();
+    else void store.openSettings();
+  }
+
   function onkeydown(event: KeyboardEvent): void {
+    if (event.key === ',' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (store.screen === 'clean') void store.openSettings();
+      return;
+    }
+    if (store.screen === 'settings') {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (store.picking) store.closePicker();
+        else store.closeSettings();
+      }
+      return;
+    }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (!event.repeat) requestFlush(event.shiftKey);
@@ -62,9 +83,20 @@
 <svelte:window {onkeydown} {onkeyup} />
 
 <div class="shell">
-  <Topbar />
+  <Topbar back={store.screen === 'settings'} onaction={toggleSettings} />
 
-  {#if view}
+  {#if view && inSettings && store.settings}
+    <div class="body">
+      <SettingsPage {store} settings={store.settings} />
+    </div>
+
+    <StatusBar
+      status={view.status}
+      units={view.units}
+      theme={view.theme}
+      oncycle={() => void store.cycleTheme()}
+    />
+  {:else if view}
     <div class="body">
       <main class="main">
         <Hero {view} />
