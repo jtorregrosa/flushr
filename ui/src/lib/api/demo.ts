@@ -286,7 +286,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       notices,
       status,
       scannedMs: scanned ? 812 : null,
-      scannedAt: scanned ? Date.UTC(2026, 11, 4, 15, 42) : null,
+      scannedAt: scanned ? Date.UTC(2026, 11, 4, 15, 42) / 1000 : null,
       progress: scanning,
     };
   }

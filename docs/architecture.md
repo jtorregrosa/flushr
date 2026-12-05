@@ -54,6 +54,18 @@ rules (CleanerML, winapp2) ─► RuleSet ─► scan ─► Sources + sizes ─
 - Capabilities (`crates/flushr-app/capabilities/`) grant the webview the minimum: no file system, shell or HTTP plugins. The CSP only allows local content.
 - The UI holds view state only. Domain state (rules, scan results, selection, settings) lives in Rust.
 
+### Clean view
+
+`flushr-app` builds everything the Clean view draws as one `CleanView` (`crates/flushr-app/src/view.rs`) from the catalog, the latest scan and the remembered selections: totals with sizes already formatted in the configured units, categories, rows with their derived switch, detail text, risk tags, notices, status line and progress. `build` is pure, so it is tested like any other engine code.
+
+The view is replaced, never patched:
+
+- `get_view` returns it; `start_scan` starts a background scan and returns the scanning state; `cancel_scan` stops it. Progress arrives as `ScanProgress` events, and a finished scan arrives as `ViewChanged`. The UI subscribes to both.
+- `set_source`, `set_option` and `set_theme` change the selection or theme, save them, and return the new view.
+- `restart_elevated` relaunches the app as administrator; it is the only privilege path and uses `--elevated-restart`.
+
+Outside Tauri (`vite dev`, `vite preview`) `ui/src/lib/api` swaps the IPC layer for an in-memory demo that follows the same rules, so the UI and its browser tests need no backend. The Svelte components are tested with Vitest and Testing Library in jsdom; Playwright drives the demo through the three layouts against `vite preview`.
+
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.

@@ -7,20 +7,20 @@
 
 ## 2. UI
 
-- [ ] 2.1 `api` layer (Tauri + demo) and view state store
-- [ ] 2.2 Shell components: Topbar, CommandField, Button, KeyHint, Statusbar with theme toggle
-- [ ] 2.3 Hero with spill bar and legend; Scanning and Empty states
-- [ ] 2.4 Source list: GroupHeader, SourceLine, OptionLine, Toggle, RiskTag; one expanded row; keyboard navigation
-- [ ] 2.5 Receipt panel and Notice row (Restart as administrator); Ctrl+Enter intent
-- [ ] 2.6 Reduced motion and Paper/Ink check against Figma screenshots
+- [x] 2.1 `api` layer (Tauri + demo) and view state store
+- [x] 2.2 Shell components: Topbar, CommandField, Button, KeyHint, Statusbar with theme toggle
+- [x] 2.3 Hero with spill bar and legend; Scanning and Empty states
+- [x] 2.4 Source list: GroupHeader, SourceLine, OptionLine, Toggle, RiskTag; one expanded row; keyboard navigation
+- [x] 2.5 Receipt panel and Notice row (Restart as administrator); Ctrl+Enter intent
+- [x] 2.6 Reduced motion and Paper/Ink check against Figma screenshots
 
 ## 3. Tests and docs
 
-- [ ] 3.1 vitest component tests (toggle, keyboard, receipt, formatting)
-- [ ] 3.2 Playwright smoke test against `vite preview` (demo api); CI installs Chromium
-- [ ] 3.3 Docs: README, docs/architecture.md (flushr-app row, IPC)
+- [x] 3.1 vitest component tests (toggle, keyboard, receipt, formatting)
+- [x] 3.2 Playwright smoke test against `vite preview` (demo api); CI installs Chromium
+- [x] 3.3 Docs: README, docs/architecture.md (flushr-app row, IPC)
 
 ## 4. Verification
 
-- [ ] 4.1 `pwsh scripts/ci.ps1` green
+- [x] 4.1 `pwsh scripts/ci.ps1` green
 - [ ] 4.2 PR with screenshots of Paper and Ink

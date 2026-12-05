@@ -6,7 +6,7 @@ flushr is a fast disk cleaner for Windows written in Rust. It scans automaticall
 
 It builds on what [BleachBit](https://www.bleachbit.org/) learned (its CleanerML rules, exceptions and edge cases) but has a new interface.
 
-> **Status:** early development. The workspace, app shell and design system are in place; the rule engine is next. Nothing deletes files yet.
+> **Status:** early development. The engine works end to end through the CLI (rules, scan, flush) and the desktop app shows its Clean view; flushing from the app, settings and the remaining views are next. Nothing is released yet.
 
 ## Documentation
 
@@ -23,9 +23,12 @@ Requirements: Windows 10/11 with WebView2, [rustup](https://rustup.rs/) (the too
 pnpm install          # UI dependencies
 pnpm dev              # run the desktop app with hot reload
 cargo nextest run --workspace   # Rust tests (cargo install cargo-nextest)
-pnpm test             # UI tests
+pnpm test             # UI unit tests (Vitest)
+pnpm test:e2e         # browser smoke tests (run `pnpm --filter flushr-ui exec playwright install chromium` once)
 pnpm build            # NSIS installer in target/release/bundle
 ```
+
+`pnpm dev` also opens the UI in a plain browser if you prefer: without Tauri it runs on in-memory demo data, and `?demo=empty` or `?demo=scanning` show the other two Clean view states.
 
 The CLI (`cargo run -p flushr-cli -- --help`) shares the same engine as the app. `cargo run -p flushr-cli -- rules` lists the embedded cleaning rules (BleachBit's CleanerML, see [crates/flushr-cleanerml](crates/flushr-cleanerml/README.md)) and any rule rejected while loading them. `cargo run -p flushr-cli -- scan [--cleaner <id>] [--json]` measures what each option would remove on this machine, without changing anything. `cargo run -p flushr-cli -- catalog [--json]` lists the sources by category with their risk tags and safe defaults. `cargo run -p flushr-cli -- flush --dry-run [--cleaner <id>] [--option <cleaner/option>]` shows what a flush of the safe defaults (or the given sources and options) would delete; `--yes` instead of `--dry-run` deletes it, permanently. `cargo run -p flushr-cli -- cookies hosts [--json]` lists the hosts that have cookies in your browsers, and `cookies keep [--add <domain>]... [--remove <domain>]...` edits the cookies to keep (a domain keeps its subdomains); flushes never delete their cookies. `cargo run -p flushr-cli -- settings [--json]` shows the settings, `settings set <key> <value>` changes one (for example `settings set general.units si`) and `settings reset` restores the defaults; a damaged settings file is kept as a backup and the defaults are used. `settings set cleaning.custom_locations <path>` adds the *Custom* source (off by default), and `settings set cleaning.expert true` unlocks expert-only sources such as deep scan. The System source also empties the Recycle Bin, flushes the DNS cache and clears the clipboard through native Windows calls. Options that clean app data in place (browser preferences, history and autofill rows, VLC and LibreOffice recent files) edit only what the rule names, replace the file atomically and leave files they do not recognize untouched. Both `catalog` and `scan` accept `--winapp2 <file>` to add the community cleaners of a local winapp2.ini (see [crates/flushr-winapp2](crates/flushr-winapp2/README.md)). `cargo run -p flushr-cli -- community update` downloads winapp2.ini from the winapp2 project (CC BY-SA 4.0) into the app data folder, `community [--json]` shows what is stored and `community remove` deletes it; with `settings set updates.community_cleaners true`, `catalog`, `scan` and `flush` add its sources (never selected by default).
 
