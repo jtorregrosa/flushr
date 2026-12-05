@@ -1,6 +1,6 @@
 # 0008. Run unelevated; restart as administrator on demand
 
-- Status: Accepted
+- Status: Superseded by [0010](0010-always-elevated.md)
 - Date: 2026-12-04
 
 ## Context

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::Args;
 use flushr_clean::os::native::SystemNative;
+use flushr_clean::os::ntfs::SystemVolumes;
 use flushr_clean::{
     DeletionPlan, FlushReport, Flusher, Mode, ProcessList, ProtectedPaths, RunningApps,
     UserFolders, system_registry_editor,
@@ -72,7 +73,9 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let env = Environment::from_process();
     let protected = ProtectedPaths::for_windows(&env, &UserFolders::from_system());
     let running = RunningApps::detect(&rules, &env, &ProcessList::from_system());
-    let scanner = Scanner::new(&rules, env, system_registry()).with_native(Box::new(SystemNative));
+    let scanner = Scanner::new(&rules, env, system_registry())
+        .with_native(Box::new(SystemNative))
+        .with_volumes(Box::new(SystemVolumes));
     let request = ScanRequest {
         selection: selection.clone(),
         deep_roots: context::deep_roots(&settings),

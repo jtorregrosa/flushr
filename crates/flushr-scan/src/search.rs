@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 use crate::expand::normalize;
+use crate::index::Indexes;
 use crate::model::{CancelToken, ItemKind};
 
 /// An entry a search found.
@@ -51,6 +52,8 @@ pub(crate) struct Searcher<'a> {
     cancel: &'a CancelToken,
     /// Listings shared with the other walks of the scan.
     shared: Option<&'a SharedWalks>,
+    /// NTFS indexes that list folders without walking them.
+    index: Option<&'a Indexes>,
     pub(crate) problems: Vec<(String, String)>,
 }
 
@@ -65,8 +68,15 @@ impl<'a> Searcher<'a> {
         Self {
             cancel,
             shared: None,
+            index: None,
             problems: Vec::new(),
         }
+    }
+
+    /// Lists folders from `index` when it can place them.
+    pub(crate) fn indexed(mut self, index: Option<&'a Indexes>) -> Self {
+        self.index = index;
+        self
     }
 
     /// Walks claimed roots through `shared`, so each is listed once per scan.
@@ -175,7 +185,7 @@ impl<'a> Searcher<'a> {
         let listing = if let Some(listing) = shared.get(&key) {
             listing
         } else {
-            let listing = Arc::new(list_below(root, false, None, self.cancel));
+            let listing = Arc::new(list(root, false, None, self.index, self.cancel));
             if self.cancel.is_cancelled() {
                 return;
             }
@@ -195,7 +205,7 @@ impl<'a> Searcher<'a> {
 
     /// Everything below `root` (not `root` itself), folders after their contents.
     fn walk_below(&mut self, root: &Path, files_only: bool, emit: &mut dyn FnMut(Found)) {
-        let listing = list_below(root, files_only, None, self.cancel);
+        let listing = list(root, files_only, None, self.index, self.cancel);
         if self.cancel.is_cancelled() {
             return;
         }
@@ -218,7 +228,12 @@ pub(crate) struct DeepListing {
 impl DeepListing {
     /// Lists the files below each root, leaving out the folders claimed in `shared` (and a
     /// root that is claimed itself); empty when cancelled.
-    pub(crate) fn walk(roots: &[PathBuf], shared: &SharedWalks, cancel: &CancelToken) -> Self {
+    pub(crate) fn walk(
+        roots: &[PathBuf],
+        shared: &SharedWalks,
+        index: Option<&Indexes>,
+        cancel: &CancelToken,
+    ) -> Self {
         let skip = (!shared.claims.is_empty()).then_some(&shared.claims);
         let mut listing = Listing::default();
         for root in roots {
@@ -228,7 +243,7 @@ impl DeepListing {
             if skip.is_some_and(|skip| skip.contains(&path_key(root))) {
                 continue;
             }
-            let below = list_below(root, true, skip, cancel);
+            let below = list(root, true, skip, index, cancel);
             listing.found.extend(below.found);
             listing.problems.extend(below.problems);
         }
@@ -284,7 +299,11 @@ impl SharedWalks {
 
     /// The listing of every claimed folder: from the walk searches, or walked now when none
     /// of them walked it (an option not installed, say). Empty when cancelled.
-    pub(crate) fn finish(&self, cancel: &CancelToken) -> Vec<Arc<Listing>> {
+    pub(crate) fn finish(
+        &self,
+        index: Option<&Indexes>,
+        cancel: &CancelToken,
+    ) -> Vec<Arc<Listing>> {
         let mut claims: Vec<&String> = self.claims.iter().collect();
         claims.sort();
         claims
@@ -295,7 +314,7 @@ impl SharedWalks {
                 }
                 Some(
                     self.get(key).unwrap_or_else(|| {
-                        Arc::new(list_below(Path::new(key), true, None, cancel))
+                        Arc::new(list(Path::new(key), true, None, index, cancel))
                     }),
                 )
             })
@@ -318,8 +337,21 @@ pub(crate) fn is_below(key: &str, folder: &str) -> bool {
 /// Entries and problems found below one folder.
 #[derive(Debug, Default)]
 pub(crate) struct Listing {
-    found: Vec<Found>,
-    problems: Vec<(String, String)>,
+    pub(crate) found: Vec<Found>,
+    pub(crate) problems: Vec<(String, String)>,
+}
+
+/// Everything below `dir`: from `index` when it can place `dir`, walked otherwise.
+fn list(
+    dir: &Path,
+    files_only: bool,
+    skip: Option<&HashSet<String>>,
+    index: Option<&Indexes>,
+    cancel: &CancelToken,
+) -> Listing {
+    index
+        .and_then(|index| index.list_below(dir, files_only, skip, cancel))
+        .unwrap_or_else(|| list_below(dir, files_only, skip, cancel))
 }
 
 /// Lists everything below `dir`, walking sub-folders in parallel. Links are
@@ -491,10 +523,10 @@ mod tests {
         let dir = tree();
         let cancel = CancelToken::new();
         let none = SharedWalks::default();
-        let empty = DeepListing::walk(&[], &none, &cancel);
+        let empty = DeepListing::walk(&[], &none, None, &cancel);
         let (nothing, _) = collect(|s, emit| s.deep(&empty, &mut |f| emit(f.clone())));
         assert_eq!(nothing.len(), 0);
-        let listing = DeepListing::walk(&[dir.path().to_path_buf()], &none, &cancel);
+        let listing = DeepListing::walk(&[dir.path().to_path_buf()], &none, None, &cancel);
         let (found, _) = collect(|s, emit| s.deep(&listing, &mut |f| emit(f.clone())));
         assert_eq!(found.len(), 2);
         // Every deep action reads the same listing.
@@ -510,7 +542,7 @@ mod tests {
         let shared = SharedWalks::new([root.join("T").join("sub"), root.join("T")]);
         // `T\sub` is inside `T`: only `T` is claimed.
         assert_eq!(shared.claims.len(), 1);
-        let deep = DeepListing::walk(std::slice::from_ref(&root), &shared, &cancel);
+        let deep = DeepListing::walk(std::slice::from_ref(&root), &shared, None, &cancel);
         let (own, _) = collect(|s, emit| s.deep(&deep, &mut |f| emit(f.clone())));
         assert_eq!(
             own.len(),
@@ -526,7 +558,7 @@ mod tests {
             (found, searcher.problems.len())
         };
         assert_eq!(walked.len(), 3);
-        let deep = deep.with(shared.finish(&cancel));
+        let deep = deep.with(shared.finish(None, &cancel));
         let (files, _) = collect(|s, emit| s.deep(&deep, &mut |f| emit(f.clone())));
         let mut names = names(&root, &files);
         names.sort();
@@ -539,8 +571,8 @@ mod tests {
         let root = dir.path().to_path_buf();
         let cancel = CancelToken::new();
         let shared = SharedWalks::new([root.join("T")]);
-        let deep = DeepListing::walk(std::slice::from_ref(&root), &shared, &cancel)
-            .with(shared.finish(&cancel));
+        let deep = DeepListing::walk(std::slice::from_ref(&root), &shared, None, &cancel)
+            .with(shared.finish(None, &cancel));
         let (files, _) = collect(|s, emit| s.deep(&deep, &mut |f| emit(f.clone())));
         assert_eq!(files.len(), 2);
     }

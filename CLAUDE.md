@@ -62,7 +62,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | Missing designs (first run, option side panel, admin notice row) | Designed in Figma by the agent following the system, before the UI change that needs them. |
 | Languages | English only in v1; all UI strings centralized for later translation. |
 | Size units | IEC (default) shows KiB/MiB/GiB, SI shows kB/MB/GB (#15). |
-| Admin rights | Start unelevated; *Restart as administrator* on demand (ADR 0008). |
+| Admin rights | Release builds always run as administrator (`requireAdministrator`), so scans can read the NTFS master file table; dev builds stay unelevated (ADR 0010, supersedes 0008). |
 | Signing | v0.1 unsigned; decide before v1.0 (costs money → ask). |
 | Distribution | GitHub Releases + Tauri updater, semver. Repo goes public at v0.1.0 (ask first). |
 | Platform | Windows 10 22H2+ and Windows 11, x64 only. No telemetry; logs stay local. |
