@@ -38,7 +38,7 @@ impl NativeProbe for FakeProbe {
                 Ok(value) => Ok(*value),
                 Err(error) => Err(io::Error::new(error.kind(), error.to_string())),
             },
-            NativeCommand::DnsCache => Ok(Some(0)),
+            NativeCommand::DnsCache | NativeCommand::ShellChangeNotify => Ok(Some(0)),
             NativeCommand::Clipboard => Ok(self.clipboard),
         }
     }

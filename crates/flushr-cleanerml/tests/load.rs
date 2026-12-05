@@ -243,17 +243,22 @@ fn windows_commands_map_to_kinds() {
         (
             "json",
             "search=\"file\" path=\"$$base$$\\x\" address=\"a/b\"",
-            unsupported("json"),
+            ActionKind::Json {
+                address: "a/b".into(),
+            },
         ),
         (
             "ini",
             "search=\"file\" path=\"$$base$$\\x\" section=\"s\"",
-            unsupported("ini"),
+            ActionKind::Ini {
+                section: "s".into(),
+                parameter: None,
+            },
         ),
         (
             "office_registrymodifications",
             "search=\"file\" path=\"$$base$$\\x\"",
-            unsupported("office_registrymodifications"),
+            ActionKind::OfficeRegistryModifications,
         ),
         ("process", "cmd=\"x.exe\"", unsupported("process")),
         (
@@ -264,7 +269,7 @@ fn windows_commands_map_to_kinds() {
         (
             "win.shell.change.notify",
             "",
-            unsupported("win.shell.change.notify"),
+            ActionKind::Native(NativeCommand::ShellChangeNotify),
         ),
     ];
     assert_eq!(table.len(), 17);

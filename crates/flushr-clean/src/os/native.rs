@@ -1,5 +1,5 @@
-//! Native System facilities: the Recycle Bin, the DNS resolver cache and the
-//! clipboard. [`SystemNative`] measures them for the scanner and cleans them
+//! Native System facilities: the Recycle Bin, the DNS resolver cache, the
+//! clipboard and the Explorer refresh notification. [`SystemNative`] measures them for the scanner and cleans them
 //! for the flusher. Only the command-line and desktop hosts pass it in, so
 //! tests never touch the real facilities.
 
@@ -18,7 +18,7 @@ impl NativeProbe for SystemNative {
     fn probe(&self, command: NativeCommand) -> io::Result<Option<u64>> {
         match command {
             NativeCommand::RecycleBin => imp::recycle_bin_size(),
-            NativeCommand::DnsCache => Ok(Some(0)),
+            NativeCommand::DnsCache | NativeCommand::ShellChangeNotify => Ok(Some(0)),
             NativeCommand::Clipboard => Ok(imp::clipboard_has_content().then_some(0)),
         }
     }
@@ -30,6 +30,7 @@ impl NativeOps for SystemNative {
             NativeCommand::RecycleBin => imp::empty_recycle_bin(),
             NativeCommand::DnsCache => imp::flush_dns_cache(),
             NativeCommand::Clipboard => imp::empty_clipboard(),
+            NativeCommand::ShellChangeNotify => imp::shell_change_notify(),
         }
     }
 }
@@ -50,9 +51,28 @@ mod imp {
         GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
     };
     use windows_sys::Win32::UI::Shell::{
-        SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW, SHQUERYRBINFO,
-        SHQueryRecycleBinW,
+        SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI,
+        SHERB_NOSOUND, SHEmptyRecycleBinW, SHQUERYRBINFO, SHQueryRecycleBinW,
     };
+
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "same signature as the other facilities and the non-Windows stub"
+    )]
+    pub(super) fn shell_change_notify() -> io::Result<()> {
+        // SAFETY: SHCNE_ASSOCCHANGED with SHCNF_IDLIST documents both item
+        // pointers as null; the call has no other inputs.
+        unsafe {
+            SHChangeNotify(
+                SHCNE_ASSOCCHANGED.cast_signed(),
+                SHCNF_IDLIST,
+                std::ptr::null(),
+                std::ptr::null(),
+            );
+        }
+        // SHChangeNotify reports no errors.
+        Ok(())
+    }
 
     /// `SHEmptyRecycleBinW` returns `E_UNEXPECTED` for an already empty bin,
     /// which is success for us.
@@ -179,6 +199,10 @@ mod imp {
     }
 
     pub(super) fn flush_dns_cache() -> io::Result<()> {
+        unsupported()
+    }
+
+    pub(super) fn shell_change_notify() -> io::Result<()> {
         unsupported()
     }
 }

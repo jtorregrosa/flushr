@@ -197,7 +197,7 @@ fn other_commands_are_listed_without_bytes() {
         ),
         option(
             "prefs",
-            r#"<action command="json" search="file" path="%LocalAppData%\App\Prefs" address="x"/>"#,
+            r#"<action command="process.terminate" search="file" path="%LocalAppData%\App\Prefs"/>"#,
         )
     ));
     let report = scan(&rules, dir.path());
@@ -212,7 +212,7 @@ fn other_commands_are_listed_without_bytes() {
     assert_eq!(
         prefs.status,
         OptionStatus::Unsupported {
-            commands: vec!["json".to_owned()]
+            commands: vec!["process.terminate".to_owned()]
         }
     );
     let vacuum = by_id("vacuum");

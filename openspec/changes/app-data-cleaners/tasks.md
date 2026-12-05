@@ -2,8 +2,8 @@
 
 ## 1. Rule model
 
-- [ ] 1.1 `flushr-core`: `ActionKind::Json`, `Ini`, `OfficeRegistryModifications`, `NativeCommand::ShellChangeNotify`, attribute-aware `from_command`, shorter `UNSUPPORTED_COMMANDS`; unit tests
-- [ ] 1.2 `flushr-cleanerml`: converter passes `address`/`section`/`parameter`, reports missing ones; tests for the spec scenarios; snapshot updated
+- [x] 1.1 `flushr-core`: `ActionKind::Json`, `Ini`, `OfficeRegistryModifications`, `NativeCommand::ShellChangeNotify`, attribute-aware `from_command`, shorter `UNSUPPORTED_COMMANDS`; unit tests
+- [x] 1.2 `flushr-cleanerml`: converter passes `address`/`section`/`parameter`, reports missing ones; tests for the spec scenarios; snapshot updated
 
 ## 2. Scan
 

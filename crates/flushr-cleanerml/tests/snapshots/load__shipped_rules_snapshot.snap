@@ -17,7 +17,7 @@ android_studio
   ide_cache
   logs
 brave
-  cache  [unsupported: json]
+  cache
   cookies
   crash_reports
   form_history
@@ -26,24 +26,24 @@ brave
   session
   site_data
   statistics
-  sync  [unsupported: json]
+  sync
   passwords
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 chromium
-  cache  [unsupported: json]
+  cache
   cookies
   crash_reports
   form_history
-  history  [unsupported: json]
+  history
   search_engines
   session
   site_data
   statistics
-  sync  [unsupported: json]
+  sync
   passwords
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 claude
   backup
   cache
@@ -94,19 +94,19 @@ gimp
   cache
 google_chrome
   ai
-  cache  [unsupported: json]
+  cache
   cookies
   crash_reports
   form_history
-  history  [unsupported: json]
+  history
   search_engines
   session
   site_data
   statistics
-  sync  [unsupported: json]
+  sync
   passwords
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 google_earth
   temporary_files
 google_toolbar
@@ -117,19 +117,19 @@ gpodder
   logs
   vacuum
 helium
-  cache  [unsupported: json]
+  cache
   cookies
   crash_reports
   form_history
-  history  [unsupported: json]
+  history
   search_engines
   session
   site_data
   statistics
-  sync  [unsupported: json]
+  sync
   passwords
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 hexchat
   logs
 hippo_opensim_viewer
@@ -145,7 +145,7 @@ internet_explorer
 java
   cache
 libreoffice
-  history  [unsupported: office_registrymodifications]
+  history
 librewolf
   backup
   cache
@@ -163,15 +163,15 @@ microsoft_edge
   cookies
   crash_reports
   form_history
-  history  [unsupported: json]
+  history
   search_engines
   session
   site_data
   statistics
-  sync  [unsupported: json]
+  sync
   passwords
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 microsoft_office
   debug_logs
   mru
@@ -184,9 +184,9 @@ octave
   history
 openoffice
   cache
-  recent_documents  [unsupported: office_registrymodifications]
+  recent_documents
 opera
-  cache  [unsupported: json]
+  cache
   cookies
   crash_reports
   form_history
@@ -196,7 +196,7 @@ opera
   passwords
   session
   vacuum
-  site_preferences  [unsupported: json]
+  site_preferences
 paint
   mru
 palemoon
@@ -282,7 +282,7 @@ vivaldi
   cookies
   crash_reports
   form_history
-  history  [unsupported: json]
+  history
   session
   site_data
   statistics
@@ -290,7 +290,7 @@ vivaldi
   passwords
   vacuum
 vlc
-  mru  [unsupported: ini]
+  mru
   memory_dump
 vscode
   backup
@@ -326,7 +326,7 @@ windows_defender
   backup
   logs
 windows_explorer
-  mru  [unsupported: win.shell.change.notify]
+  mru
   recent_documents
   run
   search_history

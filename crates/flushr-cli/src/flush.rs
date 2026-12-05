@@ -300,7 +300,7 @@ mod tests {
         let catalog = catalog();
         assert!(selection(&catalog, &["nope".to_owned()], &[]).is_err());
         assert!(selection(&catalog, &[], &["google_chrome/nope".to_owned()]).is_err());
-        assert!(selection(&catalog, &[], &["google_chrome/cache".to_owned()]).is_err());
+        assert!(selection(&catalog, &[], &["windows_explorer/thumbnails".to_owned()]).is_err());
         assert!(selection(&catalog, &[], &["google_chrome".to_owned()]).is_err());
     }
 
