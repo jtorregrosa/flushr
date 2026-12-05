@@ -23,4 +23,4 @@
 ## 4. Verification
 
 - [x] 4.1 `pwsh scripts/ci.ps1` green
-- [ ] 4.2 PR with screenshots of Paper and Ink
+- [x] 4.2 PR with screenshots of Paper and Ink
