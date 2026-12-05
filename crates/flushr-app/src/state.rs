@@ -17,9 +17,10 @@ use flushr_scan::{CancelToken, OptionRef, ScanReport, ScanRequest, Selection};
 use flushr_settings::{Selections, Settings};
 
 use crate::flush::{FlushJob, FlushRecord, Step, line_label};
+use crate::scan::ScanUpdate;
 use crate::settings_view::{self, HostView, Hosts, SettingsView};
 use crate::update::UpdateInfo;
-use crate::view::{self, CleanView, ScanCounts, ViewInput};
+use crate::view::{self, CleanView, Progress, ScanCounts, ViewInput};
 
 /// Where the state reads and saves its files.
 #[derive(Debug, Clone, Default)]
@@ -54,6 +55,77 @@ pub struct ScanJob {
     pub total: u32,
 }
 
+/// A running scan: finished totals plus the options still in flight.
+#[derive(Debug, Clone, Default)]
+struct LiveScan {
+    /// What the view shows.
+    counts: ScanCounts,
+    /// Files and bytes of the finished options.
+    finished: (u64, u64),
+    /// Options in flight with their counts so far, oldest first.
+    running: Vec<(CleanerId, OptionId, u64, u64)>,
+}
+
+impl LiveScan {
+    fn new(total: u32) -> Self {
+        Self {
+            counts: ScanCounts {
+                total,
+                ..ScanCounts::default()
+            },
+            ..Self::default()
+        }
+    }
+
+    fn apply(&mut self, update: &ScanUpdate) {
+        match update {
+            ScanUpdate::Started { cleaner, option } => {
+                self.running.push((cleaner.clone(), option.clone(), 0, 0));
+            }
+            ScanUpdate::Counted {
+                cleaner,
+                option,
+                files,
+                bytes,
+            } => {
+                if let Some(entry) = self
+                    .running
+                    .iter_mut()
+                    .find(|(c, o, _, _)| c == cleaner && o == option)
+                {
+                    entry.2 = *files;
+                    entry.3 = *bytes;
+                }
+            }
+            ScanUpdate::Finished {
+                cleaner,
+                option,
+                files,
+                bytes,
+            } => {
+                self.running
+                    .retain(|(c, o, _, _)| !(c == cleaner && o == option));
+                self.finished.0 = self.finished.0.saturating_add(*files);
+                self.finished.1 = self.finished.1.saturating_add(*bytes);
+                self.counts.done = self.counts.done.saturating_add(1).min(self.counts.total);
+            }
+            ScanUpdate::Quiet => return,
+        }
+        let (files, bytes) = self
+            .running
+            .iter()
+            .fold(self.finished, |(f, b), (_, _, files, bytes)| {
+                (f.saturating_add(*files), b.saturating_add(*bytes))
+            });
+        self.counts.files = files;
+        self.counts.bytes = bytes;
+        self.counts.current = self
+            .running
+            .last()
+            .map(|(cleaner, option, _, _)| (cleaner.clone(), option.clone()));
+    }
+}
+
 /// The app state.
 #[derive(Debug)]
 pub struct State {
@@ -64,7 +136,7 @@ pub struct State {
     selections: Selections,
     report: Option<ScanReport>,
     installed: Option<BTreeSet<CleanerId>>,
-    scanning: Option<(CancelToken, ScanCounts)>,
+    scanning: Option<(CancelToken, LiveScan)>,
     scanned_ms: Option<u64>,
     scanned_at: Option<u64>,
     elevated: bool,
@@ -130,7 +202,7 @@ impl State {
             settings: &self.settings,
             report: self.report.as_ref(),
             installed: self.installed.as_ref(),
-            scanning: self.scanning.as_ref().map(|(_, counts)| *counts),
+            scanning: self.scanning.as_ref().map(|(_, live)| &live.counts),
             scanned_ms: self.scanned_ms,
             scanned_at: self.scanned_at,
             elevated: self.elevated,
@@ -355,13 +427,7 @@ impl State {
             .sum::<usize>();
         let total = u32::try_from(total).unwrap_or(u32::MAX);
         let cancel = CancelToken::new();
-        self.scanning = Some((
-            cancel.clone(),
-            ScanCounts {
-                total,
-                ..ScanCounts::default()
-            },
-        ));
+        self.scanning = Some((cancel.clone(), LiveScan::new(total)));
         self.error = None;
         Some(ScanJob {
             rules: Arc::clone(&self.rules),
@@ -374,13 +440,22 @@ impl State {
         })
     }
 
-    /// Records one finished option of the running scan and returns the counts so far.
-    pub fn option_scanned(&mut self, files: u64, bytes: u64) -> Option<ScanCounts> {
-        let (_, counts) = self.scanning.as_mut()?;
-        counts.done = counts.done.saturating_add(1).min(counts.total);
-        counts.files = counts.files.saturating_add(files);
-        counts.bytes = counts.bytes.saturating_add(bytes);
-        Some(*counts)
+    /// Records one step of the running scan; ignored when no scan runs.
+    pub fn scan_update(&mut self, update: &ScanUpdate) {
+        if let Some((_, live)) = self.scanning.as_mut() {
+            live.apply(update);
+        }
+    }
+
+    /// Progress of the running scan, if any.
+    #[must_use]
+    pub fn scan_progress(&self) -> Option<Progress> {
+        let (_, live) = self.scanning.as_ref()?;
+        Some(Progress::new(
+            &live.counts,
+            &self.catalog,
+            self.settings.general.units,
+        ))
     }
 
     /// Cancels the running scan, if any.
@@ -932,8 +1007,38 @@ mod tests {
         let mut state = state(dir.path());
         let job = state.begin_scan().unwrap();
         assert!(state.begin_scan().is_none());
-        let counts = state.option_scanned(3, 100).unwrap();
-        assert_eq!((counts.done, counts.files, counts.bytes), (1, 3, 100));
+        let (cleaner, option) = (CleanerId::new("google_chrome"), OptionId::new("cache"));
+        state.scan_update(&ScanUpdate::Started {
+            cleaner: cleaner.clone(),
+            option: option.clone(),
+        });
+        state.scan_update(&ScanUpdate::Counted {
+            cleaner: cleaner.clone(),
+            option: option.clone(),
+            files: 2,
+            bytes: 40,
+        });
+        let live = state.scan_progress().unwrap();
+        assert_eq!((live.done, live.files), (0, 2.0));
+        assert_eq!(live.source.as_deref(), Some("google_chrome"));
+        assert_eq!(
+            live.sentence,
+            format!(
+                "Reading {} · {} — 2 files so far.",
+                live.source_label.as_deref().unwrap(),
+                live.option.as_deref().unwrap()
+            )
+        );
+        state.scan_update(&ScanUpdate::Finished {
+            cleaner,
+            option,
+            files: 3,
+            bytes: 100,
+        });
+        let counts = state.scan_progress().unwrap();
+        assert_eq!((counts.done, counts.files), (1, 3.0));
+        assert_eq!(counts.source, None);
+        assert_eq!(counts.sentence, "Measuring what can go…");
         state.finish_scan(ScanReport::default(), 5, 10, BTreeMap::new());
         assert!(state.report().is_some());
         let job2 = state.begin_scan().unwrap();

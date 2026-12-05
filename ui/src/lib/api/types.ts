@@ -5,7 +5,7 @@ import type {
   HostView,
   LocationView,
   OptionView_Serialize as OptionView,
-  Progress,
+  Progress_Serialize as Progress,
   SettingsView,
   SiteView,
   SourceView_Serialize as SourceView,

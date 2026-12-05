@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use crossbeam_channel::unbounded;
 use flushr_clean::{ProcessList, RunningApps};
-use flushr_core::rules::{CleanerId, RuleSet};
+use flushr_core::rules::{CleanerId, OptionId, RuleSet};
 use flushr_scan::{
     CancelToken, Environment, NativeProbe, Registry, ScanEvent, ScanReport, Scanner,
 };
@@ -24,6 +24,76 @@ pub struct Finished {
     pub elapsed_ms: u64,
     /// Sources whose application is running, with the reason.
     pub running: BTreeMap<CleanerId, String>,
+}
+
+/// One step of a running scan, as [`run`] reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScanUpdate {
+    /// An option started.
+    Started {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+    },
+    /// Counts so far of an option still running.
+    Counted {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+        /// Files found so far.
+        files: u64,
+        /// Reclaimable bytes found so far.
+        bytes: u64,
+    },
+    /// An option finished.
+    Finished {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+        /// Files found.
+        files: u64,
+        /// Reclaimable bytes.
+        bytes: u64,
+    },
+    /// Nothing happened for a while (50 ms); a chance to send what is pending.
+    Quiet,
+}
+
+impl ScanUpdate {
+    /// The update for a scanner event; `None` for the final event.
+    fn from_event(event: ScanEvent) -> Option<Self> {
+        match event {
+            ScanEvent::OptionStarted { cleaner, option } => {
+                Some(ScanUpdate::Started { cleaner, option })
+            }
+            ScanEvent::OptionProgress {
+                cleaner,
+                option,
+                files,
+                bytes,
+            } => Some(ScanUpdate::Counted {
+                cleaner,
+                option,
+                files,
+                bytes: bytes.0,
+            }),
+            ScanEvent::OptionFinished {
+                cleaner,
+                option,
+                files,
+                bytes,
+            } => Some(ScanUpdate::Finished {
+                cleaner,
+                option,
+                files,
+                bytes: bytes.0,
+            }),
+            ScanEvent::Finished { .. } => None,
+        }
+    }
 }
 
 /// Where a scan gets its system facilities from.
@@ -59,8 +129,12 @@ pub fn detect(rules: &RuleSet, facilities: Facilities) -> BTreeSet<CleanerId> {
     Scanner::new(rules, facilities.env, facilities.registry).present(&CancelToken::new())
 }
 
-/// Scans, calling `progress(files, bytes)` after each option.
-pub fn run(job: &ScanJob, facilities: Facilities, mut progress: impl FnMut(u64, u64)) -> Finished {
+/// Scans, calling `progress` for each step and when the scan goes quiet.
+pub fn run(
+    job: &ScanJob,
+    facilities: Facilities,
+    mut progress: impl FnMut(ScanUpdate),
+) -> Finished {
     let started = Instant::now();
     let running = RunningApps::detect(&job.rules, &facilities.env, &facilities.processes)
         .reasons()
@@ -74,10 +148,12 @@ pub fn run(job: &ScanJob, facilities: Facilities, mut progress: impl FnMut(u64, 
         let worker = scope.spawn(|| scanner.scan(&job.request, Some(&sender), &job.cancel));
         loop {
             match receiver.recv_timeout(std::time::Duration::from_millis(50)) {
-                Ok(ScanEvent::OptionFinished { files, bytes, .. }) => progress(files, bytes.0),
-                Ok(ScanEvent::Finished { .. }) => break,
+                Ok(event) => match ScanUpdate::from_event(event) {
+                    Some(update) => progress(update),
+                    None => break,
+                },
                 Err(_) if worker.is_finished() => break,
-                Ok(ScanEvent::OptionStarted { .. }) | Err(_) => {}
+                Err(_) => progress(ScanUpdate::Quiet),
             }
         }
         worker.join()
@@ -128,8 +204,28 @@ mod tests {
             processes: ProcessList::from_entries([("demo.exe", true)]),
         };
         let mut calls = Vec::new();
-        let finished = run(&job, facilities, |files, bytes| calls.push((files, bytes)));
-        assert_eq!(calls, vec![(1, 100)]);
+        let finished = run(&job, facilities, |update| {
+            if update != ScanUpdate::Quiet {
+                calls.push(update);
+            }
+        });
+        let cleaner = CleanerId::new("demo");
+        let option = OptionId::new("cache");
+        assert_eq!(
+            calls,
+            vec![
+                ScanUpdate::Started {
+                    cleaner: cleaner.clone(),
+                    option: option.clone()
+                },
+                ScanUpdate::Finished {
+                    cleaner,
+                    option,
+                    files: 1,
+                    bytes: 100
+                },
+            ]
+        );
         assert!(!finished.report.cancelled);
         assert_eq!(finished.report.total_bytes().0, 100);
         assert_eq!(

@@ -257,6 +257,17 @@ pub enum ScanEvent {
         /// Option id.
         option: OptionId,
     },
+    /// Counts so far of an option still scanning (at most one per option every 100 ms).
+    OptionProgress {
+        /// Cleaner id.
+        cleaner: CleanerId,
+        /// Option id.
+        option: OptionId,
+        /// Files found so far.
+        files: u64,
+        /// Reclaimable bytes found so far.
+        bytes: ByteSize,
+    },
     /// An option finished scanning.
     OptionFinished {
         /// Cleaner id.

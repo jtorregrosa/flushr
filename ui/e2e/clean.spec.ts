@@ -72,6 +72,10 @@ test('the scanning state finishes into the ready view', async ({ page }) => {
 
   await expect(page.getByText('SCANNING', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Flush/ })).toBeDisabled();
+  // Progress is drawn as it arrives: where the scan is, and the counts so far.
+  await expect(page.getByText(/^Reading .+ · .+ — [\d,]+ files? so far\.$/)).toBeVisible();
+  await expect(page.getByText(/^Scanning · [1-9]\d* of \d+ options/)).toBeVisible();
+  await expect(page.getByLabel('Scanning', { exact: true })).toHaveCount(1);
   await expect(page.getByText('READY TO FLUSH', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: /Flush/ })).toBeEnabled();
 });
