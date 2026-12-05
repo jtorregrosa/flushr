@@ -185,6 +185,8 @@ pub enum NoticeKind {
     Admin,
     /// A source is skipped because its application is running.
     Running,
+    /// A newer version of flushr is available.
+    Update,
 }
 
 /// A notice row above the source list.
@@ -369,6 +371,8 @@ pub struct ViewInput<'a> {
     pub flush: Option<&'a FlushRecord>,
     /// Last error to show in the status bar.
     pub error: Option<&'a str>,
+    /// A newer version found by the update check.
+    pub update: Option<&'a str>,
 }
 
 /// The selection of `source`: saved, or its safe defaults.
@@ -541,6 +545,14 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
     let sentence = sentence(state, on_count, total_files, left_out, units);
 
     let mut notices = Vec::new();
+    if let Some(version) = input.update {
+        notices.push(Notice {
+            kind: NoticeKind::Update,
+            tag: "UPDATE".to_owned(),
+            message: format!("flushr {version} is available."),
+            action: Some("Install and restart".to_owned()),
+        });
+    }
     if admin_found && !input.elevated {
         notices.push(Notice {
             kind: NoticeKind::Admin,
@@ -1059,6 +1071,7 @@ mod tests {
             running: &running,
             flush: None,
             error: None,
+            update: None,
         })
     }
 
@@ -1205,6 +1218,7 @@ mod tests {
             running: &running,
             flush: Some(record),
             error: None,
+            update: None,
         })
     }
 

@@ -12,3 +12,4 @@ Short records of decisions that are expensive to reverse. Format: [MADR](https:/
 | [0006](0006-spec-driven-development.md) | Spec-driven development with OpenSpec | Accepted |
 | [0007](0007-gpl-3-or-later.md) | GPL-3.0-or-later | Accepted |
 | [0008](0008-elevate-on-demand.md) | Run unelevated; restart as administrator on demand | Accepted |
+| [0009](0009-distribution.md) | Draft releases, signed updates, unsigned installer for 0.1.0 | Accepted |

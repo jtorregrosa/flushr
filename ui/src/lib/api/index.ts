@@ -32,6 +32,7 @@ export function defaultApi(): Api {
     state,
     confirm: requested === 'type' ? 'type' : 'hold',
     firstRun: requested === 'firstrun',
+    update: requested === 'update',
     blocked: requested === 'error' ? { google_chrome: 'chrome.exe is running' } : {},
   });
 }

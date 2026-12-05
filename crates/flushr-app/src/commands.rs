@@ -324,6 +324,47 @@ pub fn restart_elevated(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Downloads and installs the newer version found at start, then restarts the app.
+///
+/// # Errors
+///
+/// Returns a message when there is nothing to install or the install failed.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    let beta = app.state::<AppState>().lock().beta_channel();
+    crate::update::install(&app, beta).await
+}
+
+/// Checks once for a newer version when *Check for updates* is on. A failure only shows in
+/// the log: being offline is normal.
+pub fn spawn_update_check<R: Runtime>(app: &AppHandle<R>) {
+    let (check, beta) = {
+        let shared = app.state::<AppState>();
+        let state = shared.lock();
+        (state.checks_for_updates(), state.beta_channel())
+    };
+    if !check || !crate::update::available() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match crate::update::check(&app, beta).await {
+            Ok(Some(found)) => {
+                let view = {
+                    let shared = app.state::<AppState>();
+                    let mut state = shared.lock();
+                    state.set_update(found);
+                    state.view()
+                };
+                send_view(&app, view);
+            }
+            Ok(None) => tracing::info!("flushr is up to date"),
+            Err(error) => tracing::info!("update check failed: {error}"),
+        }
+    });
+}
+
 /// Rescans after the sources were rebuilt and returns the Settings screen.
 fn after_settings(app: &AppHandle, rebuilt: bool) -> SettingsView {
     if rebuilt {

@@ -1,0 +1,128 @@
+name: Release
+
+# A `v*` tag builds the installer and creates a DRAFT release; publishing it is a manual step.
+# `workflow_dispatch` is a dry run: it builds and keeps the files as a workflow artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: windows-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      FLUSHR_UPDATER_PUBKEY: ${{ vars.FLUSHR_UPDATER_PUBKEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'flushr-app' | ForEach-Object version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match the crate version $version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          $buildArgs = @()
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            $buildArgs += '--config', '{"bundle":{"createUpdaterArtifacts":true}}'
+          } else {
+            Write-Warning 'No TAURI_SIGNING_PRIVATE_KEY: building without updater artifacts.'
+          }
+          pnpm --filter flushr-ui tauri build @buildArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect the release files
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $out = New-Item -ItemType Directory -Force release
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'the installer was not built' }
+          Copy-Item $setup.FullName $out
+          $signature = "$($setup.FullName).sig"
+          if (Test-Path $signature) { Copy-Item $signature $out }
+
+          cargo cyclonedx --manifest-path crates/flushr-app/Cargo.toml --format json --override-filename flushr.cdx
+          $sbom = Get-ChildItem crates/flushr-app -Filter 'flushr.cdx.json' | Select-Object -First 1
+          if (-not $sbom) { throw 'the SBOM was not written' }
+          Copy-Item $sbom.FullName $out
+
+          if (Test-Path $signature) {
+            $tag = '${{ steps.version.outputs.tag }}'
+            $manifest = [ordered]@{
+              version  = $version
+              notes    = "flushr $version"
+              pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+              platforms = @{
+                'windows-x86_64' = @{
+                  signature = (Get-Content $signature -Raw).Trim()
+                  url       = "https://github.com/${{ github.repository }}/releases/download/$tag/$($setup.Name)"
+                }
+              }
+            }
+            $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'latest.json') -Encoding utf8NoBOM
+          }
+
+          Get-ChildItem $out -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content (Join-Path $out 'SHA256SUMS.txt') -Encoding utf8NoBOM
+          Get-ChildItem $out -File | Select-Object Name, Length
+
+      - name: Keep the files (dry run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: flushr-release-files
+          path: release/*
+
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = Get-ChildItem release -File | ForEach-Object FullName
+          $flags = @('--draft', '--generate-notes')
+          if ($tag.Contains('-')) { $flags += '--prerelease' }
+          gh release create $tag @files @flags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Pre-releases also feed the rolling `beta` channel the app reads.
+          if ($tag.Contains('-') -and (Test-Path release/latest.json)) {
+            gh release view beta *> $null
+            if ($LASTEXITCODE -ne 0) {
+              gh release create beta --prerelease --title 'Beta channel' --notes 'Rolling manifest read by the app when Include beta releases is on.'
+            }
+            gh release upload beta release/latest.json --clobber
+          }

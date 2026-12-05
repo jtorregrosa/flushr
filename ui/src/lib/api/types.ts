@@ -42,6 +42,7 @@ export interface Api {
   /** Closes the sealed receipt and returns to the Clean view. */
   dismissFlush(): Promise<CleanView>;
   restartElevated(): Promise<void>;
+  installUpdate(): Promise<void>;
   getSettings(): Promise<SettingsView>;
   /** Changes one setting by its key (`general.theme`); rejects a value the setting cannot hold. */
   setSetting(key: string, value: string): Promise<SettingsView>;

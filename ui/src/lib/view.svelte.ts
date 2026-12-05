@@ -80,6 +80,16 @@ export class ViewStore {
     }
   }
 
+  /** Downloads and installs the newer version, then the app restarts. */
+  async installUpdate(): Promise<void> {
+    try {
+      await this.#api.installUpdate();
+      await this.#run(() => this.#api.getView());
+    } catch (error) {
+      this.error = String(error);
+    }
+  }
+
   /** Starts a flush. A receipt with irreversible items must be confirmed first. */
   flush(dryRun: boolean, confirmed = false): Promise<void> {
     this.confirming = false;
