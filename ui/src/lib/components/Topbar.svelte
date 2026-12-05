@@ -5,16 +5,18 @@
   let {
     back = false,
     onaction,
+    onsearch,
   }: {
     back?: boolean;
     onaction: () => void;
+    onsearch: () => void;
   } = $props();
 </script>
 
 <header class="topbar">
   <span class="t-brand brand">flushr</span>
   <span class="spacer"></span>
-  <CommandField />
+  <CommandField onopen={onsearch} />
   <button
     class="settings t-label"
     type="button"

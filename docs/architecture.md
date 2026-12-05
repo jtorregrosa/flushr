@@ -86,6 +86,10 @@ The Settings screen is a second screen of the same window (`ViewStore.screen`: `
 
 The demo API keeps the same rules in memory (sample sites, a protected `C:\Windows` check, a picker that returns fixed paths), so Vitest and Playwright cover opening, changing, adding and removing without a backend.
 
+### Command palette
+
+`Ctrl K` (or a click on the top-bar field) opens `CommandPalette` over a scrim, on either screen. It is UI only: `ui/src/lib/palette.ts` turns the current `CleanView` into results (`fuzzy` is a case-insensitive subsequence match with a small score; `entries` lists sources and options, then actions, hiding actions that cannot run now) and each result calls a `ViewStore` method (`reveal`, `rescan`, `flush`, `openSettings`, `cycleTheme`). A risky receipt is never flushed from the palette; the confirmation stays in the receipt. The dialog is a combobox over a listbox, keeps focus in the input and gives it back on close.
+
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.

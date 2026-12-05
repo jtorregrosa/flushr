@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { defaultApi } from './lib/api';
+  import CommandPalette from './lib/components/CommandPalette.svelte';
   import Hero from './lib/components/Hero.svelte';
   import NoticeRow from './lib/components/NoticeRow.svelte';
   import Receipt from './lib/components/Receipt.svelte';
@@ -50,6 +51,12 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey) && view) {
+      event.preventDefault();
+      store.togglePalette();
+      return;
+    }
+    if (store.palette) return;
     if (event.key === ',' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (store.screen === 'clean') void store.openSettings();
@@ -83,7 +90,11 @@
 <svelte:window {onkeydown} {onkeyup} />
 
 <div class="shell">
-  <Topbar back={store.screen === 'settings'} onaction={toggleSettings} />
+  <Topbar
+    back={store.screen === 'settings'}
+    onaction={toggleSettings}
+    onsearch={() => store.openPalette()}
+  />
 
   {#if view && inSettings && store.settings}
     <div class="body">
@@ -153,6 +164,10 @@
       </main>
     </div>
     <StatusBar />
+  {/if}
+
+  {#if store.palette && view}
+    <CommandPalette {store} />
   {/if}
 </div>
 
