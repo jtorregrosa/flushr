@@ -22,7 +22,7 @@ The Clean view is rebuilt on every scan step; settings change rarely. `get_setti
 `Settings::set` already validates keys and values, so the IPC surface stays small and cannot drift from the file format. After a change the state refreshes what depends on it: units and theme show on the next `CleanView`; `cleaning.custom_locations` and `updates.community_cleaners` rebuild rules and catalog and start a rescan; `cleaning.expert` and `cleaning.only_installed` only change what the Clean view lists and flushes. Errors are returned as messages and the previous value stays.
 
 ### D3. Keep list and locations have their own commands
-`add_site`/`remove_site` edit the `KeepList` through `flushr-core` (normalised domain, subdomains covered) and save it. `add_location`/`remove_location` go through `Settings::set` with the whole list so normalisation and the absolute-path rule stay in one place; protected system paths are refused unless Expert mode is on.
+`add_site`/`remove_site` edit the `KeepList` through `flushr-core` (normalised domain, subdomains covered) and save it. `add_location`/`remove_location` go through `Settings::set` with the whole list so normalisation and the absolute-path rule stay in one place. A location inside a protected place is kept but shown with the note *Protected*: the flush engine refuses it whatever the mode.
 
 ### D4. Cookie hosts for the picker come from the databases
 `list_cookie_hosts` finds the cookie databases with the scanner (options with a cookie action), reads each one read-only with `cookie_hosts` and returns each host with the browsers it was seen in and whether it is already kept. It runs on a worker thread; the UI shows the list when it arrives. Unreadable databases are skipped.

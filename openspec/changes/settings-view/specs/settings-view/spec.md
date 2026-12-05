@@ -55,7 +55,7 @@ The screen SHALL list the kept sites and their count, let the owner add a site b
 - **THEN** nothing is added and the reason is shown
 
 ### Requirement: Custom locations are edited as a list of folders and files
-The screen SHALL list the custom locations with a kind note (*Folder*, *File* or *Missing*), let the owner add a folder or a file with the native picker, and remove one with its remove button. Locations SHALL be absolute. Protected system paths SHALL be accepted only when Expert mode is on.
+The screen SHALL list the custom locations with a kind note (*Folder*, *File*, *Missing* or *Protected*), let the owner add a folder or a file with the native picker, and remove one with its remove button. Locations SHALL be absolute. A location inside a protected place stays listed with the note *Protected*, because a flush always refuses it.
 
 #### Scenario: Add a folder
 - **WHEN** the owner chooses *Add folder* and picks `D:\Builds\obj`
@@ -65,6 +65,6 @@ The screen SHALL list the custom locations with a kind note (*Folder*, *File* or
 - **WHEN** the owner closes the picker without choosing
 - **THEN** the list is unchanged
 
-#### Scenario: Protected path without Expert mode
-- **WHEN** the owner adds a protected system path while Expert mode is off
-- **THEN** it is refused with a message that mentions Expert mode
+#### Scenario: Protected path
+- **WHEN** the owner adds a protected system path
+- **THEN** it is listed with the note *Protected* and a flush leaves it alone

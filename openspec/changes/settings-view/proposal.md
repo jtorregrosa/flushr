@@ -6,7 +6,7 @@ The settings engine (`flushr-settings`) exists, but the app has no screen to cha
 
 - `flushr-app` exposes the settings as a `SettingsView` and accepts changes one at a time (`set_setting`), saving them at once. Changing *Custom locations* or *Community cleaners* rebuilds the rules and catalog and rescans.
 - The cookies keep list is edited from the screen: add a site by typing it or by picking from the cookie hosts found in the browsers' databases, remove a site. A domain covers its subdomains.
-- Custom locations are edited from the screen: add a folder or a file through the native picker, remove one. Protected system paths are accepted only in Expert mode.
+- Custom locations are edited from the screen: add a folder or a file through the native picker, remove one. Locations in protected places are listed with a *Protected* note; a flush refuses them.
 - The UI gains a second screen. `Ctrl ,` or the *Settings* button in the top bar opens it, `Esc` or *Back* returns. It is one scrolling page with a section index (General, Cleaning, Cookies to keep, Custom locations, Updates, Advanced) and controls that apply as they are changed.
 - New controls: setting row, segmented control, select, site list with picker, location list.
 
