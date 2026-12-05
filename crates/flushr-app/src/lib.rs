@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod state;
 pub mod view;
 
 use tauri::Manager;

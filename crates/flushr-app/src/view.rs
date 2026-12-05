@@ -245,7 +245,7 @@ pub struct CleanView {
 
 /// Scan progress as tracked by the app state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ScanProgress {
+pub struct ScanCounts {
     /// Options finished.
     pub done: u32,
     /// Options in the scan.
@@ -268,7 +268,7 @@ pub struct ViewInput<'a> {
     /// Last finished scan.
     pub report: Option<&'a ScanReport>,
     /// Running scan, if any.
-    pub scanning: Option<ScanProgress>,
+    pub scanning: Option<ScanCounts>,
     /// Duration of the last scan in milliseconds.
     pub scanned_ms: Option<u64>,
     /// When the last scan finished, Unix milliseconds.
