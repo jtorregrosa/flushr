@@ -94,6 +94,24 @@ pub fn config_dir() -> Result<PathBuf, SettingsError> {
         .ok_or(SettingsError::NoConfigDir)
 }
 
+/// Environment variable that overrides the data folder.
+pub const DATA_DIR_ENV: &str = "FLUSHR_DATA_DIR";
+
+/// The flushr data folder for downloaded files (machine-local, not roaming):
+/// `FLUSHR_DATA_DIR` when set, else the per-user local data folder.
+///
+/// # Errors
+///
+/// [`SettingsError::NoConfigDir`] when no home folder can be found.
+pub fn data_dir() -> Result<PathBuf, SettingsError> {
+    if let Some(dir) = std::env::var_os(DATA_DIR_ENV).filter(|dir| !dir.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    directories::ProjectDirs::from("io.github", "jtorregrosa", "flushr")
+        .map(|dirs| dirs.data_local_dir().to_path_buf())
+        .ok_or(SettingsError::NoConfigDir)
+}
+
 /// Loads the keep list from the config folder.
 ///
 /// # Errors

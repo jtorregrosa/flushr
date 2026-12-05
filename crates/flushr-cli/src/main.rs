@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod community;
 mod context;
 mod cookies;
 mod flush;
@@ -43,6 +44,8 @@ enum Command {
     Cookies(cookies::CookiesArgs),
     /// Show, change (`set <key> <value>`) or reset the settings.
     Settings(settings::SettingsArgs),
+    /// Show, download (`update`) or remove the community cleaners (winapp2.ini).
+    Community(community::CommunityArgs),
 }
 
 fn main() -> ExitCode {
@@ -65,6 +68,7 @@ fn main() -> ExitCode {
         Some(Command::Flush(args)) => flush::run(args),
         Some(Command::Cookies(args)) => cookies::run(args),
         Some(Command::Settings(args)) => settings::run(args),
+        Some(Command::Community(args)) => community::run(args),
         None => Ok(ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {
