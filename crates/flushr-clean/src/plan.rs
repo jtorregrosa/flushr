@@ -74,7 +74,7 @@ impl DeletionPlan {
                 bytes: ByteSize::default(),
             };
             for item in &scanned.items {
-                if !seen.insert(identity(&item.target)) {
+                if !seen.insert(identity(item)) {
                     continue;
                 }
                 if let Some(reason) = refusal(protected, &item.target) {
@@ -120,9 +120,14 @@ pub(crate) fn refusal(protected: &ProtectedPaths, target: &Target) -> Option<Str
     }
 }
 
-fn identity(target: &Target) -> String {
-    match target {
-        Target::Path { path } => format!("p:{}", normalize(path)),
+fn identity(item: &Item) -> String {
+    match &item.target {
+        Target::Path { path } => match &item.operation {
+            // Several edits or row cleaners of one file are distinct items.
+            Operation::Edit(edit) => format!("p:{}|{edit:?}", normalize(path)),
+            Operation::Modify { command } => format!("p:{}|{command}", normalize(path)),
+            Operation::Delete => format!("p:{}", normalize(path)),
+        },
         Target::Registry { key, value } => format!(
             "r:{}|{}",
             key.to_lowercase(),

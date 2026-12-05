@@ -45,6 +45,9 @@ pub enum SkipReason {
     NotSqlite,
     /// The cookie file is not a Chromium or Firefox cookie database.
     NotCookieDatabase,
+    /// The file is not in the format its command expects (JSON, INI,
+    /// LibreOffice settings or the browser database), so it was left as is.
+    Unrecognized,
     /// A folder on the item's path is a link or junction.
     LinkedPath,
     /// The command is not available in this version.

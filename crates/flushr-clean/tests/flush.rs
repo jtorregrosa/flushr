@@ -317,18 +317,13 @@ fn other_commands_are_vacuumed_or_skipped() {
             .clone()
     };
     assert_eq!(reason("vacuum"), SkipReason::NotSqlite);
-    assert_eq!(
-        reason("history"),
-        SkipReason::Unavailable {
-            command: "chrome.history".to_owned()
-        }
-    );
-    assert_eq!(
-        fs::read(dir.path().join(r"App\notes.sqlite"))
-            .unwrap()
-            .len(),
-        64
-    );
+    assert_eq!(reason("history"), SkipReason::Unrecognized);
+    for name in ["notes.sqlite", "History"] {
+        assert_eq!(
+            fs::read(dir.path().join("App").join(name)).unwrap().len(),
+            64
+        );
+    }
 }
 
 #[test]

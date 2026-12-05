@@ -181,6 +181,7 @@ fn non_windows_actions_and_options_are_dropped_silently() {
 // --- Spec: unsupported commands are explicit -----------------------------------------------------
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "one table row per Windows command")]
 fn windows_commands_map_to_kinds() {
     let table: &[(&str, &str, ActionKind)] = &[
         (

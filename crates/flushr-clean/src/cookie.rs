@@ -51,7 +51,7 @@ pub(crate) fn side_files(path: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 }
 
 /// Size of the database plus its write-ahead log.
-fn stored_size(path: &Path) -> io::Result<u64> {
+pub(crate) fn stored_size(path: &Path) -> io::Result<u64> {
     let mut size = fs::metadata(path)?.len();
     let mut wal = OsString::from(path.as_os_str());
     wal.push("-wal");

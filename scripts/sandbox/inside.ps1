@@ -1,5 +1,5 @@
 # Runs inside Windows Sandbox (Windows PowerShell 5.1). Seeds known junk and a few traps,
-# runs a dry run and a real flush of the System source, checks what happened and writes
+# runs a dry run and a real flush of the System source (plus Chrome cache edits), checks what happened and writes
 # C:\flushr\out\summary.json. Never run this on a real machine.
 $ErrorActionPreference = 'Stop'
 
@@ -53,7 +53,13 @@ try {
     Check 'Recycle Bin seeded' ($shell.Namespace(10).Items().Count -ge 1)
     Check 'clipboard seeded' ([bool](Get-Clipboard))
 
-    $native = @('--option', 'system/recycle_bin', '--option', 'system/clipboard')
+    # App data edited in place: a fake Chrome profile whose Preferences hold cached hosts.
+    $chrome = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
+    New-Item -ItemType Directory -Force -Path "$chrome\Default" | Out-Null
+    $prefs = '{"net":{"http_server_properties":{"servers":[{"server":"https://example.com"}],"version":5}},"homepage":"https://flushr.test"}'
+    [IO.File]::WriteAllText("$chrome\Default\Preferences", $prefs)
+
+    $native = @('--option', 'system/recycle_bin', '--option', 'system/clipboard', '--option', 'google_chrome/cache')
 
     Invoke-Flushr 'scan-before' @('scan', '--json', '--cleaner', 'system') | Out-Null
 
@@ -62,6 +68,7 @@ try {
     Check 'dry run reports what it would free' ($dry.dryRun -and ($dry.options | Measure-Object -Property freed -Sum).Sum -ge 6500)
     Check 'dry run keeps every file' ((Test-Path "$seed\a.tmp") -and (Test-Path "$seed\cache\deep\c.dat"))
     Check 'dry run keeps the Recycle Bin and clipboard' (($shell.Namespace(10).Items().Count -ge 1) -and [bool](Get-Clipboard))
+    Check 'dry run keeps Chrome Preferences' ((Get-Content "$chrome\Default\Preferences" -Raw) -eq $prefs)
 
     # A real flush exits with 1 when an item failed; the checks below judge the outcome.
     try { $flushExit = Invoke-Flushr 'flush' (@('flush', '--yes', '--cleaner', 'system', '--json') + $native) }
@@ -78,6 +85,11 @@ try {
     Check 'junction target intact' (Test-Path "$precious\keep.txt")
     Check '.git folder intact' (Test-Path "$seed\repo\.git\config")
     Check 'held-open file kept' (Test-Path "$seed\held.tmp")
+
+    $edited = Get-Content "$chrome\Default\Preferences" -Raw | ConvertFrom-Json
+    Check 'Chrome cached hosts removed' ($null -eq $edited.net.http_server_properties.servers)
+    Check 'Chrome settings kept' (($edited.homepage -eq 'https://flushr.test') -and ($edited.net.http_server_properties.version -eq 5))
+    Check 'no temporary edit files left' (-not (Get-ChildItem "$chrome\Default" -Filter '*.flushr-*.tmp'))
 
     $report = Get-Content "$out\flush.json" -Raw | ConvertFrom-Json
     $inUse = @($report.options | ForEach-Object { $_.skipped } | Where-Object { $_.reason.kind -eq 'inUse' })

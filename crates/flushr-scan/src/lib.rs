@@ -38,7 +38,7 @@ mod search;
 
 pub use env::Environment;
 pub use model::{
-    CancelToken, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus, ScanEvent,
+    CancelToken, Edit, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus, ScanEvent,
     ScanIssue, ScanReport, ScanRequest, Selection, Target,
 };
 pub use native::NativeProbe;
