@@ -17,25 +17,15 @@
   const eyebrow = $derived(
     flush
       ? flush.eyebrow
-      : view.firstRun
-        ? 'FIRST RUN'
-        : view.state === 'idle'
-          ? 'NOT SCANNED'
-          : view.state === 'scanning'
-            ? 'SCANNING'
-            : view.state === 'empty'
-              ? 'NOTHING TO FLUSH'
-              : 'READY TO FLUSH',
+      : view.state === 'idle'
+        ? 'NOT SCANNED'
+        : view.state === 'scanning'
+          ? 'SCANNING'
+          : view.state === 'empty'
+            ? 'NOTHING TO FLUSH'
+            : 'READY TO FLUSH',
   );
-  const sentence = $derived(
-    flush
-      ? flush.sentence
-      : view.firstRun && view.state === 'scanning'
-        ? 'Answer while the scan runs. You can change every answer later in Settings.'
-        : view.firstRun && view.state === 'idle'
-          ? 'Three quick questions, then scan when you are ready. You can change every answer later in Settings.'
-          : view.sentence,
-  );
+  const sentence = $derived(flush ? flush.sentence : view.sentence);
   const progress = $derived(
     view.progress && view.progress.total > 0 ? view.progress.done / view.progress.total : 0,
   );

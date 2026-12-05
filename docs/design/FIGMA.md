@@ -88,12 +88,9 @@ Each section holds the Paper frame (left) and the Ink frame (right, Theme mode I
 | Done | `12:7071` | `2:1181` | `11:3337` |
 | Error | `12:7072` | `12:5396` | `12:6730` |
 | Settings | `12:7073` | `7:2120` | `8:2572` |
-| First run (scan running) | `30:2940` | `30:2630` | `30:2968` |
 | Not scanned (idle, startup) | `30:3688` | `30:3689` | `31:4297` |
 
-Not scanned is the Clean frame with installed sources only, sizes `—`, the hero `0 B` in `text/secondary`, an empty spill bar, no legend or category meters, and a full-width secondary **Scan** button (no lime) in the receipt. A first run before any scan shows the three questions over this layout.
-
-First run is the Scanning frame with the source list replaced by three `SettingRow` instances (`question/browser` with a Select, `question/sessions` with a 2-way Segmented Yes/No, `question/expert` with a Toggle) and the hero eyebrow `First run`.
+Not scanned is the Clean frame with installed sources only, sizes `—`, the hero `0 B` in `text/secondary`, an empty spill bar, no legend or category meters, and a full-width secondary **Scan** button (no lime) in the receipt.
 
 ## Build notes (things that bit us)
 

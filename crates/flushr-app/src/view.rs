@@ -278,30 +278,6 @@ pub struct CleanView {
     pub progress: Option<Progress>,
     /// The running or last flush, in the `flushing`, `done` and `error` states.
     pub flush: Option<FlushView>,
-    /// The first-run questions, until they are answered or skipped.
-    pub first_run: Option<FirstRunView>,
-}
-
-/// A browser offered by the first-run question.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserChoice {
-    /// Source id.
-    pub id: String,
-    /// Label.
-    pub label: String,
-}
-
-/// The first-run questions and the answers so far.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct FirstRunView {
-    /// Browsers found by the scan; empty while it runs.
-    pub browsers: Vec<BrowserChoice>,
-    /// Source id of the browser used most, empty for none.
-    pub main_browser: String,
-    /// Expert mode is on.
-    pub expert: bool,
 }
 
 /// One receipt line of a flush.
@@ -466,7 +442,7 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         Some(report) => Some(report.present_cleaners()),
         None => input.installed.cloned(),
     };
-    let mut listed: Vec<&Source> = match &present {
+    let listed: Vec<&Source> = match &present {
         Some(present) => input.catalog.visible(
             |id| present.contains(id) || left_out(id),
             input.settings.cleaning.only_installed,
@@ -481,15 +457,6 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             Size::unknown()
         }
     };
-    let browsers: Vec<BrowserChoice> = listed
-        .iter()
-        .filter(|source| source.category == Category::Browsers)
-        .map(|source| BrowserChoice {
-            id: source.id.as_str().to_owned(),
-            label: source.label.clone(),
-        })
-        .collect();
-    put_main_browser_first(&mut listed, &input.settings.general.main_browser);
 
     let mut sources = Vec::with_capacity(listed.len());
     let mut categories: Vec<(Category, u64, u64, u32)> = Vec::new();
@@ -742,31 +709,7 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             .scanning
             .map(|p| Progress::new(p, input.catalog, units)),
         flush: input.flush.map(|flush| flush_view(flush, units)),
-        first_run: (!input.settings.general.first_run_done).then(|| FirstRunView {
-            browsers,
-            main_browser: input.settings.general.main_browser.clone(),
-            expert: input.settings.cleaning.expert,
-        }),
     }
-}
-
-/// Moves the main browser to the front of the Browsers group.
-fn put_main_browser_first(listed: &mut Vec<&Source>, main: &str) {
-    if main.is_empty() {
-        return;
-    }
-    let Some(from) = listed
-        .iter()
-        .position(|source| source.category == Category::Browsers && source.id.as_str() == main)
-    else {
-        return;
-    };
-    let to = listed
-        .iter()
-        .position(|source| source.category == Category::Browsers)
-        .unwrap_or(from);
-    let source = listed.remove(from);
-    listed.insert(to, source);
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -1287,8 +1230,6 @@ mod tests {
         assert_eq!(ids, ["system", "google_chrome"]);
         assert!(v.sources.iter().all(|s| s.size.text == "—"));
         assert!(v.categories.iter().all(|c| c.available.text == "—"));
-        let first = v.first_run.unwrap();
-        assert_eq!(first.browsers.len(), 1);
     }
 
     #[test]
@@ -1474,43 +1415,6 @@ mod tests {
         assert_eq!((flush.sources, flush.sources_done), (2, 1));
         assert_eq!(v.status.kind, StatusKind::Error);
         assert_eq!(v.status.message, "Finished with 1 error · firefox · 4.6 s");
-    }
-
-    #[test]
-    fn first_run_offers_found_browsers_until_it_is_done() {
-        let report = report();
-        let mut settings = Settings::default();
-        let v = view(&Selections::new(), &settings, Some(&report));
-        let first = v.first_run.unwrap();
-        let ids: Vec<&str> = first.browsers.iter().map(|b| b.id.as_str()).collect();
-        assert_eq!(ids, ["google_chrome", "firefox"]);
-        assert_eq!(first.main_browser, "");
-        assert!(!first.expert);
-
-        // The presence check has not answered yet: no browser to offer.
-        let unscanned = view(&Selections::new(), &settings, None);
-        assert_eq!(unscanned.first_run.unwrap().browsers.len(), 0);
-
-        settings.general.first_run_done = true;
-        assert_eq!(
-            view(&Selections::new(), &settings, Some(&report)).first_run,
-            None
-        );
-    }
-
-    #[test]
-    fn the_main_browser_is_listed_first_in_its_group() {
-        let report = report();
-        let mut settings = Settings::default();
-        settings.general.main_browser = "firefox".to_owned();
-        let v = view(&Selections::new(), &settings, Some(&report));
-        let ids: Vec<&str> = v.sources.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["system", "firefox", "google_chrome"]);
-
-        settings.general.main_browser = "opera".to_owned();
-        let v = view(&Selections::new(), &settings, Some(&report));
-        let ids: Vec<&str> = v.sources.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["system", "google_chrome", "firefox"]);
     }
 
     #[test]

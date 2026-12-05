@@ -120,7 +120,8 @@ flushr has one main view, **Clean**, plus Settings. There is no tab bar: Setting
 3. **Flushing** — the source list is locked (dimmed, not interactive) and the status bar says so; the receipt prints line by line; rolling counter; cancellable with `Esc`.
 4. **Done** — flushr rescans: flushed rows read `0 B`, group subtotals and the spill bar show only what is left. Sealed receipt, time, file count, what was left out. No scheduling: BleachBit has none, and flushr runs when you open it.
 5. **Settings** — one scrolling page with a section index on the left. Changes apply at once (no Save button); `Esc` or the *Back* ghost button returns. Lime does not appear. See *Settings content* below.
-6. **First run** — one screen: scan already running + 3 questions (main browser, keep sessions, expert mode).
+
+There is no first-run screen: the first launch opens the Clean view with its toggles, like every other launch (owner's decision, 2026-12-05). Expert mode and cookies to keep are set in Settings.
 
 ### States of the Clean view
 
@@ -134,7 +135,6 @@ Designed in Figma (page Screens, one section per state, Paper and Ink); the tran
 | Confirm risky | Receipt holds a `risk/danger` source: Flush becomes *Hold to flush* in `risk/danger`; while held, the fill advances and the label counts down (`Keep holding · 0.9 s`) | unchanged |
 | Flushing | Source list locked; receipt prints line by line; `Esc` cancels (`Esc to cancel · can't be undone`) | Busy |
 | Done | Sealed receipt (`Freed`), highlighter on the freed figure, rescan | Ready |
-| First run | Opens once, with the scan already running (Busy). The source list is replaced by three questions (main browser, keep you signed in, show expert options); the hero reads `First run`. Answering *Yes* to the sessions question opens the cookie picker. Flush stays disabled until the scan finishes; the answers are saved at once | Busy |
 | Error | Some sources failed (e.g. a locked file): they are listed as skipped with the reason and a *Retry* action; the rest is reported as freed | Error |
 
 The status bar has three variants (`Ready` = `state/ok` dot, `Busy` = `risk/caution`, `Error` = `risk/danger`).
@@ -154,7 +154,7 @@ Where it shows up:
 
 - The Cookies row says how many sites are kept (`Cookies · 3 sites kept`). The `SIGNS OUT` tag stays: every other site still signs out.
 - Source detail for a Cookies row shows the kept sites and lets the user add or remove them in place.
-- Settings → *Cookies to keep* holds the full list. First run asks "Keep sessions?" and, if yes, opens the same picker.
+- Settings → *Cookies to keep* holds the full list.
 
 Protected paths and languages to keep from BleachBit are not inherited.
 
@@ -193,7 +193,7 @@ List rows (sites, paths) use the receipt grammar: mono value, leader, mono note,
 |---|---|
 | Foundations | Color swatches for both themes, typography specimens, spacing / radius / size scale — all bound to the variables and styles |
 | Components | Sections: Primitives (Toggle, KeyHint, RiskTag, CatSwatch, hatch tiles), Icons (+ IconButton), Actions & inputs (Button, Segment, Segmented, Select, CommandField), Lists & rows (SourceLine, GroupHeader, SettingRow, SideNavItem), App shell (Topbar, Statusbar) |
-| Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings, First run), each with a Paper and an Ink frame |
+| Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings), each with a Paper and an Ink frame |
 | Specs | `Spec — Row toggle` (derived app-row toggle) and `Spec — Screen states and transitions` |
 
 Every component has a description in Figma (what it is, props, behaviour). Node ids and build notes: [FIGMA.md](FIGMA.md). Still to design: the option side panel (sample files, cookie site picker).

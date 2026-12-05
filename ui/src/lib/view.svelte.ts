@@ -169,29 +169,6 @@ export class ViewStore {
     this.hosts = null;
   }
 
-  /** First run: the browser used most, listed first. */
-  chooseBrowser(id: string): Promise<void> {
-    return this.setSetting('general.main_browser', id);
-  }
-
-  /** First run: expert mode on or off. */
-  setExpert(on: boolean): Promise<void> {
-    return this.setSetting('cleaning.expert', String(on));
-  }
-
-  /** First run: *Yes* opens the cookies-to-keep picker where the list lives. */
-  async keepSessions(): Promise<void> {
-    await this.openSettings();
-    await tick();
-    document.getElementById('settings-cookies')?.scrollIntoView?.({ block: 'start' });
-    await this.openPicker();
-  }
-
-  /** First run: the questions are done, whatever was answered. */
-  finishFirstRun(): Promise<void> {
-    return this.setSetting('general.first_run_done', 'true');
-  }
-
   openPalette(): void {
     this.palette = true;
   }

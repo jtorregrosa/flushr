@@ -59,7 +59,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | Unsupported CleanerML commands (`json`, `ini`, `office_registrymodifications`, …) | Implemented in `flush-engine`; until then those options show as unavailable. |
 | Risk table and defaults | Built from CleanerML warnings and DESIGN.md §5; reviewed in the PR. |
 | winapp2.ini | Not bundled; downloaded on demand from the official repo when the user turns it on. |
-| Missing designs (first run, option side panel, admin notice row) | Designed in Figma by the agent following the system, before the UI change that needs them. |
+| Missing designs (option side panel, admin notice row) | Designed in Figma by the agent following the system, before the UI change that needs them. |
 | Languages | English only in v1; all UI strings centralized for later translation. |
 | Size units | IEC (default) shows KiB/MiB/GiB, SI shows kB/MB/GB (#15). |
 | Admin rights | Release builds always run as administrator (`requireAdministrator`), so scans can read the NTFS master file table; dev builds stay unelevated (ADR 0010, supersedes 0008). |

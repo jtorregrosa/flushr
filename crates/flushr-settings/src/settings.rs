@@ -43,10 +43,6 @@ pub struct General {
     pub language: Language,
     /// Reopen the window where it was.
     pub remember_window: bool,
-    /// The first-run questions were answered or skipped.
-    pub first_run_done: bool,
-    /// Source id of the browser used most (listed first); empty for none.
-    pub main_browser: String,
 }
 
 impl Default for General {
@@ -56,8 +52,6 @@ impl Default for General {
             units: Units::Iec,
             language: Language::Auto,
             remember_window: true,
-            first_run_done: false,
-            main_browser: String::new(),
         }
     }
 }
@@ -461,9 +455,7 @@ mod tests {
         assert_eq!(
             shown(&Settings::default()),
             [
-                "general.first_run_done = false",
                 "general.language = \"auto\"",
-                "general.main_browser = \"\"",
                 "general.remember_window = true",
                 "general.theme = \"system\"",
                 "general.units = \"iec\"",
@@ -497,6 +489,18 @@ mod tests {
         assert_eq!(loaded.recovered, None);
         assert_eq!(loaded.value.general.theme, Theme::Ink);
         assert_eq!(loaded.value.cleaning, Cleaning::default());
+    }
+
+    #[test]
+    fn files_with_removed_first_run_keys_still_load() {
+        let dir = dir();
+        let _ = fs::write(
+            dir.path().join(SETTINGS_FILE),
+            "[general]\ntheme = \"ink\"\nfirst_run_done = true\nmain_browser = \"firefox\"\n",
+        );
+        let loaded = load_settings_from(dir.path());
+        assert_eq!(loaded.recovered, None);
+        assert_eq!(loaded.value.general.theme, Theme::Ink);
     }
 
     #[test]
