@@ -29,6 +29,7 @@
     ontoggle();
   }
 
+  /** A click anywhere on the row but the toggle expands it; the keyboard keeps `Space`. */
   function expand(event: MouseEvent): void {
     event.stopPropagation();
     onactivate();
@@ -44,12 +45,12 @@
   aria-expanded={expanded}
   aria-label={`${source.label}: ${source.detail}, ${source.size.text}`}
   tabindex={tabIndex}
-  title={source.on ? `Switch off ${source.label}` : `Switch on ${source.label}`}
-  onclick={toggle}
+  title={expanded ? `Collapse ${source.label}` : `Expand ${source.label}`}
+  onclick={expand}
   {onkeydown}
   onfocus={onactivate}
 >
-  <Toggle checked={source.on} />
+  <Toggle checked={source.on} onclick={toggle} />
 
   <span class="names">
     <span class="t-body name">{source.label}</span>

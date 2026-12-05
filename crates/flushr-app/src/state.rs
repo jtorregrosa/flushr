@@ -5,7 +5,7 @@
 //! methods below and read it back with [`State::view`]. It holds no Tauri types, so it is
 //! tested with plain folders.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -63,6 +63,7 @@ pub struct State {
     settings: Settings,
     selections: Selections,
     report: Option<ScanReport>,
+    installed: Option<BTreeSet<CleanerId>>,
     scanning: Option<(CancelToken, ScanCounts)>,
     scanned_ms: Option<u64>,
     scanned_at: Option<u64>,
@@ -107,6 +108,7 @@ impl State {
             settings,
             selections,
             report: None,
+            installed: None,
             scanning: None,
             scanned_ms: None,
             scanned_at: None,
@@ -127,6 +129,7 @@ impl State {
             selections: &self.selections,
             settings: &self.settings,
             report: self.report.as_ref(),
+            installed: self.installed.as_ref(),
             scanning: self.scanning.as_ref().map(|(_, counts)| *counts),
             scanned_ms: self.scanned_ms,
             scanned_at: self.scanned_at,
@@ -142,6 +145,14 @@ impl State {
     #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Records which sources the presence check found installed. A result for rules that were
+    /// rebuilt since the check started is dropped.
+    pub fn set_installed(&mut self, rules: &Arc<RuleSet>, installed: BTreeSet<CleanerId>) {
+        if Arc::ptr_eq(rules, &self.rules) {
+            self.installed = Some(installed);
+        }
     }
 
     /// The latest finished scan.
@@ -698,11 +709,25 @@ mod tests {
     }
 
     #[test]
-    fn starts_scanning_with_shipped_sources() {
+    fn starts_idle_with_shipped_sources() {
         let dir = tempfile::tempdir().unwrap();
         let state = state(dir.path());
         assert!(state.rules().cleaner("google_chrome").is_some());
+        assert_eq!(state.view().state, ViewState::Idle);
+    }
+
+    #[test]
+    fn a_cancelled_first_scan_returns_to_idle() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        assert!(state.begin_scan().is_some());
         assert_eq!(state.view().state, ViewState::Scanning);
+        let cancelled = ScanReport {
+            cancelled: true,
+            ..ScanReport::default()
+        };
+        state.finish_scan(cancelled, 0, 1, BTreeMap::new());
+        assert_eq!(state.view().state, ViewState::Idle);
     }
 
     #[test]

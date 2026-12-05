@@ -1,11 +1,12 @@
 //! The scanner: resolves selected options to items, in parallel across options.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use crossbeam_channel::Sender;
 use flushr_core::rules::{
-    Action, ActionKind, Cleaner, CleanerOption, Detection, NativeCommand, RuleSet, Search, VarValue,
+    Action, ActionKind, Cleaner, CleanerId, CleanerOption, Detection, NativeCommand, RuleSet,
+    Search, VarValue,
 };
 use flushr_core::size::ByteSize;
 use rayon::prelude::*;
@@ -216,6 +217,53 @@ impl<'r> Scanner<'r> {
             resolved.vars.insert(var.name.clone(), values);
         }
         resolved
+    }
+
+    /// The cleaners that have at least one thing to act on, found without measuring: each
+    /// cleaner stops at its first item (BleachBit's `auto_hide`). The app uses it before the
+    /// first scan to list only the installed applications. Unsupported options and deep
+    /// searches are skipped; an option with a native command counts as present, since
+    /// estimating it can be slow. Returns early, with what it found so far, on `cancel`.
+    #[must_use]
+    pub fn present(&self, cancel: &CancelToken) -> BTreeSet<CleanerId> {
+        self.rules
+            .cleaners
+            .par_iter()
+            .filter(|cleaner| !cancel.is_cancelled() && self.has_items(cleaner, cancel))
+            .map(|cleaner| cleaner.id.clone())
+            .collect()
+    }
+
+    fn has_items(&self, cleaner: &Cleaner, cancel: &CancelToken) -> bool {
+        let vars = self.resolve_vars(cleaner, cancel).vars;
+        let request = ScanRequest::default();
+        for option in &cleaner.options {
+            if !option.unsupported_commands().is_empty() || !self.detected(option, &vars, cancel) {
+                continue;
+            }
+            for action in &option.actions {
+                if cancel.is_cancelled() {
+                    return false;
+                }
+                match (&action.kind, action.search) {
+                    (ActionKind::Native(_), _) => return true,
+                    (_, Some(Search::Deep)) => continue,
+                    _ => {}
+                }
+                // A token of its own stops the search at the first item.
+                let first = CancelToken::new();
+                let mut collector = Collector {
+                    stop: Some(first.clone()),
+                    ..Collector::default()
+                };
+                let mut searcher = Searcher::new(&first);
+                self.scan_action(action, &vars, &request, &mut collector, &mut searcher);
+                if !collector.items.is_empty() {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn scan_option(
@@ -505,6 +553,8 @@ fn is_unix_style(raw: &str) -> bool {
 struct Collector {
     items: Vec<Item>,
     seen: HashSet<String>,
+    /// Cancelled at the first item, when only presence matters.
+    stop: Option<CancelToken>,
 }
 
 impl Collector {
@@ -526,6 +576,9 @@ impl Collector {
         };
         if self.seen.insert(key) {
             self.items.push(item);
+            if let Some(stop) = &self.stop {
+                stop.cancel();
+            }
         }
     }
 }

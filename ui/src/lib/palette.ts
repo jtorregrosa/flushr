@@ -122,7 +122,7 @@ function actionEntries(query: string, context: PaletteContext): Entry[] {
       ? {
           id: 'action:scan',
           section: 'actions',
-          label: 'Scan again',
+          label: view.state === 'idle' ? 'Scan' : 'Scan again',
           detail: '',
           meta: '',
           run: onClean(() => actions.rescan()),

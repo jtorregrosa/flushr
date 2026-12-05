@@ -442,3 +442,31 @@ fn unreadable_folders_are_reported_and_the_scan_continues() {
     assert_eq!(report.options[0].files, 3);
     assert_eq!(report.issues.len(), 1, "{:?}", report.issues);
 }
+
+#[test]
+fn presence_stops_at_the_first_item_and_measures_nothing() {
+    let dir = cache_tree();
+    let present_rules = rules(&option(
+        "cache",
+        r#"<action command="delete" search="walk.all" path="%LocalAppData%\App\Cache"/>"#,
+    ));
+    let scanner = Scanner::new(
+        &present_rules,
+        env(dir.path()),
+        Box::new(MemoryRegistry::default()),
+    );
+    let found = scanner.present(&CancelToken::new());
+    assert!(found.contains(&CleanerId::new("demo")));
+    assert!(dir.path().join(r"App\Cache\a.tmp").exists());
+
+    let absent_rules = rules(&option(
+        "cache",
+        r#"<action command="delete" search="walk.all" path="%LocalAppData%\Missing\Cache"/>"#,
+    ));
+    let scanner = Scanner::new(
+        &absent_rules,
+        env(dir.path()),
+        Box::new(MemoryRegistry::default()),
+    );
+    assert!(scanner.present(&CancelToken::new()).is_empty());
+}

@@ -1,16 +1,37 @@
 <script lang="ts">
   /**
-   * The 28×16 receipt toggle. It is visual only: the row it sits in is the switch,
-   * so the whole row is one accessible control and the keyboard stays on the row.
+   * The 28×16 receipt toggle. The row it sits in owns focus and the keyboard (`Space`), so the
+   * toggle itself is never a tab stop. With `onclick` it takes the pointer: a click on it
+   * switches, a click on the rest of the row does what the row does (expand a source row).
+   * The 24 px hit area overflows the track without changing the layout.
    */
-  let { checked }: { checked: boolean } = $props();
+  let { checked, onclick }: { checked: boolean; onclick?: (event: MouseEvent) => void } = $props();
+
+  function click(event: MouseEvent): void {
+    if (!onclick) return;
+    event.stopPropagation();
+    onclick(event);
+  }
 </script>
 
-<span class="track" class:on={checked} aria-hidden="true">
-  <span class="knob"></span>
+<span class="hit" class:interactive={onclick !== undefined} aria-hidden="true" onclick={click}>
+  <span class="track" class:on={checked}>
+    <span class="knob"></span>
+  </span>
 </span>
 
 <style>
+  .hit {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .hit.interactive {
+    margin: -4px;
+    padding: 4px;
+    cursor: pointer;
+  }
+
   .track {
     position: relative;
     display: inline-block;
@@ -26,10 +47,11 @@
       border-color var(--motion-fast) var(--motion-ease);
   }
 
+  /* border-box: 28×16 minus 1 px border and 2 px padding leaves a 22×10 slot. */
   .knob {
     display: block;
-    width: 12px;
-    height: 12px;
+    width: 10px;
+    height: 10px;
     border-radius: var(--radius-pill);
     background: var(--text-secondary);
     transform: translateX(0);

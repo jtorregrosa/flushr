@@ -19,18 +19,22 @@
       ? flush.eyebrow
       : view.firstRun
         ? 'FIRST RUN'
-        : view.state === 'scanning'
-          ? 'SCANNING'
-          : view.state === 'empty'
-            ? 'NOTHING TO FLUSH'
-            : 'READY TO FLUSH',
+        : view.state === 'idle'
+          ? 'NOT SCANNED'
+          : view.state === 'scanning'
+            ? 'SCANNING'
+            : view.state === 'empty'
+              ? 'NOTHING TO FLUSH'
+              : 'READY TO FLUSH',
   );
   const sentence = $derived(
     flush
       ? flush.sentence
       : view.firstRun && view.state === 'scanning'
         ? 'Answer while the scan runs. You can change every answer later in Settings.'
-        : view.sentence,
+        : view.firstRun && view.state === 'idle'
+          ? 'Three quick questions, then scan when you are ready. You can change every answer later in Settings.'
+          : view.sentence,
   );
   const progress = $derived(
     view.progress && view.progress.total > 0 ? view.progress.done / view.progress.total : 0,
@@ -73,7 +77,7 @@
     {/if}
   </div>
 
-  <div class="figure" class:sealed={finished}>
+  <div class="figure" class:sealed={finished} class:idle={view.state === 'idle'}>
     <span class="t-figure-xl value">{shown.value}</span>
     <span class="t-figure-m unit">{shown.unit}</span>
   </div>
@@ -137,6 +141,12 @@
 
   .label.danger {
     color: var(--risk-danger);
+  }
+
+  /* Not scanned: the 0 B is a placeholder, not a result. */
+  .figure.idle .value,
+  .figure.idle .unit {
+    color: var(--text-secondary);
   }
 
   .figure.sealed {

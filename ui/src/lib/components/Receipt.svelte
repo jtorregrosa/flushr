@@ -63,6 +63,8 @@
       return `${sources} · ${(flush.files ?? 0).toLocaleString('en-US')} files`;
     }
     const count = view.sources.length;
+    if (view.state === 'idle')
+      return `${count} ${count === 1 ? 'source' : 'sources'} · not measured`;
     return `${count} ${count === 1 ? 'source' : 'sources'} · ${(view.totalFiles ?? 0).toLocaleString('en-US')} files`;
   });
 
@@ -116,27 +118,27 @@
     {:else}
       <p class="t-mono-s meta">{meta}</p>
 
-      <div class="by-category">
-        <span class="t-caption">By category</span>
-        {#each categoryRows as category (category.category)}
-          <div class="category">
-            <span
-              class="swatch"
-              style:background={`var(--cat-${category.category}, var(--cat-other))`}
-              aria-hidden="true"
-            ></span>
-            <span class="t-body label">{category.label}</span>
-            <span class="meter" aria-hidden="true">
+      {#if categoryRows.length > 0}<div class="by-category">
+          <span class="t-caption">By category</span>
+          {#each categoryRows as category (category.category)}
+            <div class="category">
               <span
-                class="meter-fill"
-                style:width={fill(category.selected.bytes, category.available.bytes)}
+                class="swatch"
                 style:background={`var(--cat-${category.category}, var(--cat-other))`}
+                aria-hidden="true"
               ></span>
-            </span>
-            <span class="t-mono-s amount">{category.selected.text}</span>
-          </div>
-        {/each}
-      </div>
+              <span class="t-body label">{category.label}</span>
+              <span class="meter" aria-hidden="true">
+                <span
+                  class="meter-fill"
+                  style:width={fill(category.selected.bytes, category.available.bytes)}
+                  style:background={`var(--cat-${category.category}, var(--cat-other))`}
+                ></span>
+              </span>
+              <span class="t-mono-s amount">{category.selected.text}</span>
+            </div>
+          {/each}
+        </div>{/if}
     {/if}
 
     <span class="spacer"></span>
@@ -157,6 +159,9 @@
       {:else}
         <Button kind="secondary" onclick={onscan}>Scan again</Button>
       {/if}
+    {:else if view.state === 'idle'}
+      <Button kind="secondary" onclick={onscan}>Scan</Button>
+      <span class="t-mono-s dry">Measures only · deletes nothing</span>
     {:else if risky}
       <HoldButton
         total={view.total.text}
