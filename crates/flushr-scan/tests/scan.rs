@@ -470,3 +470,52 @@ fn presence_stops_at_the_first_item_and_measures_nothing() {
     );
     assert!(scanner.present(&CancelToken::new()).is_empty());
 }
+
+#[test]
+fn deep_options_share_one_walk_and_keep_rule_order() {
+    let dir = cache_tree();
+    write(&dir.path().join(r"Docs\notes.bak"), 7);
+    let body = [
+        option(
+            "tmp",
+            r#"<action command="delete" search="deep" regex="\.tmp$"/>"#,
+        ),
+        option(
+            "cache",
+            r#"<action command="delete" search="walk.all" path="%LocalAppData%\App\Cache"/>"#,
+        ),
+        option(
+            "backup",
+            r#"<action command="delete" search="deep" regex="\.bak$"/>"#,
+        ),
+    ]
+    .concat();
+    let rules = rules(&body);
+    let scanner = Scanner::new(&rules, env(dir.path()), Box::new(MemoryRegistry::default()));
+    let request = ScanRequest {
+        deep_roots: vec![dir.path().to_path_buf()],
+        ..ScanRequest::default()
+    };
+    let report = scanner.scan(&request, None, &CancelToken::new());
+
+    let ids: Vec<&str> = report.options.iter().map(|o| o.option.as_str()).collect();
+    assert_eq!(ids, ["tmp", "cache", "backup"]);
+    assert_eq!(report.options[0].files, 2);
+    assert_eq!(report.options[2].files, 1);
+    assert_eq!(report.options[2].bytes.0, 7);
+}
+
+#[test]
+fn deep_searches_count_as_present_without_walking() {
+    let dir = cache_tree();
+    let rules = rules(&option(
+        "tmp",
+        r#"<action command="delete" search="deep" regex="\.tmp$"/>"#,
+    ));
+    let scanner = Scanner::new(&rules, env(dir.path()), Box::new(MemoryRegistry::default()));
+    assert!(
+        scanner
+            .present(&CancelToken::new())
+            .contains(&CleanerId::new("demo"))
+    );
+}
