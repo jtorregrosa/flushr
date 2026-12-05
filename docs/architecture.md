@@ -76,6 +76,16 @@ A flush is one more state of the same view. `flushr-app/src/flush.rs` (Tauri-fre
 
 The demo API simulates the same lifecycle with timers (and never deletes), so `HoldButton`, the receipt printing and the error/retry flow are tested in the browser (`?demo=error`, `?demo=type`).
 
+### Settings
+
+The Settings screen is a second screen of the same window (`ViewStore.screen`: `clean` or `settings`, opened with `Ctrl ,` or the top-bar button, left with `Esc` or *Back*). `flushr-app/src/settings_view.rs` builds a `SettingsView` (general, cleaning, cookies to keep, custom locations, updates, advanced) from `flushr-settings` and the keep list; every change applies at once and is saved.
+
+- `set_setting(key, value)` goes through `Settings::set`, so the UI never learns about the file format. Only changes to `cleaning.custom_locations` or `updates.community_cleaners` rebuild the rules and catalog and start a rescan; they are refused while a scan or flush runs.
+- `add_site` / `remove_site` edit the one list of kept domains (`flushr-core::cookies::KeepList`); a domain covers its subdomains and an invalid one is refused with a message. `list_cookie_hosts` reads each browser's cookie database read-only on a worker thread to feed the picker.
+- `add_location` / `remove_location` edit the custom locations. A path the engine always refuses is kept in the list with the note *Protected*. `pick_location` opens the native folder or file dialog from Rust (`tauri-plugin-dialog`), so the webview needs no extra capability.
+
+The demo API keeps the same rules in memory (sample sites, a protected `C:\Windows` check, a picker that returns fixed paths), so Vitest and Playwright cover opening, changing, adding and removing without a backend.
+
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.

@@ -2,12 +2,27 @@ import type {
   CleanView_Serialize as CleanView,
   FlushLine_Serialize as FlushLine,
   FlushView_Serialize as FlushView,
+  HostView,
+  LocationView,
   OptionView_Serialize as OptionView,
   Progress,
+  SettingsView,
+  SiteView,
   SourceView_Serialize as SourceView,
 } from '../bindings';
 
-export type { CleanView, FlushLine, FlushView, OptionView, Progress, SourceView };
+export type {
+  CleanView,
+  FlushLine,
+  FlushView,
+  HostView,
+  LocationView,
+  OptionView,
+  Progress,
+  SettingsView,
+  SiteView,
+  SourceView,
+};
 
 export type Theme = 'system' | 'paper' | 'ink';
 
@@ -27,6 +42,17 @@ export interface Api {
   /** Closes the sealed receipt and returns to the Clean view. */
   dismissFlush(): Promise<CleanView>;
   restartElevated(): Promise<void>;
+  getSettings(): Promise<SettingsView>;
+  /** Changes one setting by its key (`general.theme`); rejects a value the setting cannot hold. */
+  setSetting(key: string, value: string): Promise<SettingsView>;
+  addSite(domain: string): Promise<SettingsView>;
+  removeSite(domain: string): Promise<SettingsView>;
+  /** Hosts that have cookies in the browsers of this computer. */
+  listCookieHosts(): Promise<HostView[]>;
+  addLocation(path: string): Promise<SettingsView>;
+  removeLocation(path: string): Promise<SettingsView>;
+  /** Opens the native picker; resolves to `null` when it is cancelled. */
+  pickLocation(kind: 'folder' | 'file'): Promise<string | null>;
   /** Subscribes to scan progress; returns the unsubscribe function. */
   onProgress(callback: (progress: Progress) => void): Promise<() => void>;
   /** Subscribes to finished views (a scan ended); returns the unsubscribe function. */

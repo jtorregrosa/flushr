@@ -8,8 +8,12 @@ export type {
   CleanView,
   FlushLine,
   FlushView,
+  HostView,
+  LocationView,
   OptionView,
   Progress,
+  SettingsView,
+  SiteView,
   SourceView,
   Theme,
 } from './types';

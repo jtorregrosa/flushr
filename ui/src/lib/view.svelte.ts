@@ -1,4 +1,4 @@
-import type { Api, CleanView, Progress, Theme } from './api';
+import type { Api, CleanView, HostView, Progress, SettingsView, Theme } from './api';
 
 const THEMES: Theme[] = ['system', 'paper', 'ink'];
 
@@ -10,6 +10,12 @@ export class ViewStore {
   error = $state<string | null>(null);
   /** A hold or typed confirmation is in progress (UI only). */
   confirming = $state(false);
+  screen = $state<'clean' | 'settings'>('clean');
+  settings = $state<SettingsView | null>(null);
+  settingsError = $state<string | null>(null);
+  /** The site picker is open; `hosts` is `null` while it loads. */
+  picking = $state(false);
+  hosts = $state<HostView[] | null>(null);
 
   readonly #api: Api;
   #unlisten: (() => void)[] = [];
@@ -85,6 +91,71 @@ export class ViewStore {
     await this.#api.cancelFlush();
   }
 
+  /** Shows the Settings screen. A scan or a flush in the background keeps running. */
+  async openSettings(): Promise<void> {
+    this.screen = 'settings';
+    this.settingsError = null;
+    try {
+      this.settings = await this.#api.getSettings();
+    } catch (error) {
+      this.settingsError = String(error);
+    }
+  }
+
+  closeSettings(): void {
+    this.screen = 'clean';
+    this.picking = false;
+    this.hosts = null;
+  }
+
+  /** Changes one setting; a refused value keeps the previous one and shows the reason. */
+  setSetting(key: string, value: string): Promise<void> {
+    return this.#change(() => this.#api.setSetting(key, value));
+  }
+
+  addSite(domain: string): Promise<void> {
+    return this.#change(() => this.#api.addSite(domain));
+  }
+
+  removeSite(domain: string): Promise<void> {
+    return this.#change(() => this.#api.removeSite(domain));
+  }
+
+  addLocation(path: string): Promise<void> {
+    return this.#change(() => this.#api.addLocation(path));
+  }
+
+  removeLocation(path: string): Promise<void> {
+    return this.#change(() => this.#api.removeLocation(path));
+  }
+
+  /** Opens the native picker and adds what was chosen; cancelling changes nothing. */
+  async pickLocation(kind: 'folder' | 'file'): Promise<void> {
+    try {
+      const path = await this.#api.pickLocation(kind);
+      if (path) await this.addLocation(path);
+    } catch (error) {
+      this.settingsError = String(error);
+    }
+  }
+
+  /** Lists the hosts that have cookies on this computer for the site picker. */
+  async openPicker(): Promise<void> {
+    this.picking = true;
+    this.hosts = null;
+    try {
+      this.hosts = await this.#api.listCookieHosts();
+    } catch (error) {
+      this.hosts = [];
+      this.settingsError = String(error);
+    }
+  }
+
+  closePicker(): void {
+    this.picking = false;
+    this.hosts = null;
+  }
+
   /** Whether the receipt holds an irreversible item, which needs a deliberate confirmation. */
   get risky(): boolean {
     return (
@@ -107,6 +178,17 @@ export class ViewStore {
     if (view.state !== 'scanning') this.progress = null;
     else if (view.progress) this.progress = view.progress;
     applyTheme(view.theme);
+  }
+
+  async #change(call: () => Promise<SettingsView>): Promise<void> {
+    try {
+      this.settings = await call();
+      this.settingsError = null;
+      if (this.picking) this.hosts = await this.#api.listCookieHosts();
+      this.#set(await this.#api.getView());
+    } catch (error) {
+      this.settingsError = String(error);
+    }
   }
 
   async #run(call: () => Promise<CleanView>): Promise<void> {

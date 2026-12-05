@@ -47,6 +47,14 @@ export const tauriApi: Api = {
   restartElevated: async () => {
     await commands.restartElevated();
   },
+  getSettings: () => commands.getSettings(),
+  setSetting: (key, value) => commands.setSetting(key, value),
+  addSite: (domain) => commands.addSite(domain),
+  removeSite: (domain) => commands.removeSite(domain),
+  listCookieHosts: () => commands.listCookieHosts(),
+  addLocation: (path) => commands.addLocation(path),
+  removeLocation: (path) => commands.removeLocation(path),
+  pickLocation: (kind) => commands.pickLocation(kind),
   onProgress: (callback) => events.scanProgress.listen((event) => callback(event.payload)),
   onView: (callback) => events.viewChanged.listen((event) => callback(normalize(event.payload))),
 };

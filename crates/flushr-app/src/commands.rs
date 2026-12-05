@@ -20,6 +20,7 @@ use flushr_clean::Mode;
 
 use crate::flush::{self, FlushJob};
 use crate::scan::{self, Facilities};
+use crate::settings_view::{self, HostView, SettingsView};
 use crate::state::State;
 use crate::view::{CleanView, Progress};
 
@@ -189,6 +190,125 @@ pub fn set_theme(state: tauri::State<'_, AppState>, theme: String) -> Result<Cle
     Ok(state.view())
 }
 
+/// Returns the Settings screen as of now.
+#[tauri::command]
+#[specta::specta]
+pub fn get_settings(state: tauri::State<'_, AppState>) -> SettingsView {
+    state.lock().settings_view()
+}
+
+/// Changes one setting by key (for example `cleaning.expert`) and returns the new Settings
+/// screen. Changing the custom locations or the community cleaners rebuilds the sources and
+/// rescans.
+///
+/// # Errors
+///
+/// Returns a message when the key or value is not valid, or the change cannot be made now.
+#[tauri::command]
+#[specta::specta]
+pub fn set_setting(app: AppHandle, key: String, value: String) -> Result<SettingsView, String> {
+    let rebuilt = app.state::<AppState>().lock().set_setting(&key, &value)?;
+    Ok(after_settings(&app, rebuilt))
+}
+
+/// Keeps the cookies of a site through flushes.
+///
+/// # Errors
+///
+/// Returns a message when the domain is not valid or the list cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn add_site(state: tauri::State<'_, AppState>, domain: String) -> Result<SettingsView, String> {
+    let mut state = state.lock();
+    state.add_site(&domain)?;
+    Ok(state.settings_view())
+}
+
+/// Stops keeping the cookies of a site.
+///
+/// # Errors
+///
+/// Returns a message when the list cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_site(
+    state: tauri::State<'_, AppState>,
+    domain: String,
+) -> Result<SettingsView, String> {
+    let mut state = state.lock();
+    state.remove_site(&domain)?;
+    Ok(state.settings_view())
+}
+
+/// Lists the sites that have cookies in the browsers on this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_cookie_hosts(app: AppHandle) -> Vec<HostView> {
+    let rules = std::sync::Arc::clone(app.state::<AppState>().lock().rules());
+    let hosts = tauri::async_runtime::spawn_blocking(move || settings_view::discover_hosts(&rules))
+        .await
+        .unwrap_or_default();
+    let shared = app.state::<AppState>();
+    let mut state = shared.lock();
+    state.set_hosts(hosts);
+    state.host_rows()
+}
+
+/// Adds a custom location (an absolute path) and rescans.
+///
+/// # Errors
+///
+/// Returns a message when the path is not absolute or the sources cannot be rebuilt now.
+#[tauri::command]
+#[specta::specta]
+pub fn add_location(app: AppHandle, path: String) -> Result<SettingsView, String> {
+    let rebuilt = app.state::<AppState>().lock().add_location(&path)?;
+    Ok(after_settings(&app, rebuilt))
+}
+
+/// Removes a custom location and rescans.
+///
+/// # Errors
+///
+/// Returns a message when the sources cannot be rebuilt now.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_location(app: AppHandle, path: String) -> Result<SettingsView, String> {
+    let rebuilt = app.state::<AppState>().lock().remove_location(&path)?;
+    Ok(after_settings(&app, rebuilt))
+}
+
+/// Opens the system picker for a `folder` or a `file` and returns the chosen path, or `None`
+/// when it was closed without choosing.
+///
+/// # Errors
+///
+/// Returns a message when `kind` is neither `folder` nor `file`.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_location(app: AppHandle, kind: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let folder = match kind.as_str() {
+        "folder" => true,
+        "file" => false,
+        other => return Err(format!("`{other}` is not folder or file")),
+    };
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        if folder {
+            dialog.blocking_pick_folder()
+        } else {
+            dialog.blocking_pick_file()
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(picked
+        .and_then(|path| path.into_path().ok())
+        .map(|path| path.display().to_string()))
+}
+
 /// Relaunches flushr as administrator (only with `--elevated-restart`) and closes this
 /// instance once Windows started the new one.
 ///
@@ -202,6 +322,14 @@ pub fn restart_elevated(app: AppHandle) -> Result<(), String> {
     flushr_clean::os::elevation::restart_elevated(&exe).map_err(|error| error.to_string())?;
     app.exit(0);
     Ok(())
+}
+
+/// Rescans after the sources were rebuilt and returns the Settings screen.
+fn after_settings(app: &AppHandle, rebuilt: bool) -> SettingsView {
+    if rebuilt {
+        spawn_scan(app);
+    }
+    app.state::<AppState>().lock().settings_view()
 }
 
 /// Starts a background scan unless one is running. Progress and the final view are sent as
