@@ -1,17 +1,18 @@
 //! `flushr scan`: measure what the embedded rules would affect on this machine. Read-only.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::Args;
 use flushr_core::rules::{OptionId, RuleSet};
 use flushr_core::size::Units;
 use flushr_scan::{
-    CancelToken, Environment, OptionRef, OptionStatus, ScanReport, ScanRequest, Scanner, Selection,
-    system_registry,
+    CancelToken, Environment, OptionRef, OptionStatus, ScanEvent, ScanReport, ScanRequest, Scanner,
+    Selection, system_registry,
 };
 
 use flushr_clean::os::native::SystemNative;
@@ -72,7 +73,14 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     };
 
     let started = Instant::now();
-    let report = scanner.scan(&request, None, &CancelToken::new());
+    let (report, slowest) = if args.timings {
+        timed_scan(&scanner, &request)
+    } else {
+        (
+            scanner.scan(&request, None, &CancelToken::new()),
+            Vec::new(),
+        )
+    };
     let elapsed = started.elapsed();
 
     let out = if args.json {
@@ -88,8 +96,54 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
             report.options.len(),
             elapsed.as_secs_f64() * 1000.0
         )?;
+        for (name, took) in slowest.iter().take(SLOWEST) {
+            writeln!(
+                io::stderr().lock(),
+                "  {:>8.0} ms  {name}",
+                took.as_secs_f64() * 1000.0
+            )?;
+        }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Options listed by `--timings`, slowest first.
+const SLOWEST: usize = 15;
+
+/// Scans while timing every option from its start to its end (options run in parallel, so
+/// the times overlap). Returns the report and `cleaner/option` names, slowest first.
+fn timed_scan(
+    scanner: &Scanner<'_>,
+    request: &ScanRequest,
+) -> (ScanReport, Vec<(String, Duration)>) {
+    let (sender, receiver) = crossbeam_channel::unbounded();
+    std::thread::scope(|scope| {
+        let watcher = scope.spawn(move || {
+            let mut started = HashMap::new();
+            let mut took = Vec::new();
+            for event in receiver {
+                match event {
+                    ScanEvent::OptionStarted { cleaner, option } => {
+                        started.insert(format!("{cleaner}/{option}"), Instant::now());
+                    }
+                    ScanEvent::OptionFinished {
+                        cleaner, option, ..
+                    } => {
+                        let name = format!("{cleaner}/{option}");
+                        if let Some(at) = started.remove(&name) {
+                            took.push((name, at.elapsed()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            took.sort_by_key(|(_, took)| std::cmp::Reverse(*took));
+            took
+        });
+        let report = scanner.scan(request, Some(&sender), &CancelToken::new());
+        drop(sender);
+        (report, watcher.join().unwrap_or_default())
+    })
 }
 
 /// Builds the selection, or returns the first id that names no cleaner.

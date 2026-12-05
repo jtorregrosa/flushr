@@ -4,7 +4,7 @@
 //! [`CleanView`]: everything the UI draws, with sizes already formatted in the configured
 //! units. It is a pure function with no Tauri types, so it is tested like any other code.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
 use flushr_core::rules::{CleanerId, OptionId};
@@ -427,9 +427,12 @@ struct Found {
 pub fn build(input: &ViewInput<'_>) -> CleanView {
     let units = input.settings.general.units;
     let mut found: HashMap<(&str, &str), Found> = HashMap::new();
+    // Every option the last scan covered; the others (deep options left off) were not scanned.
+    let mut covered: HashSet<(&str, &str)> = HashSet::new();
     let mut all_files = 0u64;
     if let Some(report) = input.report {
         for option in &report.options {
+            covered.insert((option.cleaner.as_str(), option.option.as_str()));
             if matches!(option.status, OptionStatus::Unsupported { .. }) {
                 continue;
             }
@@ -449,13 +452,23 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
     // listed with unknown sizes so the owner chooses what to measure. Until it answers, the
     // list is empty.
     let scanned = input.report.is_some();
+    let not_scanned = |source: &str, option: &str| scanned && !covered.contains(&(source, option));
+    // A source with options the scan left out stays listed, so they can be turned on.
+    let left_out = |id: &CleanerId| {
+        input.catalog.source(id.as_str()).is_some_and(|source| {
+            source
+                .options
+                .iter()
+                .any(|option| not_scanned(source.id.as_str(), option.id.as_str()))
+        })
+    };
     let present = match input.report {
         Some(report) => Some(report.present_cleaners()),
         None => input.installed.cloned(),
     };
     let mut listed: Vec<&Source> = match &present {
         Some(present) => input.catalog.visible(
-            |id| present.contains(id),
+            |id| present.contains(id) || left_out(id),
             input.settings.cleaning.only_installed,
             input.settings.cleaning.expert,
         ),
@@ -490,7 +503,12 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         let (mut selected_bytes, mut selected_files, mut available) = (0u64, 0u64, 0u64);
         let mut row_risk: Option<Risk> = None;
         let mut items_total = 0u64;
+        let mut unscanned = 0usize;
         for option in &source.options {
+            let unknown = not_scanned(source.id.as_str(), option.id.as_str());
+            if unknown && option.supported {
+                unscanned += 1;
+            }
             let f = found
                 .get(&(source.id.as_str(), option.id.as_str()))
                 .copied()
@@ -517,17 +535,24 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 label: option.label.clone(),
                 on: option_on,
                 supported: option.supported,
-                size: measured(f.bytes),
+                size: if unknown {
+                    Size::unknown()
+                } else {
+                    measured(f.bytes)
+                },
                 items: to_f64(f.items),
                 risk: option.risk.map(RiskView::from),
                 admin: option.admin,
                 warning: option.warning.clone(),
             });
         }
-        let detail = if source.options.len() == 1 && !scanned {
+        let supported = source.options.iter().filter(|o| o.supported).count();
+        let detail = if source.options.len() == 1 && (!scanned || unscanned > 0) {
             "not scanned".to_owned()
         } else if source.options.len() == 1 {
             format!("{} items", group(items_total))
+        } else if unscanned > 0 {
+            format!("{} · not scanned", source.detail(&selection))
         } else {
             source.detail(&selection)
         };
@@ -559,7 +584,11 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             category: source.category.as_str().to_owned(),
             on,
             detail,
-            size: measured(if on { selected_bytes } else { available }),
+            size: if unscanned > 0 && unscanned == supported {
+                Size::unknown()
+            } else {
+                measured(if on { selected_bytes } else { available })
+            },
             risk: if on {
                 row_risk.map(RiskView::from)
             } else {

@@ -506,6 +506,73 @@ fn deep_options_share_one_walk_and_keep_rule_order() {
 }
 
 #[test]
+fn walks_inside_a_deep_root_share_their_listing_with_deep_searches() {
+    let dir = cache_tree();
+    write(&dir.path().join(r"Docs\old.tmp"), 9);
+    let deep = option(
+        "tmp",
+        r#"<action command="delete" search="deep" regex="\.tmp$"/>"#,
+    );
+    let walk = option(
+        "cache",
+        r#"<action command="delete" search="walk.all" path="%LocalAppData%\App\Cache"/>"#,
+    );
+    // A second option walking the same folder reads the same listing.
+    let files = option(
+        "files",
+        r#"<action command="delete" search="walk.files" path="%LocalAppData%\App\Cache"/>"#,
+    );
+    let request = ScanRequest {
+        deep_roots: vec![dir.path().to_path_buf()],
+        ..ScanRequest::default()
+    };
+    let paths = |report: &ScanReport, id: &str| -> Vec<String> {
+        let option = report
+            .options
+            .iter()
+            .find(|o| o.option.as_str() == id)
+            .unwrap();
+        let mut paths: Vec<String> = option
+            .items
+            .iter()
+            .map(|item| match &item.target {
+                Target::Path { path } => path.display().to_string(),
+                other => panic!("unexpected target {other:?}"),
+            })
+            .collect();
+        paths.sort();
+        paths
+    };
+
+    let alone = rules(&deep);
+    let alone = Scanner::new(&alone, env(dir.path()), Box::new(MemoryRegistry::default())).scan(
+        &request,
+        None,
+        &CancelToken::new(),
+    );
+    let together = rules(&[deep.clone(), walk, files].concat());
+    let together = Scanner::new(
+        &together,
+        env(dir.path()),
+        Box::new(MemoryRegistry::default()),
+    )
+    .scan(&request, None, &CancelToken::new());
+
+    assert_eq!(paths(&together, "tmp"), paths(&alone, "tmp"));
+    assert_eq!(
+        paths(&alone, "tmp").len(),
+        3,
+        "two in the cache, one in Docs"
+    );
+    assert_eq!(
+        together.options[1].items.len(),
+        4,
+        "three files and the sub folder"
+    );
+    assert_eq!(together.options[2].items.len(), 3, "files only");
+}
+
+#[test]
 fn deep_searches_count_as_present_without_walking() {
     let dir = cache_tree();
     let rules = rules(&option(

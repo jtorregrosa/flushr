@@ -21,7 +21,7 @@ use crate::model::{
 };
 use crate::native::NativeProbe;
 use crate::registry::{RegKeyPath, Registry};
-use crate::search::{DeepListing, Found, Searcher, Walk};
+use crate::search::{DeepListing, Found, Searcher, SharedWalks, Walk, is_below, path_key};
 
 /// Scans loaded rules against this machine (or an injected environment and registry).
 #[derive(Debug)]
@@ -115,19 +115,38 @@ impl<'r> Scanner<'r> {
             .collect();
 
         // Deep options share one walk of the deep roots, which runs alongside the other
-        // options; they filter its listing when it is done (fork-join, no waiting on locks).
+        // options (fork-join, no waiting on locks). Folders inside the deep roots that those
+        // options walk are claimed: the deep walk leaves them out and takes their listings
+        // after the join. The deep options then filter the whole listing.
         let (deep, plain): (Vec<_>, Vec<_>) = selected
             .iter()
             .enumerate()
             .partition(|(_, (_, option))| has_deep(option));
-        let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption), listing: &DeepListing| {
-            let vars: &VarValues = match resolved.get(cleaner.id.as_str()) {
-                Some(r) => &r.vars,
-                None => empty_vars(),
-            };
-            self.scan_option(cleaner, option, vars, listing, events, cancel)
+        let vars_of = |cleaner: &Cleaner| vars_in(&resolved, cleaner);
+        let shared = if deep.is_empty() {
+            SharedWalks::default()
+        } else {
+            self.claims(
+                plain.iter().map(|(_, entry)| *entry),
+                &resolved,
+                &request.deep_roots,
+                cancel,
+            )
         };
-        let (plain, deep) = rayon::join(
+        let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption), listing: &DeepListing| {
+            self.scan_option(
+                cleaner,
+                option,
+                vars_of(cleaner),
+                &Walks {
+                    deep: listing,
+                    shared: &shared,
+                },
+                events,
+                cancel,
+            )
+        };
+        let (plain, listing) = rayon::join(
             || {
                 let none = DeepListing::default();
                 plain
@@ -137,14 +156,20 @@ impl<'r> Scanner<'r> {
             },
             || {
                 if deep.is_empty() {
-                    return Vec::new();
+                    DeepListing::default()
+                } else {
+                    DeepListing::walk(&request.deep_roots, &shared, cancel)
                 }
-                let listing = DeepListing::walk(&request.deep_roots, cancel);
-                deep.par_iter()
-                    .map(|(index, entry)| (*index, scan_one(entry, &listing)))
-                    .collect::<Vec<_>>()
             },
         );
+        let deep = if deep.is_empty() {
+            Vec::new()
+        } else {
+            let listing = listing.with(shared.finish(cancel));
+            deep.par_iter()
+                .map(|(index, entry)| (*index, scan_one(entry, &listing)))
+                .collect::<Vec<_>>()
+        };
         let mut results = plain;
         results.extend(deep);
         // Rule order, as before the split.
@@ -171,6 +196,77 @@ impl<'r> Scanner<'r> {
                 .ok();
         }
         report
+    }
+
+    /// Claims the folders inside `deep_roots` that the walk actions of `options` will walk.
+    fn claims<'a>(
+        &self,
+        options: impl Iterator<Item = &'a (&'a Cleaner, &'a CleanerOption)>,
+        resolved: &HashMap<&str, Resolved>,
+        deep_roots: &[std::path::PathBuf],
+        cancel: &CancelToken,
+    ) -> SharedWalks {
+        if deep_roots.is_empty() {
+            return SharedWalks::default();
+        }
+        let roots: Vec<String> = deep_roots.iter().map(|root| path_key(root)).collect();
+        let options: Vec<_> = options.collect();
+        SharedWalks::new(
+            options
+                .par_iter()
+                .flat_map_iter(|(cleaner, option)| {
+                    self.walk_roots(option, vars_in(resolved, cleaner), cancel)
+                })
+                .filter(|path| {
+                    let key = path_key(path);
+                    roots
+                        .iter()
+                        .any(|root| *root == key || is_below(&key, root))
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// The folders the walk actions of `option` will walk, for claiming before the scan.
+    fn walk_roots(
+        &self,
+        option: &CleanerOption,
+        vars: &VarValues,
+        cancel: &CancelToken,
+    ) -> Vec<std::path::PathBuf> {
+        if !option.unsupported_commands().is_empty() {
+            return Vec::new();
+        }
+        let mut roots = Vec::new();
+        for action in &option.actions {
+            let walks = matches!(
+                action.search,
+                Some(Search::WalkFiles | Search::WalkAll | Search::WalkTop)
+            );
+            let Some(template) = action.path.as_ref() else {
+                continue;
+            };
+            if !walks
+                || matches!(
+                    action.kind,
+                    ActionKind::WinReg { .. } | ActionKind::Native(_)
+                )
+                || is_unix_style(template.raw())
+            {
+                continue;
+            }
+            let Ok(expanded) = expand(template, vars, &self.env) else {
+                continue;
+            };
+            for path in expanded {
+                Searcher::new(cancel).glob(&path.pattern, &mut |found| {
+                    if found.kind == ItemKind::Dir {
+                        roots.push(found.path);
+                    }
+                });
+            }
+        }
+        roots
     }
 
     fn resolve_vars(&self, cleaner: &Cleaner, cancel: &CancelToken) -> Resolved {
@@ -285,10 +381,14 @@ impl<'r> Scanner<'r> {
                     ..Collector::default()
                 };
                 let mut searcher = Searcher::new(&first);
+                let (deep, shared) = (DeepListing::default(), SharedWalks::default());
                 self.scan_action(
                     action,
                     &vars,
-                    &DeepListing::default(),
+                    &Walks {
+                        deep: &deep,
+                        shared: &shared,
+                    },
                     &mut collector,
                     &mut searcher,
                 );
@@ -305,7 +405,7 @@ impl<'r> Scanner<'r> {
         cleaner: &Cleaner,
         option: &CleanerOption,
         vars: &VarValues,
-        listing: &DeepListing,
+        walks: &Walks<'_>,
         events: Option<&Sender<ScanEvent>>,
         cancel: &CancelToken,
     ) -> Option<(OptionScan, Vec<ScanIssue>)> {
@@ -344,12 +444,12 @@ impl<'r> Scanner<'r> {
             // Not installed: nothing to measure and nothing to report.
             OptionStatus::Complete
         } else {
-            let mut searcher = Searcher::new(cancel);
+            let mut searcher = Searcher::new(cancel).sharing(walks.shared);
             for action in &option.actions {
                 if cancel.is_cancelled() {
                     return None;
                 }
-                self.scan_action(action, vars, listing, &mut collector, &mut searcher);
+                self.scan_action(action, vars, walks, &mut collector, &mut searcher);
             }
             if cancel.is_cancelled() {
                 return None;
@@ -396,7 +496,7 @@ impl<'r> Scanner<'r> {
         &self,
         action: &Action,
         vars: &VarValues,
-        listing: &DeepListing,
+        walks: &Walks<'_>,
         collector: &mut Collector,
         searcher: &mut Searcher<'_>,
     ) {
@@ -449,22 +549,32 @@ impl<'r> Scanner<'r> {
         let Some(exclusions) = self.exclusions(action, vars, searcher) else {
             return;
         };
-        let mut emit = |found: Found| {
-            if keep(&action.filter, &found.path, found.kind)
+        let accept = |found: &Found| {
+            keep(&action.filter, &found.path, found.kind)
                 && !excluded(&exclusions, &found.path, found.kind)
-            {
-                collector.push(Item {
-                    target: Target::Path { path: found.path },
-                    kind: found.kind,
-                    bytes: found.bytes,
-                    operation: operation.clone(),
-                });
-            }
+        };
+        let mut add = |found: Found| {
+            collector.push(Item {
+                target: Target::Path { path: found.path },
+                kind: found.kind,
+                bytes: found.bytes,
+                operation: operation.clone(),
+            });
         };
         if action.search == Some(Search::Deep) {
-            searcher.deep(listing, &mut emit);
+            // The listing is shared: copy only what the action keeps.
+            searcher.deep(walks.deep, &mut |found| {
+                if accept(found) {
+                    add(found.clone());
+                }
+            });
             return;
         }
+        let mut emit = |found: Found| {
+            if accept(&found) {
+                add(found);
+            }
+        };
         for path in expanded {
             match action.search {
                 Some(Search::File) => searcher.file(Path::new(&path.path), &mut emit),
@@ -566,6 +676,14 @@ impl<'r> Scanner<'r> {
     }
 }
 
+/// The resolved variables of `cleaner` (none when it has no entry).
+fn vars_in<'a>(resolved: &'a HashMap<&str, Resolved>, cleaner: &Cleaner) -> &'a VarValues {
+    match resolved.get(cleaner.id.as_str()) {
+        Some(r) => &r.vars,
+        None => empty_vars(),
+    }
+}
+
 fn empty_vars() -> &'static VarValues {
     static EMPTY: std::sync::OnceLock<VarValues> = std::sync::OnceLock::new();
     EMPTY.get_or_init(VarValues::new)
@@ -578,6 +696,15 @@ fn is_unix_style(raw: &str) -> bool {
 }
 
 /// Items of one option, deduplicated case-insensitively (first occurrence wins).
+/// The listings a scan shares between its searches.
+#[derive(Debug, Clone, Copy)]
+struct Walks<'a> {
+    /// What deep searches filter.
+    deep: &'a DeepListing,
+    /// Folders claimed by walk searches.
+    shared: &'a SharedWalks,
+}
+
 /// Whether an option has a `search="deep"` action.
 fn has_deep(option: &CleanerOption) -> bool {
     option
