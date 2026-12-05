@@ -3,6 +3,7 @@
 use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
@@ -117,13 +118,21 @@ impl<'a> Searcher<'a> {
         }
     }
 
-    /// `search="deep"`: files below each caller-supplied root.
-    pub(crate) fn deep(&mut self, roots: &[PathBuf], emit: &mut dyn FnMut(Found)) {
-        for root in roots {
+    /// `search="deep"`: files below the deep roots, from the listing shared by every deep
+    /// action of the scan. Problems met during that walk go to the first caller only.
+    pub(crate) fn deep(&mut self, listing: &DeepListing, emit: &mut dyn FnMut(Found)) {
+        if self.cancel.is_cancelled() {
+            return;
+        }
+        if !listing.reported.swap(true, Ordering::Relaxed) {
+            self.problems
+                .extend(listing.listing.problems.iter().cloned());
+        }
+        for found in &listing.listing.found {
             if self.cancel.is_cancelled() {
                 return;
             }
-            self.walk_below(root, true, emit);
+            emit(found.clone());
         }
     }
 
@@ -136,6 +145,33 @@ impl<'a> Searcher<'a> {
         self.problems.extend(listing.problems);
         for found in listing.found {
             emit(found);
+        }
+    }
+}
+
+/// The files below the deep roots, listed once per scan and shared by every `search="deep"`
+/// action (BleachBit's `DeepScan` also walks each root once for all searches).
+#[derive(Debug, Default)]
+pub(crate) struct DeepListing {
+    listing: Listing,
+    reported: AtomicBool,
+}
+
+impl DeepListing {
+    /// Lists the files below each root; empty when cancelled.
+    pub(crate) fn walk(roots: &[PathBuf], cancel: &CancelToken) -> Self {
+        let mut listing = Listing::default();
+        for root in roots {
+            if cancel.is_cancelled() {
+                return Self::default();
+            }
+            let below = list_below(root, true, cancel);
+            listing.found.extend(below.found);
+            listing.problems.extend(below.problems);
+        }
+        Self {
+            listing,
+            reported: AtomicBool::new(false),
         }
     }
 }
@@ -218,7 +254,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{Found, Searcher, Walk};
+    use super::{DeepListing, Found, Searcher, Walk};
     use crate::model::{CancelToken, ItemKind};
 
     fn names(root: &Path, found: &[Found]) -> Vec<String> {
@@ -305,10 +341,16 @@ mod tests {
     #[test]
     fn deep_walks_only_supplied_roots() {
         let dir = tree();
-        let (none, _) = collect(|s, emit| s.deep(&[], emit));
+        let cancel = CancelToken::new();
+        let empty = DeepListing::walk(&[], &cancel);
+        let (none, _) = collect(|s, emit| s.deep(&empty, emit));
         assert_eq!(none.len(), 0);
-        let (found, _) = collect(|s, emit| s.deep(&[dir.path().to_path_buf()], emit));
+        let listing = DeepListing::walk(&[dir.path().to_path_buf()], &cancel);
+        let (found, _) = collect(|s, emit| s.deep(&listing, emit));
         assert_eq!(found.len(), 2);
+        // Every deep action reads the same listing.
+        let (again, _) = collect(|s, emit| s.deep(&listing, emit));
+        assert_eq!(again, found);
     }
 
     #[test]

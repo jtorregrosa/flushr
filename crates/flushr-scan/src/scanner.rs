@@ -21,7 +21,7 @@ use crate::model::{
 };
 use crate::native::NativeProbe;
 use crate::registry::{RegKeyPath, Registry};
-use crate::search::{Found, Searcher, Walk};
+use crate::search::{DeepListing, Found, Searcher, Walk};
 
 /// Scans loaded rules against this machine (or an injected environment and registry).
 #[derive(Debug)]
@@ -114,16 +114,43 @@ impl<'r> Scanner<'r> {
             .map(|cleaner| (cleaner.id.as_str(), self.resolve_vars(cleaner, cancel)))
             .collect();
 
-        let results: Vec<Option<(OptionScan, Vec<ScanIssue>)>> = selected
-            .par_iter()
-            .map(|(cleaner, option)| {
-                let vars: &VarValues = match resolved.get(cleaner.id.as_str()) {
-                    Some(r) => &r.vars,
-                    None => empty_vars(),
-                };
-                self.scan_option(cleaner, option, vars, request, events, cancel)
-            })
-            .collect();
+        // Deep options share one walk of the deep roots, which runs alongside the other
+        // options; they filter its listing when it is done (fork-join, no waiting on locks).
+        let (deep, plain): (Vec<_>, Vec<_>) = selected
+            .iter()
+            .enumerate()
+            .partition(|(_, (_, option))| has_deep(option));
+        let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption), listing: &DeepListing| {
+            let vars: &VarValues = match resolved.get(cleaner.id.as_str()) {
+                Some(r) => &r.vars,
+                None => empty_vars(),
+            };
+            self.scan_option(cleaner, option, vars, listing, events, cancel)
+        };
+        let (plain, deep) = rayon::join(
+            || {
+                let none = DeepListing::default();
+                plain
+                    .par_iter()
+                    .map(|(index, entry)| (*index, scan_one(entry, &none)))
+                    .collect::<Vec<_>>()
+            },
+            || {
+                if deep.is_empty() {
+                    return Vec::new();
+                }
+                let listing = DeepListing::walk(&request.deep_roots, cancel);
+                deep.par_iter()
+                    .map(|(index, entry)| (*index, scan_one(entry, &listing)))
+                    .collect::<Vec<_>>()
+            },
+        );
+        let mut results = plain;
+        results.extend(deep);
+        // Rule order, as before the split.
+        results.sort_by_key(|(index, _)| *index);
+        let results: Vec<Option<(OptionScan, Vec<ScanIssue>)>> =
+            results.into_iter().map(|(_, result)| result).collect();
 
         let mut report = ScanReport::default();
         for cleaner in &cleaners {
@@ -237,7 +264,6 @@ impl<'r> Scanner<'r> {
 
     fn has_items(&self, cleaner: &Cleaner, cancel: &CancelToken) -> bool {
         let vars = self.resolve_vars(cleaner, cancel).vars;
-        let request = ScanRequest::default();
         for option in &cleaner.options {
             if !option.unsupported_commands().is_empty() || !self.detected(option, &vars, cancel) {
                 continue;
@@ -247,8 +273,9 @@ impl<'r> Scanner<'r> {
                     return false;
                 }
                 match (&action.kind, action.search) {
-                    (ActionKind::Native(_), _) => return true,
-                    (_, Some(Search::Deep)) => continue,
+                    // A deep search is as present as its roots (the catalog shows it only in
+                    // Expert mode), and walking them here would cost a whole scan.
+                    (ActionKind::Native(_), _) | (_, Some(Search::Deep)) => return true,
                     _ => {}
                 }
                 // A token of its own stops the search at the first item.
@@ -258,7 +285,13 @@ impl<'r> Scanner<'r> {
                     ..Collector::default()
                 };
                 let mut searcher = Searcher::new(&first);
-                self.scan_action(action, &vars, &request, &mut collector, &mut searcher);
+                self.scan_action(
+                    action,
+                    &vars,
+                    &DeepListing::default(),
+                    &mut collector,
+                    &mut searcher,
+                );
                 if !collector.items.is_empty() {
                     return true;
                 }
@@ -272,7 +305,7 @@ impl<'r> Scanner<'r> {
         cleaner: &Cleaner,
         option: &CleanerOption,
         vars: &VarValues,
-        request: &ScanRequest,
+        listing: &DeepListing,
         events: Option<&Sender<ScanEvent>>,
         cancel: &CancelToken,
     ) -> Option<(OptionScan, Vec<ScanIssue>)> {
@@ -316,7 +349,7 @@ impl<'r> Scanner<'r> {
                 if cancel.is_cancelled() {
                     return None;
                 }
-                self.scan_action(action, vars, request, &mut collector, &mut searcher);
+                self.scan_action(action, vars, listing, &mut collector, &mut searcher);
             }
             if cancel.is_cancelled() {
                 return None;
@@ -363,7 +396,7 @@ impl<'r> Scanner<'r> {
         &self,
         action: &Action,
         vars: &VarValues,
-        request: &ScanRequest,
+        listing: &DeepListing,
         collector: &mut Collector,
         searcher: &mut Searcher<'_>,
     ) {
@@ -429,7 +462,7 @@ impl<'r> Scanner<'r> {
             }
         };
         if action.search == Some(Search::Deep) {
-            searcher.deep(&request.deep_roots, &mut emit);
+            searcher.deep(listing, &mut emit);
             return;
         }
         for path in expanded {
@@ -545,6 +578,14 @@ fn is_unix_style(raw: &str) -> bool {
 }
 
 /// Items of one option, deduplicated case-insensitively (first occurrence wins).
+/// Whether an option has a `search="deep"` action.
+fn has_deep(option: &CleanerOption) -> bool {
+    option
+        .actions
+        .iter()
+        .any(|action| action.search == Some(Search::Deep))
+}
+
 #[derive(Debug, Default)]
 struct Collector {
     items: Vec<Item>,
