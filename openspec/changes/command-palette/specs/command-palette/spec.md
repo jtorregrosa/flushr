@@ -45,7 +45,7 @@ Running a source or option result SHALL close the palette, show the Clean view, 
 - **THEN** the Clean view shows with the Recycle Bin row expanded and focused
 
 ### Requirement: Actions
-The palette SHALL offer *Scan again*, *Flush selection* (`Ctrl ⏎`), *Dry run* (`Shift Ctrl ⏎`), *Open Settings* (`Ctrl ,`) on the Clean view or *Back to the Clean view* on Settings, and *Switch theme*. An action that cannot run SHALL NOT be listed: *Scan again* while a scan or flush runs; *Flush selection* and *Dry run* unless the receipt is ready; *Flush selection* when the receipt holds an irreversible item (those flushes need the confirmation in the receipt). Running an action SHALL do exactly what its shortcut or button does.
+The palette SHALL offer *Scan again*, *Flush selection* (`Ctrl ⏎`), *Dry run* (`Shift Ctrl ⏎`), *Open Settings* (`Ctrl ,`) or *Back to the Clean view*, and *Switch theme*. An action that cannot run SHALL NOT be listed. Running an action SHALL do exactly what its shortcut or button does.
 
 #### Scenario: Flush from the palette
 - **WHEN** the receipt is ready and safe and the owner runs *Flush selection*
