@@ -10,7 +10,7 @@ use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSel
 use flushr_core::rules::CleanerId;
 use flushr_core::size::{ByteSize, Units};
 use flushr_scan::{OptionStatus, ScanReport};
-use flushr_settings::{Selections, Settings, Theme};
+use flushr_settings::{Confirm, Selections, Settings, Theme};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -225,6 +225,8 @@ pub struct CleanView {
     pub units: String,
     /// `system`, `paper` or `ink`.
     pub theme: String,
+    /// How risky flushes are confirmed: `hold` or `type`.
+    pub confirm: String,
     /// Selected total.
     pub total: Size,
     /// Files in the selection.
@@ -586,6 +588,11 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             Theme::System => "system",
             Theme::Paper => "paper",
             Theme::Ink => "ink",
+        }
+        .to_owned(),
+        confirm: match input.settings.cleaning.confirm {
+            Confirm::Hold => "hold",
+            Confirm::Type => "type",
         }
         .to_owned(),
         total: Size::new(total, units),

@@ -1,6 +1,15 @@
 import type { CategoryView, Notice_Serialize, RiskView, Size } from '../bindings';
 import { formatBytes, type Units } from '../format';
-import type { Api, CleanView, OptionView, Progress, SourceView, Theme } from './types';
+import type {
+  Api,
+  CleanView,
+  FlushLine,
+  FlushView,
+  OptionView,
+  Progress,
+  SourceView,
+  Theme,
+} from './types';
 
 /**
  * An in-memory app used by `vite dev`/`vite preview` outside Tauri, by the component
@@ -149,6 +158,48 @@ export interface DemoOptions {
   elevated?: boolean;
   /** Milliseconds between scan progress steps; 0 finishes on the next tick. */
   stepMs?: number;
+  /** How risky flushes are confirmed. */
+  confirm?: 'hold' | 'type';
+  /** Sources whose application is running, with the reason; a flush skips them. */
+  blocked?: Record<string, string>;
+}
+
+interface DemoLine {
+  cleaner: string;
+  option: string;
+  label: string;
+  bytes: number;
+  items: number;
+  state: FlushLine['state'];
+  reason: string | null;
+}
+
+interface DemoFlush {
+  dryRun: boolean;
+  finished: boolean;
+  cancelled: boolean;
+  started: number;
+  elapsedMs: number;
+  finishedAt: number | null;
+  lines: DemoLine[];
+  current: string | null;
+  left: number | null;
+}
+
+/** `Chrome · cache`: the first letter drops to lower case unless the word is an acronym. */
+function lineLabel(source: DemoSource, option: DemoOption): string {
+  if (source.options.length === 1) return source.label;
+  const word = option.label;
+  const second = word.charAt(1);
+  const soft =
+    second !== '' && second === second.toLowerCase()
+      ? word.charAt(0).toLowerCase() + word.slice(1)
+      : word;
+  return `${source.label} · ${soft}`;
+}
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 /** Creates a fresh demo app. */
@@ -176,6 +227,125 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     return found;
   }
 
+  const confirm = options.confirm ?? 'hold';
+  const blocked: Record<string, string> = { ...options.blocked };
+  const flushed = new Set<string>();
+  let flush: DemoFlush | null = null;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The options as a rescan after real flushes would find them. */
+  function live(source: DemoSource): DemoOption[] {
+    return source.options.map((o) =>
+      flushed.has(`${source.id}/${o.id}`) ? { ...o, bytes: 0, items: 0 } : o,
+    );
+  }
+
+  const isSkipped = (line: DemoLine) => line.state === 'skipped' || line.state === 'failed';
+
+  function flushView(current: DemoFlush): FlushView {
+    const kept = current.lines.filter((l) => l.state !== 'skipped');
+    const planned = kept.reduce((sum, l) => sum + l.bytes, 0);
+    const plannedItems = kept.reduce((sum, l) => sum + l.items, 0);
+    const done = current.lines.filter((l) => l.state === 'done');
+    const freedBytes = done.reduce((sum, l) => sum + l.bytes, 0);
+    const deleted = done.reduce((sum, l) => sum + l.items, 0);
+    const problems = current.lines.filter(isSkipped);
+    const freed = size(freedBytes, units);
+    const plannedSize = size(planned, units);
+    const elapsed = seconds(current.elapsedMs);
+    const plural = problems.length === 1 ? 'error' : 'errors';
+    const running = !current.finished;
+
+    let eyebrow: string;
+    if (running) eyebrow = current.dryRun ? 'Dry run…' : 'Flushing…';
+    else if (current.cancelled) eyebrow = 'Flush cancelled';
+    else if (problems.length > 0) eyebrow = `Flushed with ${problems.length} ${plural}`;
+    else eyebrow = current.dryRun ? 'Dry run complete' : 'Flushed';
+
+    let sentence: string;
+    if (running) {
+      sentence = current.current
+        ? `Deleting ${current.current} — ${group(deleted)} of ${group(plannedItems)} files. Whatever is gone shows up on the receipt.`
+        : 'Planning what to remove…';
+    } else if (problems.length > 0 && !current.cancelled) {
+      const first = problems[0];
+      const lost = size(
+        problems.reduce((sum, l) => sum + l.bytes, 0),
+        units,
+      );
+      sentence = `${lost.text} couldn’t be removed: ${first?.label} — ${first?.reason ?? 'it failed'}. Close the app and retry, or leave it for next time.`;
+    } else {
+      const verb = current.dryRun ? 'would be removed' : 'removed';
+      const tail =
+        current.left === 0
+          ? ' Nothing is left.'
+          : ` ${size(current.left ?? 0, units).text} is left, all of it in sources you kept off the receipt.`;
+      sentence = `${group(deleted)} files ${verb} in ${elapsed}.${tail}`;
+    }
+
+    const names = [...new Set(current.lines.map((l) => l.cleaner))];
+    const doneNames = new Set(done.map((l) => l.cleaner));
+    return {
+      eyebrow,
+      freed,
+      unit: running
+        ? `${freed.unit} of ${freed.unit === plannedSize.unit ? plannedSize.value : plannedSize.text}`
+        : `${freed.unit} ${current.dryRun ? 'would be freed' : 'freed'}`,
+      sentence,
+      lines: current.lines.map((l) => ({
+        id: `${l.cleaner}/${l.option}`,
+        label: l.label,
+        size: size(l.bytes, units),
+        state: l.state,
+        reason: l.reason,
+      })),
+      sources: names.length,
+      sourcesDone: names.filter((n) => doneNames.has(n)).length,
+      files: deleted,
+      percent: running ? (planned > 0 ? Math.round((freedBytes / planned) * 100) : 0) : 100,
+      elapsed,
+      dryRun: current.dryRun,
+      cancelled: current.cancelled,
+      errors: problems.length,
+      finishedAt: current.finishedAt,
+      retry:
+        !running && problems.length > 0
+          ? problems.length === 1
+            ? `Retry ${problems[0]?.label}`
+            : `Retry ${problems.length} options`
+          : null,
+    };
+  }
+
+  function flushStatus(current: DemoFlush, view: FlushView): CleanView['status'] {
+    if (!current.finished) {
+      const verb = current.dryRun ? 'Rehearsing' : 'Flushing';
+      return {
+        kind: 'busy',
+        message: `${verb} · ${group(view.files ?? 0)} of ${group(current.lines.reduce((s, l) => s + (l.state === 'skipped' ? 0 : l.items), 0))} files`,
+      };
+    }
+    if (view.errors > 0 && !current.cancelled) {
+      const names = current.lines
+        .filter(isSkipped)
+        .map((l) => l.label)
+        .join(', ');
+      return {
+        kind: 'error',
+        message: `Finished with ${view.errors} ${view.errors === 1 ? 'error' : 'errors'} · ${names} · ${view.elapsed}`,
+      };
+    }
+    const left = size(current.left ?? 0, units).text;
+    if (current.cancelled)
+      return { kind: 'ready', message: `Cancelled · ${view.freed.text} freed · ${view.elapsed}` };
+    if (current.dryRun)
+      return {
+        kind: 'ready',
+        message: `Rehearsed · ${view.freed.text} would be freed · ${view.elapsed}`,
+      };
+    return { kind: 'ready', message: `Rescanned · ${left} left · 0.8 s` };
+  }
+
   function build(): CleanView {
     const sources: SourceView[] = [];
     const categories = new Map<string, { selected: number; available: number; count: number }>();
@@ -188,8 +358,9 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     if (scanned) {
       for (const source of DEMO_SOURCES) {
         const selection = entry(source.id).selected;
-        const on = source.options.some((o) => selection.has(o.id));
-        const optionViews: OptionView[] = source.options.map((o) => ({
+        const opts = live(source);
+        const on = opts.some((o) => selection.has(o.id));
+        const optionViews: OptionView[] = opts.map((o) => ({
           id: o.id,
           label: o.label,
           on: selection.has(o.id),
@@ -200,8 +371,8 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           admin: o.admin ?? false,
           warning: o.warning ?? null,
         }));
-        const chosen = source.options.filter((o) => selection.has(o.id));
-        const all = source.options.reduce((sum, o) => sum + o.bytes, 0);
+        const chosen = opts.filter((o) => selection.has(o.id));
+        const all = opts.reduce((sum, o) => sum + o.bytes, 0);
         const picked = chosen.reduce((sum, o) => sum + o.bytes, 0);
         const files = chosen.reduce((sum, o) => sum + o.items, 0);
         const severity = (r?: RiskView) => (!r ? 0 : r.level === 'danger' ? 2 : 1);
@@ -209,7 +380,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           (best, o) => (severity(o.risk) > severity(best ?? undefined) ? (o.risk ?? best) : best),
           null,
         );
-        adminFound ||= source.options.some((o) => o.admin && o.items > 0);
+        adminFound ||= opts.some((o) => o.admin && o.items > 0);
         sources.push({
           id: source.id,
           label: source.label,
@@ -218,7 +389,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           detail:
             source.options.length > 1
               ? `${chosen.length} of ${source.options.length} on`
-              : `${group(source.options[0]?.items ?? 0)} items`,
+              : `${group(opts[0]?.items ?? 0)} items`,
           size: size(on ? picked : all, units),
           risk,
           options: optionViews,
@@ -243,7 +414,16 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       sourceCount: c.count,
     }));
     const leftOut = size(available - total, units);
-    const state = scanning || !scanned ? 'scanning' : total === 0 ? 'empty' : 'ready';
+    const flushDone = flush ? flushView(flush) : null;
+    let state: CleanView['state'] =
+      scanning || !scanned ? 'scanning' : total === 0 ? 'empty' : 'ready';
+    if (flush && flushDone) {
+      state = !flush.finished
+        ? 'flushing'
+        : flushDone.errors > 0 && !flush.cancelled
+          ? 'error'
+          : 'done';
+    }
     const notices: Notice_Serialize[] =
       adminFound && !options.elevated
         ? [
@@ -262,20 +442,23 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           ? 'Nothing to flush. Switch a source on to add it.'
           : `${contributing} ${contributing === 1 ? 'source' : 'sources'}, ${group(totalFiles)} files. ${leftOut.text} more stays out until you add it.`;
     const status =
-      state === 'scanning'
-        ? {
-            kind: 'busy' as const,
-            message: `Scanning · ${scanning?.done ?? 0} of ${scanning?.total ?? 0} options · ${group(scanning?.files ?? 0)} files`,
-          }
-        : {
-            kind: 'ready' as const,
-            message: `Ready · ${group(totalFiles)} files · ${DEMO_SOURCES.length} sources · 0.8 s`,
-          };
+      flush && flushDone
+        ? flushStatus(flush, flushDone)
+        : state === 'scanning'
+          ? {
+              kind: 'busy' as const,
+              message: `Scanning · ${scanning?.done ?? 0} of ${scanning?.total ?? 0} options · ${group(scanning?.files ?? 0)} files`,
+            }
+          : {
+              kind: 'ready' as const,
+              message: `Ready · ${group(totalFiles)} files · ${DEMO_SOURCES.length} sources · 0.8 s`,
+            };
 
     return {
       state,
       units,
       theme,
+      confirm,
       total: size(total, units),
       totalFiles,
       sourceCount: contributing,
@@ -288,6 +471,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       scannedMs: scanned ? 812 : null,
       scannedAt: scanned ? Date.UTC(2026, 11, 4, 15, 42) / 1000 : null,
       progress: scanning,
+      flush: flushDone,
     };
   }
 
@@ -304,7 +488,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   }
 
   function runScan() {
-    const optionsList = DEMO_SOURCES.flatMap((s) => s.options);
+    const optionsList = DEMO_SOURCES.flatMap(live);
     scanning = { done: 0, total: optionsList.length, files: 0, bytes: size(0, units) };
     let bytes = 0;
     const step = () => {
@@ -329,6 +513,65 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     setTimeout(step, stepMs);
   }
 
+  function endFlush(current: DemoFlush) {
+    current.finished = true;
+    current.current = null;
+    current.finishedAt = Math.floor(Date.now() / 1000);
+    if (!current.dryRun) {
+      for (const line of current.lines) {
+        if (line.state === 'done') flushed.add(`${line.cleaner}/${line.option}`);
+      }
+    }
+    current.left = DEMO_SOURCES.flatMap(live).reduce((sum, o) => sum + o.bytes, 0);
+    flushTimer = null;
+    publish();
+  }
+
+  function stepFlush() {
+    const current = flush;
+    if (!current || current.finished) return;
+    current.elapsedMs += 400;
+    const running = current.lines.find((l) => l.state === 'running');
+    if (running) running.state = 'done';
+    const next = current.lines.find((l) => l.state === 'pending');
+    if (!next) {
+      endFlush(current);
+      return;
+    }
+    next.state = 'running';
+    current.current = next.label;
+    publish();
+    flushTimer = setTimeout(stepFlush, stepMs);
+  }
+
+  function beginFlush(dryRun: boolean, lines: DemoLine[]) {
+    flush = {
+      dryRun,
+      finished: false,
+      cancelled: false,
+      started: Date.now(),
+      elapsedMs: 0,
+      finishedAt: null,
+      lines,
+      current: null,
+      left: null,
+    };
+    publish();
+    flushTimer = setTimeout(stepFlush, stepMs);
+  }
+
+  function needsConfirmation(lines: DemoLine[]): boolean {
+    return lines.some((line) => {
+      const option = find(line.cleaner).options.find((o) => o.id === line.option);
+      return option?.risk?.level === 'danger';
+    });
+  }
+
+  function leaveFlush() {
+    if (flush && !flush.finished) throw new Error('a flush is running');
+    flush = null;
+  }
+
   if (options.state === 'scanning') runScan();
 
   return {
@@ -337,7 +580,65 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     },
     getView: async () => build(),
     startScan: async () => {
-      if (!scanning) runScan();
+      if (flush?.finished) flush = null;
+      if (!scanning && !flush) runScan();
+      return build();
+    },
+    startFlush: async (dryRun, confirmed) => {
+      if (flush && !flush.finished) throw new Error('a flush is already running');
+      if (!scanned || scanning) throw new Error('scan first');
+      const lines: DemoLine[] = [];
+      for (const source of DEMO_SOURCES) {
+        const picked = entry(source.id).selected;
+        for (const option of live(source)) {
+          if (!picked.has(option.id) || !selectable(option)) continue;
+          if (option.bytes === 0 && option.items === 0) continue;
+          const reason = blocked[source.id] ?? null;
+          lines.push({
+            cleaner: source.id,
+            option: option.id,
+            label: lineLabel(source, option),
+            bytes: option.bytes,
+            items: option.items,
+            state: reason ? 'skipped' : 'pending',
+            reason,
+          });
+        }
+      }
+      if (lines.length === 0) throw new Error('nothing to flush');
+      if (!dryRun && !confirmed && needsConfirmation(lines)) {
+        throw new Error('this flush includes irreversible items and needs confirmation');
+      }
+      flush = null;
+      beginFlush(dryRun, lines);
+      return build();
+    },
+    retryFlush: async (confirmed) => {
+      const current = flush;
+      if (!current?.finished) throw new Error('nothing to retry');
+      const again = current.lines.filter(isSkipped);
+      if (again.length === 0) throw new Error('nothing to retry');
+      if (!current.dryRun && !confirmed && needsConfirmation(again)) {
+        throw new Error('this flush includes irreversible items and needs confirmation');
+      }
+      for (const line of again) delete blocked[line.cleaner];
+      beginFlush(
+        current.dryRun,
+        again.map((line) => ({ ...line, state: 'pending', reason: null })),
+      );
+      return build();
+    },
+    cancelFlush: async () => {
+      const current = flush;
+      if (!current || current.finished) return;
+      if (flushTimer) clearTimeout(flushTimer);
+      current.cancelled = true;
+      for (const line of current.lines) if (line.state === 'running') line.state = 'done';
+      current.lines = current.lines.filter((line) => line.state !== 'pending');
+      endFlush(current);
+    },
+    dismissFlush: async () => {
+      if (flush?.finished) flush = null;
       return build();
     },
     cancelScan: async () => {
@@ -347,6 +648,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       }
     },
     setSource: async (id, on) => {
+      leaveFlush();
       const source = find(id);
       const current = entry(id);
       if (on) {
@@ -365,6 +667,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       return build();
     },
     setOption: async (id, optionId, on) => {
+      leaveFlush();
       const source = find(id);
       const option = source.options.find((o) => o.id === optionId);
       if (!option) throw new Error(`unknown option \`${id}/${optionId}\``);

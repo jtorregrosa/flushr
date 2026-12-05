@@ -9,6 +9,14 @@ export function normalize(view: CleanView_Deserialize): CleanView {
     scannedMs: view.scannedMs ?? null,
     scannedAt: view.scannedAt ?? null,
     progress: view.progress ?? null,
+    flush: view.flush
+      ? {
+          ...view.flush,
+          finishedAt: view.flush.finishedAt ?? null,
+          retry: view.flush.retry ?? null,
+          lines: view.flush.lines.map((line) => ({ ...line, reason: line.reason ?? null })),
+        }
+      : null,
     notices: view.notices.map((notice) => ({ ...notice, action: notice.action ?? null })),
     sources: view.sources.map((source) => ({
       ...source,
@@ -30,6 +38,12 @@ export const tauriApi: Api = {
   setSource: (source, on) => commands.setSource(source, on),
   setOption: (source, option, on) => commands.setOption(source, option, on),
   setTheme: (theme: Theme) => commands.setTheme(theme),
+  startFlush: (dryRun, confirmed) => commands.startFlush(dryRun, confirmed),
+  retryFlush: (confirmed) => commands.retryFlush(confirmed),
+  cancelFlush: async () => {
+    await commands.cancelFlush();
+  },
+  dismissFlush: () => commands.dismissFlush(),
   restartElevated: async () => {
     await commands.restartElevated();
   },

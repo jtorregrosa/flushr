@@ -116,6 +116,8 @@ export type CleanView_Deserialize = {
 	units: string,
 	/**  `system`, `paper` or `ink`. */
 	theme: string,
+	/**  How risky flushes are confirmed: `hold` or `type`. */
+	confirm: string,
 	/**  Selected total. */
 	total: Size,
 	/**  Files in the selection. */
@@ -152,6 +154,8 @@ export type CleanView_Serialize = {
 	units: string,
 	/**  `system`, `paper` or `ink`. */
 	theme: string,
+	/**  How risky flushes are confirmed: `hold` or `type`. */
+	confirm: string,
 	/**  Selected total. */
 	total: Size,
 	/**  Files in the selection. */
