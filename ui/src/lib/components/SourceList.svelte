@@ -14,6 +14,7 @@
     ontoggleOption,
     onexpand,
     onrescan,
+    locked = false,
   }: {
     view: CleanView;
     expanded: string | null;
@@ -21,6 +22,7 @@
     ontoggleOption: (source: string, option: string, on: boolean) => void;
     onexpand: (source: string) => void;
     onrescan: () => void;
+    locked?: boolean;
   } = $props();
 
   interface Group {
@@ -140,7 +142,12 @@
   }
 </script>
 
-<div class="list" aria-busy={view.state === 'scanning'}>
+<div
+  class="list"
+  class:locked
+  inert={locked}
+  aria-busy={view.state === 'scanning' || view.state === 'flushing'}
+>
   {#if view.sources.length === 0}
     <div class="empty">
       <p class="t-body message">
@@ -192,6 +199,11 @@
     display: flex;
     flex-direction: column;
     padding: 0 var(--space-16) var(--space-16);
+  }
+
+  .list.locked {
+    pointer-events: none;
+    user-select: none;
   }
 
   .rows {

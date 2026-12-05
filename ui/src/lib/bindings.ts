@@ -11,12 +11,36 @@ export const commands = {
 	/**  Returns the Clean view as of now. */
 	getView: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("get_view", undefined, options),
 	/**
-	 *  Starts a scan in the background; ignored while one runs. Returns the view in its
-	 *  scanning state.
+	 *  Starts a scan in the background; ignored while one runs. Leaves a finished flush.
+	 *  Returns the view in its scanning state.
 	 */
 	startScan: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("start_scan", undefined, options),
 	/**  Cancels the running scan. The previous results stay. */
 	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
+	/**
+	 *  Starts a flush of the receipt in the background and returns the view in its flushing
+	 *  state. `confirmed` says the owner held the button (or typed the word) for a receipt with
+	 *  an irreversible option; a dry run changes nothing and needs no confirmation.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when a scan or flush runs, nothing is selected, or an unconfirmed
+	 *  receipt includes irreversible items.
+	 */
+	startFlush: (dryRun: boolean, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("start_flush", { dryRun, confirmed }, options),
+	/**
+	 *  Runs again what the last flush skipped or could not remove.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when nothing is left to retry, a scan or flush runs, or an
+	 *  irreversible item is not confirmed.
+	 */
+	retryFlush: (confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("retry_flush", { confirmed }, options),
+	/**  Cancels the running flush at its next item. What is gone stays gone. */
+	cancelFlush: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_flush", undefined, options),
+	/**  Leaves a finished flush and returns to the Clean view. */
+	dismissFlush: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("dismiss_flush", undefined, options),
 	/**
 	 *  Turns a source row on or off and returns the new view.
 	 * 
@@ -92,6 +116,8 @@ export type CleanView_Deserialize = {
 	units: string,
 	/**  `system`, `paper` or `ink`. */
 	theme: string,
+	/**  How risky flushes are confirmed: `hold` or `type`. */
+	confirm: string,
 	/**  Selected total. */
 	total: Size,
 	/**  Files in the selection. */
@@ -116,6 +142,8 @@ export type CleanView_Deserialize = {
 	scannedAt?: number | null,
 	/**  Running scan progress. */
 	progress?: Progress | null,
+	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
+	flush?: FlushView_Deserialize | null,
 };
 
 /**  Everything the Clean view draws. */
@@ -126,6 +154,8 @@ export type CleanView_Serialize = {
 	units: string,
 	/**  `system`, `paper` or `ink`. */
 	theme: string,
+	/**  How risky flushes are confirmed: `hold` or `type`. */
+	confirm: string,
 	/**  Selected total. */
 	total: Size,
 	/**  Files in the selection. */
@@ -150,6 +180,110 @@ export type CleanView_Serialize = {
 	scannedAt: number | null,
 	/**  Running scan progress. */
 	progress: Progress | null,
+	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
+	flush: FlushView_Serialize | null,
+};
+
+/**  One receipt line of a flush. */
+export type FlushLine = FlushLine_Serialize | FlushLine_Deserialize;
+
+/**  One receipt line of a flush. */
+export type FlushLine_Deserialize = {
+	/**  `cleaner/option`. */
+	id: string,
+	/**  Receipt text, e.g. `Chrome · cache`. */
+	label: string,
+	/**  Freed once done, planned before. */
+	size: Size,
+	/**  `pending`, `running`, `done`, `skipped` or `failed`. */
+	state: string,
+	/**  Why it was skipped or failed. */
+	reason?: string | null,
+};
+
+/**  One receipt line of a flush. */
+export type FlushLine_Serialize = {
+	/**  `cleaner/option`. */
+	id: string,
+	/**  Receipt text, e.g. `Chrome · cache`. */
+	label: string,
+	/**  Freed once done, planned before. */
+	size: Size,
+	/**  `pending`, `running`, `done`, `skipped` or `failed`. */
+	state: string,
+	/**  Why it was skipped or failed. */
+	reason: string | null,
+};
+
+/**  Everything the flush states draw. */
+export type FlushView = FlushView_Serialize | FlushView_Deserialize;
+
+/**  Everything the flush states draw. */
+export type FlushView_Deserialize = {
+	/**  Eyebrow text, e.g. `Flushing…`. */
+	eyebrow: string,
+	/**  Freed so far. */
+	freed: Size,
+	/**  Unit line next to the figure, e.g. `GiB of 9.47` or `GiB freed`. */
+	unit: string,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  Receipt lines in order. */
+	lines: FlushLine_Deserialize[],
+	/**  Sources on the receipt. */
+	sources: number,
+	/**  Sources that flushed something. */
+	sourcesDone: number,
+	/**  Items removed. */
+	files: number | null,
+	/**  Percent of the plan done. */
+	percent: number,
+	/**  Duration, e.g. `4.6 s`. */
+	elapsed: string,
+	/**  Nothing was changed. */
+	dryRun: boolean,
+	/**  The flush was cancelled. */
+	cancelled: boolean,
+	/**  Problems: skipped sources and failed options. */
+	errors: number,
+	/**  When it finished, Unix seconds. */
+	finishedAt?: number | null,
+	/**  Retry action text, if a retry makes sense. */
+	retry?: string | null,
+};
+
+/**  Everything the flush states draw. */
+export type FlushView_Serialize = {
+	/**  Eyebrow text, e.g. `Flushing…`. */
+	eyebrow: string,
+	/**  Freed so far. */
+	freed: Size,
+	/**  Unit line next to the figure, e.g. `GiB of 9.47` or `GiB freed`. */
+	unit: string,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  Receipt lines in order. */
+	lines: FlushLine_Serialize[],
+	/**  Sources on the receipt. */
+	sources: number,
+	/**  Sources that flushed something. */
+	sourcesDone: number,
+	/**  Items removed. */
+	files: number | null,
+	/**  Percent of the plan done. */
+	percent: number,
+	/**  Duration, e.g. `4.6 s`. */
+	elapsed: string,
+	/**  Nothing was changed. */
+	dryRun: boolean,
+	/**  The flush was cancelled. */
+	cancelled: boolean,
+	/**  Problems: skipped sources and failed options. */
+	errors: number,
+	/**  When it finished, Unix seconds. */
+	finishedAt: number | null,
+	/**  Retry action text, if a retry makes sense. */
+	retry: string | null,
 };
 
 /**  A notice row above the source list. */
@@ -348,7 +482,13 @@ export type ViewState =
 /**  Nothing is selected or nothing was found. */
 "empty" | 
 /**  Something can be flushed. */
-"ready";
+"ready" | 
+/**  A flush is running. */
+"flushing" | 
+/**  The last flush finished cleanly. */
+"done" | 
+/**  The last flush left sources out or failed items. */
+"error";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

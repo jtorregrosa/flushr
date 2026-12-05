@@ -17,16 +17,39 @@
     return () => store.stop();
   });
 
-  /** The flush flow arrives with #10; for now the intent is announced as an event. */
-  function requestFlush(mode: 'flush' | 'dry'): void {
+  let held = $state(false);
+
+  const status = $derived(
+    view && store.confirming && view.state === 'ready'
+      ? { kind: 'busy' as const, message: 'Confirming · release to cancel' }
+      : view?.status,
+  );
+
+  /** Ctrl+Enter flushes a safe receipt at once and holds for a risky one. */
+  function requestFlush(dry: boolean): void {
     if (!store.canFlush) return;
-    window.dispatchEvent(new CustomEvent('flush-request', { detail: { mode } }));
+    if (dry) {
+      void store.flush(true);
+    } else if (!store.risky) {
+      void store.flush(false);
+    } else if (view?.confirm === 'hold') {
+      held = true;
+    }
+  }
+
+  function onkeyup(event: KeyboardEvent): void {
+    if (event.key === 'Enter' || event.key === 'Control' || event.key === 'Meta') held = false;
   }
 
   function onkeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      requestFlush(event.shiftKey ? 'dry' : 'flush');
+      if (!event.repeat) requestFlush(event.shiftKey);
+      return;
+    }
+    if (event.key === 'Escape' && store.flushing) {
+      event.preventDefault();
+      void store.cancelFlush();
       return;
     }
     if (event.key === 'Escape' && store.view?.state === 'scanning') {
@@ -36,7 +59,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeyup} />
 
 <div class="shell">
   <Topbar />
@@ -61,14 +84,30 @@
           ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
           onexpand={(source) => store.toggleExpanded(source)}
           onrescan={() => void store.rescan()}
+          locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
         />
       </main>
 
-      <Receipt {view} onflush={() => requestFlush('flush')} />
+      <Receipt
+        {view}
+        risky={store.risky}
+        {held}
+        onflush={() => void store.flush(false)}
+        onconfirm={() => {
+          held = false;
+          void store.flush(false, true);
+        }}
+        onconfirming={(active) => {
+          store.confirming = active;
+        }}
+        oncancel={() => void store.cancelFlush()}
+        onscan={() => void store.rescan()}
+        onretry={() => void store.retry()}
+      />
     </div>
 
     <StatusBar
-      status={view.status}
+      status={status ?? view.status}
       units={view.units}
       theme={view.theme}
       oncycle={() => void store.cycleTheme()}

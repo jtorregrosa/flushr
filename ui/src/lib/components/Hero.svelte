@@ -4,15 +4,24 @@
 
   let { view }: { view: CleanView } = $props();
 
+  const flush = $derived(view.flush);
+  const running = $derived(view.state === 'flushing');
+  const finished = $derived(view.state === 'done' || view.state === 'error');
   const shown = $derived(
-    view.state === 'scanning' && view.progress ? view.progress.bytes : view.total,
+    flush
+      ? { value: flush.freed.value, unit: flush.unit }
+      : view.state === 'scanning' && view.progress
+        ? view.progress.bytes
+        : view.total,
   );
   const eyebrow = $derived(
-    view.state === 'scanning'
-      ? 'SCANNING'
-      : view.state === 'empty'
-        ? 'NOTHING TO FLUSH'
-        : 'READY TO FLUSH',
+    flush
+      ? flush.eyebrow
+      : view.state === 'scanning'
+        ? 'SCANNING'
+        : view.state === 'empty'
+          ? 'NOTHING TO FLUSH'
+          : 'READY TO FLUSH',
   );
   const progress = $derived(
     view.progress && view.progress.total > 0 ? view.progress.done / view.progress.total : 0,
@@ -31,6 +40,11 @@
   }
 
   const scanned = $derived.by(() => {
+    if (flush) {
+      if (running) return `${flush.percent}% · ${flush.elapsed} · Esc to cancel`;
+      const when = ago(flush.finishedAt);
+      return when ? `${when} · ${flush.elapsed} total` : `${flush.elapsed} total`;
+    }
     if (view.state === 'scanning') {
       return `${view.progress?.done ?? 0} of ${view.progress?.total ?? 0} options scanned`;
     }
@@ -43,19 +57,19 @@
 
 <section class="hero" aria-label="Flush summary">
   <div class="eyebrow">
-    <span class="t-caption label">{eyebrow}</span>
+    <span class="t-caption label" class:danger={view.state === 'error'}>{eyebrow}</span>
     <span class="spacer"></span>
     {#if scanned}
       <span class="t-mono-s scanned">{scanned}</span>
     {/if}
   </div>
 
-  <div class="figure">
+  <div class="figure" class:sealed={finished}>
     <span class="t-figure-xl value">{shown.value}</span>
     <span class="t-figure-m unit">{shown.unit}</span>
   </div>
 
-  <p class="t-body sentence" aria-live="polite">{view.sentence}</p>
+  <p class="t-body sentence" aria-live="polite">{flush ? flush.sentence : view.sentence}</p>
 
   <SpillBar categories={view.categories} scanning={view.state === 'scanning'} {progress} />
 
@@ -110,6 +124,21 @@
     gap: var(--space-8);
     min-height: 104px;
     white-space: nowrap;
+  }
+
+  .label.danger {
+    color: var(--risk-danger);
+  }
+
+  .figure.sealed {
+    align-self: flex-start;
+    padding: var(--space-4) var(--space-12) 2px;
+    background: var(--accent-flush);
+  }
+
+  .figure.sealed .value,
+  .figure.sealed .unit {
+    color: var(--accent-flush-ink);
   }
 
   .value {
