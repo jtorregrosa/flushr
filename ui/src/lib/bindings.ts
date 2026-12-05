@@ -152,6 +152,14 @@ export type AppInfo = {
 	version: string,
 };
 
+/**  A browser offered by the first-run question. */
+export type BrowserChoice = {
+	/**  Source id. */
+	id: string,
+	/**  Label. */
+	label: string,
+};
+
 /**  One category in the spill bar, legend, group headers and receipt. */
 export type CategoryView = {
 	/**  Category name (`system`, `browsers`, …). */
@@ -205,6 +213,8 @@ export type CleanView_Deserialize = {
 	progress?: Progress | null,
 	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
 	flush?: FlushView_Deserialize | null,
+	/**  The first-run questions, until they are answered or skipped. */
+	firstRun?: FirstRunView | null,
 };
 
 /**  Everything the Clean view draws. */
@@ -243,6 +253,8 @@ export type CleanView_Serialize = {
 	progress: Progress | null,
 	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
 	flush: FlushView_Serialize | null,
+	/**  The first-run questions, until they are answered or skipped. */
+	firstRun: FirstRunView | null,
 };
 
 /**  Cleaning settings as drawn. */
@@ -254,6 +266,16 @@ export type CleaningView = {
 	/**  `hold` or `type`. */
 	confirm: string,
 	/**  Expert mode. */
+	expert: boolean,
+};
+
+/**  The first-run questions and the answers so far. */
+export type FirstRunView = {
+	/**  Browsers found by the scan; empty while it runs. */
+	browsers: BrowserChoice[],
+	/**  Source id of the browser used most, empty for none. */
+	mainBrowser: string,
+	/**  Expert mode is on. */
 	expert: boolean,
 };
 

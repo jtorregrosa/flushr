@@ -90,6 +90,10 @@ The demo API keeps the same rules in memory (sample sites, a protected `C:\Windo
 
 `Ctrl K` (or a click on the top-bar field) opens `CommandPalette` over a scrim, on either screen. It is UI only: `ui/src/lib/palette.ts` turns the current `CleanView` into results (`fuzzy` is a case-insensitive subsequence match with a small score; `entries` lists sources and options, then actions, hiding actions that cannot run now) and each result calls a `ViewStore` method (`reveal`, `rescan`, `flush`, `openSettings`, `cycleTheme`). A risky receipt is never flushed from the palette; the confirmation stays in the receipt. The dialog is a combobox over a listbox, keeps focus in the input and gives it back on close.
 
+### First run
+
+`general.first_run_done` (false by default) makes `CleanView.firstRun` present: the browsers the scan found, the main browser (`general.main_browser`, listed first in its group by `view::build`) and the expert flag. While it is present the UI swaps `SourceList` for `FirstRunPanel` (a Select, a Yes/No switch and a Toggle on `SettingRow`) and the scan keeps running behind it. Every answer goes through the generic `set_setting`; *Yes* to keeping the owner signed in opens Settings at the cookies picker, and *Continue* saves `first_run_done`. `?demo=firstrun` opens it in the browser demo.
+
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.

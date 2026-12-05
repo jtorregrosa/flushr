@@ -134,6 +134,7 @@ Designed in Figma (page Screens, one section per state, Paper and Ink); the tran
 | Confirm risky | Receipt holds a `risk/danger` source: Flush becomes *Hold to flush* in `risk/danger`; while held, the fill advances and the label counts down (`Keep holding · 0.9 s`) | unchanged |
 | Flushing | Source list locked; receipt prints line by line; `Esc` cancels (`Esc to cancel · can't be undone`) | Busy |
 | Done | Sealed receipt (`Freed`), highlighter on the freed figure, rescan | Ready |
+| First run | Opens once, with the scan already running (Busy). The source list is replaced by three questions (main browser, keep you signed in, show expert options); the hero reads `First run`. Answering *Yes* to the sessions question opens the cookie picker. Flush stays disabled until the scan finishes; the answers are saved at once | Busy |
 | Error | Some sources failed (e.g. a locked file): they are listed as skipped with the reason and a *Retry* action; the rest is reported as freed | Error |
 
 The status bar has three variants (`Ready` = `state/ok` dot, `Busy` = `risk/caution`, `Error` = `risk/danger`).
@@ -192,7 +193,7 @@ List rows (sites, paths) use the receipt grammar: mono value, leader, mono note,
 |---|---|
 | Foundations | Color swatches for both themes, typography specimens, spacing / radius / size scale — all bound to the variables and styles |
 | Components | Sections: Primitives (Toggle, KeyHint, RiskTag, CatSwatch, hatch tiles), Icons (+ IconButton), Actions & inputs (Button, Segment, Segmented, Select, CommandField), Lists & rows (SourceLine, GroupHeader, SettingRow, SideNavItem), App shell (Topbar, Statusbar) |
-| Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings), each with a Paper and an Ink frame |
+| Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings, First run), each with a Paper and an Ink frame |
 | Specs | `Spec — Row toggle` (derived app-row toggle) and `Spec — Screen states and transitions` |
 
-Every component has a description in Figma (what it is, props, behaviour). Node ids and build notes: [FIGMA.md](FIGMA.md). Still to design: First run, the option side panel (sample files, cookie site picker).
+Every component has a description in Figma (what it is, props, behaviour). Node ids and build notes: [FIGMA.md](FIGMA.md). Still to design: the option side panel (sample files, cookie site picker).
