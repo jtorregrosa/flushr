@@ -36,14 +36,14 @@ An option SHALL be selected by default only when it has no risk tag, all of its 
 
 #### Scenario: Default selection of Chrome
 - **WHEN** the catalog is built from the shipped rules
-- **THEN** `google_chrome/crash_reports` is on by default and `google_chrome/cookies`, `google_chrome/passwords` and `google_chrome/cache` (one of its actions is unsupported) are off
+- **THEN** `google_chrome/crash_reports` and `google_chrome/cache` are on by default and `google_chrome/cookies` and `google_chrome/passwords` are off
 
 #### Scenario: Administrator-only option
 - **WHEN** an option is marked as needing administrator rights
 - **THEN** it is off by default even without a risk tag
 
 #### Scenario: Unsupported option
-- **WHEN** an option contains an action whose command is unsupported
+- **WHEN** an option contains an action whose command is unsupported, such as `windows_explorer/thumbnails`
 - **THEN** it is off by default and marked unsupported
 
 #### Scenario: Community option
