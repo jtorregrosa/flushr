@@ -228,7 +228,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   }
 
   const confirm = options.confirm ?? 'hold';
-  const blocked: Record<string, string> = { ...options.blocked };
+  const blocked = new Map<string, string>(Object.entries(options.blocked ?? {}));
   const flushed = new Set<string>();
   let flush: DemoFlush | null = null;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -593,7 +593,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         for (const option of live(source)) {
           if (!picked.has(option.id) || !selectable(option)) continue;
           if (option.bytes === 0 && option.items === 0) continue;
-          const reason = blocked[source.id] ?? null;
+          const reason = blocked.get(source.id) ?? null;
           lines.push({
             cleaner: source.id,
             option: option.id,
@@ -621,7 +621,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       if (!current.dryRun && !confirmed && needsConfirmation(again)) {
         throw new Error('this flush includes irreversible items and needs confirmation');
       }
-      for (const line of again) delete blocked[line.cleaner];
+      for (const line of again) blocked.delete(line.cleaner);
       beginFlush(
         current.dryRun,
         again.map((line) => ({ ...line, state: 'pending', reason: null })),

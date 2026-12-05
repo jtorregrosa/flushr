@@ -544,7 +544,11 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             kind: StatusKind::Busy,
             message: format!(
                 "{} · {} of {} files",
-                if flush.dry_run { "Rehearsing" } else { "Flushing" },
+                if flush.dry_run {
+                    "Rehearsing"
+                } else {
+                    "Flushing"
+                },
                 group(flush.deleted()),
                 group(flush.planned_items)
             ),
@@ -679,7 +683,10 @@ fn flush_status(flush: &FlushRecord, units: Units, scanned_ms: Option<u64>) -> S
     Status { kind, message }
 }
 
-#[allow(clippy::too_many_lines, reason = "one match per state keeps the texts together")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one match per state keeps the texts together"
+)]
 fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
     let freed = Size::new(flush.freed(), units);
     let planned = Size::new(flush.planned_bytes, units);
@@ -704,7 +711,12 @@ fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
             (None, _) => "Planning what to remove…".to_owned(),
         };
         (
-            if flush.dry_run { "Dry run…" } else { "Flushing…" }.to_owned(),
+            if flush.dry_run {
+                "Dry run…"
+            } else {
+                "Flushing…"
+            }
+            .to_owned(),
             unit,
             sentence,
         )
@@ -734,10 +746,7 @@ fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
             format!("{} options, starting with {}", problems.len(), first.label)
         };
         (
-            format!(
-                "Flushed with {}",
-                plural(problems.len(), "error", "errors")
-            ),
+            format!("Flushed with {}", plural(problems.len(), "error", "errors")),
             format!("{} freed", freed.unit),
             format!(
                 "{} couldn’t be removed: {what}. Close the app and retry, or leave it for next time.",
@@ -773,7 +782,11 @@ fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
         freed,
         unit,
         sentence,
-        lines: flush.lines.iter().map(|line| line_view(line, units)).collect(),
+        lines: flush
+            .lines
+            .iter()
+            .map(|line| line_view(line, units))
+            .collect(),
         sources: u32::try_from(cleaners.len()).unwrap_or(u32::MAX),
         sources_done: u32::try_from(done.len()).unwrap_or(u32::MAX),
         files: to_f64(flush.deleted()),
@@ -1228,7 +1241,10 @@ mod tests {
         );
         assert_eq!(flush.retry.as_deref(), Some("Retry firefox"));
         assert_eq!(flush.lines[1].state, "skipped");
-        assert_eq!(flush.lines[1].reason.as_deref(), Some("firefox.exe is running"));
+        assert_eq!(
+            flush.lines[1].reason.as_deref(),
+            Some("firefox.exe is running")
+        );
         assert_eq!((flush.sources, flush.sources_done), (2, 1));
         assert_eq!(v.status.kind, StatusKind::Error);
         assert_eq!(v.status.message, "Finished with 1 error · firefox · 4.6 s");

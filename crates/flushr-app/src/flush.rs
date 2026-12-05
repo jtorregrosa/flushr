@@ -10,8 +10,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::unbounded;
 use flushr_clean::{
     DeletionPlan, FailReason, FlushEvent, FlushReport, Flusher, Mode, NativeOps, ProcessList,
-    ProtectedPaths, RegistryEditor, RunningApps, SkipReason, UserFolders,
-    system_registry_editor,
+    ProtectedPaths, RegistryEditor, RunningApps, SkipReason, UserFolders, system_registry_editor,
 };
 use flushr_core::cookies::KeepList;
 use flushr_core::rules::{CleanerId, OptionId, RuleSet};
@@ -112,11 +111,7 @@ pub struct Finished {
 ///
 /// The plan is built from the scan, then the running applications are checked again
 /// right before acting.
-pub fn run(
-    job: FlushJob,
-    facilities: &Facilities,
-    mut on_step: impl FnMut(u64, Step),
-) -> Finished {
+pub fn run(job: FlushJob, facilities: &Facilities, mut on_step: impl FnMut(u64, Step)) -> Finished {
     let started = Instant::now();
     let elapsed = || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let planning = RunningApps::detect(&job.rules, &facilities.env, &(facilities.processes)());
@@ -134,8 +129,8 @@ pub fn run(
     );
 
     let fresh = RunningApps::detect(&job.rules, &facilities.env, &(facilities.processes)());
-    let mut flusher = Flusher::new(&facilities.protected, facilities.registry.as_ref())
-        .with_keep_list(job.keep);
+    let mut flusher =
+        Flusher::new(&facilities.protected, facilities.registry.as_ref()).with_keep_list(job.keep);
     if let Some(native) = facilities.native.as_deref() {
         flusher = flusher.with_native(native);
     }
@@ -162,8 +157,8 @@ pub fn run(
     };
     let mode = job.mode;
     let report = std::thread::scope(|scope| {
-        let worker =
-            scope.spawn(|| flusher.execute(&plan, fresh.reasons(), mode, Some(&sender), &job.cancel));
+        let worker = scope
+            .spawn(|| flusher.execute(&plan, fresh.reasons(), mode, Some(&sender), &job.cancel));
         loop {
             match receiver.recv_timeout(Duration::from_millis(50)) {
                 Ok(FlushEvent::Finished { .. }) => break,
@@ -670,7 +665,10 @@ mod tests {
         );
         assert_eq!(record.planned_bytes, 20);
         assert_eq!(record.retry.len(), 1);
-        assert_eq!(record.retry_label().as_deref(), Some("Retry blocked · cache"));
+        assert_eq!(
+            record.retry_label().as_deref(),
+            Some("Retry blocked · cache")
+        );
     }
 
     #[test]
@@ -698,7 +696,10 @@ mod tests {
     #[test]
     fn labels_lowercase_plain_words_only() {
         assert_eq!(line_label("Chrome", "Cache", false), "Chrome · cache");
-        assert_eq!(line_label("Windows", "DNS cache", false), "Windows · DNS cache");
+        assert_eq!(
+            line_label("Windows", "DNS cache", false),
+            "Windows · DNS cache"
+        );
         assert_eq!(line_label("Recycle Bin", "Empty", true), "Recycle Bin");
     }
 }

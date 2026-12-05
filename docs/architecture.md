@@ -66,6 +66,16 @@ The view is replaced, never patched:
 
 Outside Tauri (`vite dev`, `vite preview`) `ui/src/lib/api` swaps the IPC layer for an in-memory demo that follows the same rules, so the UI and its browser tests need no backend. The Svelte components are tested with Vitest and Testing Library in jsdom; Playwright drives the demo through the three layouts against `vite preview`.
 
+### Flushing
+
+A flush is one more state of the same view. `flushr-app/src/flush.rs` (Tauri-free, like `scan`) takes a `FlushJob` built by `State::begin_flush` from the latest scan and the receipt: it plans with `DeletionPlan::build` (protected paths, running apps), checks running applications again right before acting, loads the cookies to keep, and runs the engine's `Flusher` on a scoped thread while forwarding its events as steps. `State` keeps a `FlushRecord` (one line per option, freed and planned bytes, skips and failures), and `view::build` turns it into `ViewState::Flushing`, `Done` or `Error` plus a `FlushView` the UI draws.
+
+- `start_flush(dry_run, confirmed)` starts the job on a `flush` thread; every step arrives as `ViewChanged`. A real flush with an `IRREVERSIBLE` option is refused unless `confirmed`; the UI confirms by a 1.5 s hold (or typing `flush` when Settings say so). Dry runs never change anything.
+- `cancel_flush` stops at the next item and keeps the work done; `retry_flush` plans only the skipped or failed options again; `dismiss_flush` closes a finished receipt. Changing the selection or scanning again also closes it.
+- A finished real flush rescans automatically so the receipt shows what is left.
+
+The demo API simulates the same lifecycle with timers (and never deletes), so `HoldButton`, the receipt printing and the error/retry flow are tested in the browser (`?demo=error`, `?demo=type`).
+
 ## Safety model
 
 - Deletion is never implicit: scanning is read-only, and deleting requires an explicit action that builds a plan.

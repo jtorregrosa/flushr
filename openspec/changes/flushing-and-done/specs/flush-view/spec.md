@@ -16,7 +16,7 @@ The app SHALL flush the selected, supported options of the latest scan through t
 - **THEN** the request is refused and nothing changes
 
 ### Requirement: Risky receipts need confirmation
-The app SHALL refuse to start a flush whose selection includes an `IRREVERSIBLE` option unless the request is confirmed. The UI SHALL confirm by a completed 1.5 s hold of the Flush button (or of Ctrl+Enter), or, when Settings choose *Type to confirm*, by typing `flush`. Receipts without such options SHALL flush at once.
+The app SHALL refuse to start a real flush whose selection includes an `IRREVERSIBLE` option unless the request is confirmed; a dry run deletes nothing and needs no confirmation. The UI SHALL confirm by a completed 1.5 s hold of the Flush button (or of Ctrl+Enter), or, when Settings choose *Type to confirm*, by typing `flush`. Receipts without such options SHALL flush at once.
 
 #### Scenario: Early release
 - **WHEN** the owner releases the hold before 1.5 s

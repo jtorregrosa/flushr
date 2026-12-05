@@ -35,7 +35,7 @@
 
 ### D4. Progress is per option, the counter is derived
 
-`FlushEvent::OptionFinished` carries freed bytes and items. The state accumulates them, formats them in the configured units and emits a `FlushProgress` event; the hero figure is `freed of planned` and the percentage is `freed / planned` bytes (or items when the plan frees no bytes). Events are throttled to what the engine produces (one per option), which is enough for a rolling counter; the UI interpolates between them unless reduced motion is on.
+`FlushEvent::OptionFinished` carries freed bytes and items. The state accumulates them, formats them in the configured units and sends the new view as a `ViewChanged` event; the hero figure is `freed of planned` and the percentage is `freed / planned` bytes (or items when the plan frees no bytes). Events are throttled to what the engine produces (one per option), which is enough for a rolling counter; the UI interpolates between them unless reduced motion is on.
 
 ### D5. Retry re-plans only what was skipped
 
