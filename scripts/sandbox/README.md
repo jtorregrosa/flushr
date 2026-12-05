@@ -30,3 +30,27 @@ writable) and starts the sandbox. At logon the sandbox runs `inside.ps1`, which:
 4. writes `out/summary.json` and shuts the sandbox down.
 
 `run.ps1` waits for the summary, prints the checks and exits with 1 if any failed.
+
+## Elevated starts (ADR 0010)
+
+Release builds require administrator rights. This scenario checks that every way of starting
+the installed app still works:
+
+```powershell
+pwsh scripts/sandbox/elevation.ps1            # runs `pnpm build` first
+pwsh scripts/sandbox/elevation.ps1 -NoBuild   # reuse the newest installer in target/release/bundle/nsis
+```
+
+It honours `CARGO_TARGET_DIR`. Windows Sandbox runs with UAC off, which would hide the failure
+this looks for, so `inside-elevation.ps1` first turns UAC on ("elevate without prompting", so the
+run is unattended) and restarts the sandbox. After the restart, as an unelevated user, it:
+
+1. installs flushr by pressing Enter through the installer, leaving *Run flushr* checked;
+2. checks that the app started elevated, and that `CreateProcess` fails with error 740;
+3. opens the Start menu and desktop shortcuts through Explorer;
+4. replays the updater's handoff: an elevated process starts the installer with
+   `/P /UPDATE /R /ARGS`, as `tauri-plugin-updater` does, and the app must come back elevated;
+5. turns the consent prompt back on and checks that the desktop shortcut shows it.
+
+Results, a screenshot per installer page and `uac-prompt.png` land in `target/sandbox-elevation/out`.
+If a sandbox closed abnormally, the next one sometimes fails to start; start the `.wsb` again.
