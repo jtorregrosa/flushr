@@ -24,9 +24,12 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub mod fetch;
 mod ini;
 mod report;
+pub mod store;
 mod translate;
+mod update;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -35,6 +38,7 @@ use flushr_core::rules::{Cleaner, CleanerId, CleanerOption, OptionId, RuleSet};
 
 pub use report::{Issue, IssueReason};
 use translate::{GroupKey, translate};
+pub use update::{Outcome, UpdateError, update};
 
 /// Largest file accepted, in bytes. The current file is under 2 MiB.
 pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;

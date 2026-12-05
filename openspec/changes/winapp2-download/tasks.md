@@ -1,9 +1,9 @@
 ## 1. Storage and download
 
-- [ ] 1.1 `flushr_settings::data_dir()` with `FLUSHR_DATA_DIR`, plus test
-- [ ] 1.2 `flushr_winapp2::store` (`Meta`, `Stored`, `read`, `write`, `remove`, `check_due`) with tests for missing files, rebuilt metadata and atomic writes
-- [ ] 1.3 `flushr_winapp2::fetch` with `ureq` native TLS, URL policy, size limit and error types; tests against a loopback server (ok, 404, oversized, non-UTF-8) and refused plain HTTP
-- [ ] 1.4 `update` with outcome Updated/UpToDate and rejection of non-winapp2 text keeping the old file; tests
+- [x] 1.1 `flushr_settings::data_dir()` with `FLUSHR_DATA_DIR`, plus test
+- [x] 1.2 `flushr_winapp2::store` (`Meta`, `Stored`, `read`, `write`, `remove`, `check_due`) with tests for missing files, rebuilt metadata and atomic writes
+- [x] 1.3 `flushr_winapp2::fetch` with `ureq` native TLS, URL policy, size limit and error types; tests against a loopback server (ok, 404, oversized, non-UTF-8) and refused plain HTTP
+- [x] 1.4 `update` with outcome Updated/UpToDate and rejection of non-winapp2 text keeping the old file; tests
 
 ## 2. Command line
 

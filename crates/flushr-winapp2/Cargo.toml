@@ -12,10 +12,14 @@ publish.workspace = true
 [dependencies]
 flushr-core.workspace = true
 regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 flushr-cleanerml.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
