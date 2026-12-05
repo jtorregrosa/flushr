@@ -8,6 +8,8 @@ export class ViewStore {
   progress = $state<Progress | null>(null);
   expanded = $state<string | null>(null);
   error = $state<string | null>(null);
+  /** A hold or typed confirmation is in progress (UI only). */
+  confirming = $state(false);
 
   readonly #api: Api;
   #unlisten: (() => void)[] = [];
@@ -69,8 +71,35 @@ export class ViewStore {
     }
   }
 
+  /** Starts a flush. A receipt with irreversible items must be confirmed first. */
+  flush(dryRun: boolean, confirmed = false): Promise<void> {
+    this.confirming = false;
+    return this.#run(() => this.#api.startFlush(dryRun, confirmed));
+  }
+
+  retry(): Promise<void> {
+    return this.#run(() => this.#api.retryFlush(false));
+  }
+
+  async cancelFlush(): Promise<void> {
+    await this.#api.cancelFlush();
+  }
+
+  /** Whether the receipt holds an irreversible item, which needs a deliberate confirmation. */
+  get risky(): boolean {
+    return (
+      this.view?.sources.some((source) =>
+        source.options.some((option) => option.on && option.risk?.level === 'danger'),
+      ) ?? false
+    );
+  }
+
   get canFlush(): boolean {
     return this.view?.state === 'ready';
+  }
+
+  get flushing(): boolean {
+    return this.view?.state === 'flushing';
   }
 
   #set(view: CleanView): void {

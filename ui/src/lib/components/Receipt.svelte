@@ -1,9 +1,34 @@
 <script lang="ts">
   import type { CleanView } from '../api';
   import Button from './Button.svelte';
+  import HoldButton from './HoldButton.svelte';
   import KeyHint from './KeyHint.svelte';
 
-  let { view, onflush }: { view: CleanView; onflush: () => void } = $props();
+  let {
+    view,
+    risky = false,
+    held = false,
+    onflush,
+    onconfirm,
+    onconfirming,
+    oncancel,
+    onscan,
+    onretry,
+  }: {
+    view: CleanView;
+    risky?: boolean;
+    held?: boolean;
+    onflush: () => void;
+    onconfirm: () => void;
+    onconfirming?: (active: boolean) => void;
+    oncancel: () => void;
+    onscan: () => void;
+    onretry: () => void;
+  } = $props();
+
+  const flush = $derived(view.flush);
+  const running = $derived(view.state === 'flushing');
+  const finished = $derived(view.state === 'done' || view.state === 'error');
 
   const categoryRows = $derived(
     view.categories.filter((category) => (category.available.bytes ?? 0) > 0).slice(0, 6),
@@ -14,14 +39,31 @@
   const ready = $derived(view.state === 'ready');
 
   const stamp = $derived.by(() => {
-    if (!view.scannedAt) return { id: '#----', when: 'not scanned' };
-    const at = new Date(view.scannedAt * 1000);
+    const seconds = finished && flush?.finishedAt ? flush.finishedAt : view.scannedAt;
+    if (!seconds) return { id: '#----', when: 'not scanned' };
+    const at = new Date(seconds * 1000);
     const pad = (value: number) => String(value).padStart(2, '0');
     const month = pad(at.getMonth() + 1);
     const day = pad(at.getDate());
-    const hour = pad(at.getHours());
-    const minute = pad(at.getMinutes());
-    return { id: `#${month}${day}`, when: `${month}.${day} ${hour}:${minute}` };
+    const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    return {
+      id: `#${month}${day}`,
+      when: finished ? `sealed ${time}` : `${month}.${day} ${time}`,
+    };
+  });
+
+  const meta = $derived.by(() => {
+    if (flush) {
+      const total = flush.sources;
+      const noun = total === 1 ? 'source' : 'sources';
+      const sources =
+        finished && flush.sourcesDone < total
+          ? `${flush.sourcesDone} of ${total} ${noun}`
+          : `${total} ${noun}`;
+      return `${sources} · ${(flush.files ?? 0).toLocaleString('en-US')} files`;
+    }
+    const count = view.sources.length;
+    return `${count} ${count === 1 ? 'source' : 'sources'} · ${(view.totalFiles ?? 0).toLocaleString('en-US')} files`;
   });
 
   const tear = $derived.by(() => {
@@ -36,7 +78,7 @@
   }
 </script>
 
-<aside class="receipt" aria-label="Selection receipt">
+<aside class="receipt" aria-label={flush ? 'Flush receipt' : 'Selection receipt'}>
   <svg class="tear" viewBox="0 0 312 6" preserveAspectRatio="none" aria-hidden="true">
     <path d={tear} fill="var(--bg-raised)" />
   </svg>
@@ -50,49 +92,92 @@
 
     <div class="rule"></div>
 
-    <p class="t-mono-s meta">
-      {view.sources.length}
-      {view.sources.length === 1 ? 'source' : 'sources'} · {(view.totalFiles ?? 0).toLocaleString(
-        'en-US',
-      )} files
-    </p>
+    {#if flush}
+      <ul class="items" aria-label="Flushed sources" aria-live="polite">
+        {#each flush.lines as line (line.id)}
+          <li
+            class="item"
+            class:waiting={line.state === 'pending' || line.state === 'running'}
+            class:problem={line.state === 'skipped' || line.state === 'failed'}
+            title={line.reason ?? undefined}
+          >
+            <span class="t-body name">{line.label}</span>
+            <span class="leader" aria-hidden="true"></span>
+            <span class="t-mono-s size">
+              {#if line.state === 'skipped'}skipped{:else if line.state === 'failed'}failed{:else}{line
+                  .size.text}{/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
 
-    <div class="by-category">
-      <span class="t-caption">By category</span>
-      {#each categoryRows as category (category.category)}
-        <div class="category">
-          <span
-            class="swatch"
-            style:background={`var(--cat-${category.category}, var(--cat-other))`}
-            aria-hidden="true"
-          ></span>
-          <span class="t-body label">{category.label}</span>
-          <span class="meter" aria-hidden="true">
+      <div class="rule"></div>
+      <p class="t-mono-s meta">{meta}</p>
+    {:else}
+      <p class="t-mono-s meta">{meta}</p>
+
+      <div class="by-category">
+        <span class="t-caption">By category</span>
+        {#each categoryRows as category (category.category)}
+          <div class="category">
             <span
-              class="meter-fill"
-              style:width={fill(category.selected.bytes, category.available.bytes)}
+              class="swatch"
               style:background={`var(--cat-${category.category}, var(--cat-other))`}
+              aria-hidden="true"
             ></span>
-          </span>
-          <span class="t-mono-s amount">{category.selected.text}</span>
-        </div>
-      {/each}
-    </div>
+            <span class="t-body label">{category.label}</span>
+            <span class="meter" aria-hidden="true">
+              <span
+                class="meter-fill"
+                style:width={fill(category.selected.bytes, category.available.bytes)}
+                style:background={`var(--cat-${category.category}, var(--cat-other))`}
+              ></span>
+            </span>
+            <span class="t-mono-s amount">{category.selected.text}</span>
+          </div>
+        {/each}
+      </div>
+    {/if}
 
     <span class="spacer"></span>
 
     <div class="total">
-      <span class="t-caption">Total</span>
+      <span class="t-caption">{flush ? 'Freed' : 'Total'}</span>
       <span class="spacer"></span>
-      <span class="t-figure-m amount">{view.total.text}</span>
+      <span class="t-figure-m amount">{flush ? flush.freed.text : view.total.text}</span>
     </div>
 
-    <Button kind={danger ? 'danger' : 'flush'} disabled={!ready} onclick={onflush}>
-      <span>Flush {view.total.text}</span>
-      <span class="shortcut"><KeyHint label="Ctrl ⏎" inherit /></span>
-    </Button>
-
-    <span class="t-mono-s dry">Shift + Ctrl ⏎ for a dry run</span>
+    {#if running}
+      <Button kind="secondary" onclick={oncancel}>Cancel</Button>
+      <span class="t-mono-s dry">Esc to cancel · can't be undone</span>
+    {:else if finished}
+      {#if flush?.retry}
+        <Button kind="secondary" onclick={onretry}>{flush.retry}</Button>
+        <Button kind="ghost" onclick={onscan}>Scan again</Button>
+      {:else}
+        <Button kind="secondary" onclick={onscan}>Scan again</Button>
+      {/if}
+    {:else if risky}
+      <HoldButton
+        total={view.total.text}
+        mode={view.confirm === 'type' ? 'type' : 'hold'}
+        {held}
+        disabled={!ready}
+        {onconfirm}
+        onstate={onconfirming}
+      />
+      <span class="t-mono-s dry danger-note">
+        Includes irreversible items. {view.confirm === 'type'
+          ? 'Type to confirm.'
+          : 'Hold to confirm.'}
+      </span>
+    {:else}
+      <Button kind={danger ? 'danger' : 'flush'} disabled={!ready} onclick={onflush}>
+        <span>Flush {view.total.text}</span>
+        <span class="shortcut"><KeyHint label="Ctrl ⏎" inherit /></span>
+      </Button>
+      <span class="t-mono-s dry">Shift + Ctrl ⏎ for a dry run</span>
+    {/if}
   </div>
 </aside>
 
@@ -102,6 +187,8 @@
     flex-direction: column;
     flex: none;
     width: 360px;
+    min-height: 0;
+    overflow-y: auto;
     padding: var(--space-24);
   }
 
@@ -115,9 +202,8 @@
   .ticket {
     display: flex;
     flex-direction: column;
-    flex: 1;
+    flex: 1 0 auto;
     gap: var(--space-12);
-    min-height: 670px;
     padding: var(--space-16) var(--space-20) var(--space-20);
     background: var(--bg-raised);
   }
@@ -152,6 +238,47 @@
 
   .meta {
     margin: 0;
+  }
+
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-height: 21px;
+    color: var(--text-primary);
+  }
+
+  .item.waiting {
+    color: var(--text-secondary);
+  }
+
+  .item.problem {
+    color: var(--risk-danger);
+  }
+
+  .item .name {
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  .leader {
+    flex: 1;
+    min-width: 8px;
+    border-bottom: 1px dotted var(--line-hair);
+  }
+
+  .item .size {
+    color: inherit;
+    white-space: nowrap;
   }
 
   .by-category {
@@ -210,6 +337,10 @@
     display: block;
     min-height: 16px;
     text-align: center;
+  }
+
+  .danger-note {
+    color: var(--risk-danger);
   }
 
   .shortcut {

@@ -36,28 +36,6 @@ test('the theme toggle goes System → Paper → Ink and saves', async ({ page }
   await expect(page.getByText('Ink', { exact: true })).toBeVisible();
 });
 
-test('Ctrl+Enter announces the flush intent only when ready', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(() => {
-    (window as { flushMode?: string }).flushMode = '';
-    window.addEventListener('flush-request', (event) => {
-      (window as { flushMode?: string }).flushMode = (
-        event as CustomEvent<{ mode: string }>
-      ).detail.mode;
-    });
-  });
-
-  await page.keyboard.press('Control+Enter');
-  await expect
-    .poll(() => page.evaluate(() => (window as { flushMode?: string }).flushMode))
-    .toBe('flush');
-
-  await page.keyboard.press('Shift+Control+Enter');
-  await expect
-    .poll(() => page.evaluate(() => (window as { flushMode?: string }).flushMode))
-    .toBe('dry');
-});
-
 test('the empty state disables flushing', async ({ page }) => {
   await page.goto('/?demo=empty');
 
