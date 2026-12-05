@@ -2,11 +2,60 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
 	/**  Returns the product name and version. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  Returns the Clean view as of now. */
+	getView: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("get_view", undefined, options),
+	/**
+	 *  Starts a scan in the background; ignored while one runs. Returns the view in its
+	 *  scanning state.
+	 */
+	startScan: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("start_scan", undefined, options),
+	/**  Cancels the running scan. The previous results stay. */
+	cancelScan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_scan", undefined, options),
+	/**
+	 *  Turns a source row on or off and returns the new view.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the source is unknown.
+	 */
+	setSource: (source: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("set_source", { source, on }, options),
+	/**
+	 *  Selects or deselects one option and returns the new view.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the source or option is unknown.
+	 */
+	setOption: (source: string, option: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("set_option", { source, option, on }, options),
+	/**
+	 *  Sets the theme (`system`, `paper` or `ink`) and returns the new view.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the value is not a theme.
+	 */
+	setTheme: (theme: string, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("set_theme", { theme }, options),
+	/**
+	 *  Relaunches flushr as administrator (only with `--elevated-restart`) and closes this
+	 *  instance once Windows started the new one.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the relaunch was refused or failed.
+	 */
+	restartElevated: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_elevated", undefined, options),
+};
+
+/** Events */
+export const events = {
+	scanProgress: makeEvent<ScanProgress, ScanProgress>("scan-progress"),
+	viewChanged: makeEvent<ViewChanged_Serialize, ViewChanged_Deserialize>("view-changed"),
 };
 
 /* Types */
@@ -17,3 +66,312 @@ export type AppInfo = {
 	/**  Semantic version from Cargo. */
 	version: string,
 };
+
+/**  One category in the spill bar, legend, group headers and receipt. */
+export type CategoryView = {
+	/**  Category name (`system`, `browsers`, …). */
+	category: string,
+	/**  Display label. */
+	label: string,
+	/**  Selected bytes. */
+	selected: Size,
+	/**  Everything found. */
+	available: Size,
+	/**  Number of listed sources. */
+	sourceCount: number,
+};
+
+/**  Everything the Clean view draws. */
+export type CleanView = CleanView_Serialize | CleanView_Deserialize;
+
+/**  Everything the Clean view draws. */
+export type CleanView_Deserialize = {
+	/**  Layout. */
+	state: ViewState,
+	/**  `iec` or `si`. */
+	units: string,
+	/**  `system`, `paper` or `ink`. */
+	theme: string,
+	/**  Selected total. */
+	total: Size,
+	/**  Files in the selection. */
+	totalFiles: number | null,
+	/**  Sources switched on. */
+	sourceCount: number,
+	/**  Found but not selected. */
+	leftOut: Size,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  Categories with listed sources, in display order. */
+	categories: CategoryView[],
+	/**  Listed sources, grouped by category. */
+	sources: SourceView_Deserialize[],
+	/**  Notice rows. */
+	notices: Notice_Deserialize[],
+	/**  Status bar. */
+	status: Status,
+	/**  Duration of the last scan in milliseconds. */
+	scannedMs?: number | null,
+	/**  When the last scan finished, Unix milliseconds. */
+	scannedAt?: number | null,
+	/**  Running scan progress. */
+	progress?: Progress | null,
+};
+
+/**  Everything the Clean view draws. */
+export type CleanView_Serialize = {
+	/**  Layout. */
+	state: ViewState,
+	/**  `iec` or `si`. */
+	units: string,
+	/**  `system`, `paper` or `ink`. */
+	theme: string,
+	/**  Selected total. */
+	total: Size,
+	/**  Files in the selection. */
+	totalFiles: number | null,
+	/**  Sources switched on. */
+	sourceCount: number,
+	/**  Found but not selected. */
+	leftOut: Size,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  Categories with listed sources, in display order. */
+	categories: CategoryView[],
+	/**  Listed sources, grouped by category. */
+	sources: SourceView_Serialize[],
+	/**  Notice rows. */
+	notices: Notice_Serialize[],
+	/**  Status bar. */
+	status: Status,
+	/**  Duration of the last scan in milliseconds. */
+	scannedMs: number | null,
+	/**  When the last scan finished, Unix milliseconds. */
+	scannedAt: number | null,
+	/**  Running scan progress. */
+	progress: Progress | null,
+};
+
+/**  A notice row above the source list. */
+export type Notice = Notice_Serialize | Notice_Deserialize;
+
+/**  Kind of notice row. */
+export type NoticeKind = 
+/**  Some options need administrator rights. */
+"admin" | 
+/**  A source is skipped because its application is running. */
+"running";
+
+/**  A notice row above the source list. */
+export type Notice_Deserialize = {
+	/**  What the notice is about. */
+	kind: NoticeKind,
+	/**  Tag text. */
+	tag: string,
+	/**  Sentence. */
+	message: string,
+	/**  Ghost action label, if any. */
+	action?: string | null,
+};
+
+/**  A notice row above the source list. */
+export type Notice_Serialize = {
+	/**  What the notice is about. */
+	kind: NoticeKind,
+	/**  Tag text. */
+	tag: string,
+	/**  Sentence. */
+	message: string,
+	/**  Ghost action label, if any. */
+	action: string | null,
+};
+
+/**  One option line inside an expanded source. */
+export type OptionView = OptionView_Serialize | OptionView_Deserialize;
+
+/**  One option line inside an expanded source. */
+export type OptionView_Deserialize = {
+	/**  Option id. */
+	id: string,
+	/**  Label. */
+	label: string,
+	/**  Switched on. */
+	on: boolean,
+	/**  flushr can act on it. */
+	supported: boolean,
+	/**  Reclaimable size found by the last scan. */
+	size: Size,
+	/**  Number of items found. */
+	items: number | null,
+	/**  Consequence tag, always shown on option lines. */
+	risk?: RiskView | null,
+	/**  Needs administrator rights. */
+	admin: boolean,
+	/**  Warning text from the rules. */
+	warning?: string | null,
+};
+
+/**  One option line inside an expanded source. */
+export type OptionView_Serialize = {
+	/**  Option id. */
+	id: string,
+	/**  Label. */
+	label: string,
+	/**  Switched on. */
+	on: boolean,
+	/**  flushr can act on it. */
+	supported: boolean,
+	/**  Reclaimable size found by the last scan. */
+	size: Size,
+	/**  Number of items found. */
+	items: number | null,
+	/**  Consequence tag, always shown on option lines. */
+	risk: RiskView | null,
+	/**  Needs administrator rights. */
+	admin: boolean,
+	/**  Warning text from the rules. */
+	warning: string | null,
+};
+
+/**  Progress of a running scan. */
+export type Progress = {
+	/**  Options finished. */
+	done: number,
+	/**  Options in the scan. */
+	total: number,
+	/**  Files found so far. */
+	files: number | null,
+	/**  Bytes found so far. */
+	bytes: Size,
+};
+
+/**  A risk tag as drawn. */
+export type RiskView = {
+	/**  Tag text, e.g. `SIGNS OUT`. */
+	tag: string,
+	/**  `caution` or `danger`. */
+	level: string,
+};
+
+/**  Sent after each scanned option while a scan runs. */
+export type ScanProgress = Progress;
+
+/**
+ *  A size in bytes with its formatted forms.
+ * 
+ *  Bytes cross the IPC boundary as `f64` (exact up to 2^53, about 8 PiB).
+ */
+export type Size = {
+	/**  Number of bytes. */
+	bytes: number | null,
+	/**  Full text, e.g. `9.47 GiB`. */
+	text: string,
+	/**  Number part, e.g. `9.47`. */
+	value: string,
+	/**  Unit part, e.g. `GiB`. */
+	unit: string,
+};
+
+/**  One source row. */
+export type SourceView = SourceView_Serialize | SourceView_Deserialize;
+
+/**  One source row. */
+export type SourceView_Deserialize = {
+	/**  Cleaner id. */
+	id: string,
+	/**  Label. */
+	label: string,
+	/**  Category name. */
+	category: string,
+	/**  Derived row toggle. */
+	on: boolean,
+	/**  `N of M on`, or `N items` for single-option sources. */
+	detail: string,
+	/**  Selected size when on, available size when off. */
+	size: Size,
+	/**  Most severe tag among selected options. */
+	risk?: RiskView | null,
+	/**  Option lines. */
+	options: OptionView_Deserialize[],
+};
+
+/**  One source row. */
+export type SourceView_Serialize = {
+	/**  Cleaner id. */
+	id: string,
+	/**  Label. */
+	label: string,
+	/**  Category name. */
+	category: string,
+	/**  Derived row toggle. */
+	on: boolean,
+	/**  `N of M on`, or `N items` for single-option sources. */
+	detail: string,
+	/**  Selected size when on, available size when off. */
+	size: Size,
+	/**  Most severe tag among selected options. */
+	risk: RiskView | null,
+	/**  Option lines. */
+	options: OptionView_Serialize[],
+};
+
+/**  The status bar line. */
+export type Status = {
+	/**  Dot colour. */
+	kind: StatusKind,
+	/**  Message text. */
+	message: string,
+};
+
+/**  Status bar state. */
+export type StatusKind = 
+/**  Idle. */
+"ready" | 
+/**  Working. */
+"busy" | 
+/**  Something went wrong. */
+"error";
+
+/**  Sent whenever the view changes outside a command call (for example, a scan finished). */
+export type ViewChanged = ViewChanged_Serialize | ViewChanged_Deserialize;
+
+/**  Sent whenever the view changes outside a command call (for example, a scan finished). */
+export type ViewChanged_Deserialize = CleanView_Deserialize;
+
+/**  Sent whenever the view changes outside a command call (for example, a scan finished). */
+export type ViewChanged_Serialize = CleanView_Serialize;
+
+/**  Which layout the Clean view shows. */
+export type ViewState = 
+/**  A scan is running. */
+"scanning" | 
+/**  Nothing is selected or nothing was found. */
+"empty" | 
+/**  Something can be flushed. */
+"ready";
+
+/* Tauri Specta runtime */
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
+}

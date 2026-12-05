@@ -11,13 +11,13 @@ use flushr_core::rules::CleanerId;
 use flushr_core::size::{ByteSize, Units};
 use flushr_scan::{OptionStatus, ScanReport};
 use flushr_settings::{Selections, Settings, Theme};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// A size in bytes with its formatted forms.
 ///
 /// Bytes cross the IPC boundary as `f64` (exact up to 2^53, about 8 PiB).
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Size {
     /// Number of bytes.
@@ -54,7 +54,7 @@ impl Size {
 }
 
 /// Which layout the Clean view shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewState {
     /// A scan is running.
@@ -66,7 +66,7 @@ pub enum ViewState {
 }
 
 /// Status bar state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum StatusKind {
     /// Idle.
@@ -78,7 +78,7 @@ pub enum StatusKind {
 }
 
 /// The status bar line.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     /// Dot colour.
@@ -88,7 +88,7 @@ pub struct Status {
 }
 
 /// A risk tag as drawn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RiskView {
     /// Tag text, e.g. `SIGNS OUT`.
@@ -107,7 +107,7 @@ impl From<Risk> for RiskView {
 }
 
 /// One option line inside an expanded source.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools, reason = "independent view flags")]
 pub struct OptionView {
@@ -132,7 +132,7 @@ pub struct OptionView {
 }
 
 /// One source row.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceView {
     /// Cleaner id.
@@ -154,7 +154,7 @@ pub struct SourceView {
 }
 
 /// One category in the spill bar, legend, group headers and receipt.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryView {
     /// Category name (`system`, `browsers`, …).
@@ -170,7 +170,7 @@ pub struct CategoryView {
 }
 
 /// Kind of notice row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum NoticeKind {
     /// Some options need administrator rights.
@@ -180,7 +180,7 @@ pub enum NoticeKind {
 }
 
 /// A notice row above the source list.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Notice {
     /// What the notice is about.
@@ -194,7 +194,7 @@ pub struct Notice {
 }
 
 /// Progress of a running scan.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// Options finished.
@@ -208,7 +208,7 @@ pub struct Progress {
 }
 
 /// Everything the Clean view draws.
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CleanView {
     /// Layout.
@@ -522,12 +522,20 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         status,
         scanned_ms: input.scanned_ms.map(to_f64),
         scanned_at: input.scanned_at.map(to_f64),
-        progress: input.scanning.map(|p| Progress {
-            done: p.done,
-            total: p.total,
-            files: to_f64(p.files),
-            bytes: Size::new(p.bytes, units),
-        }),
+        progress: input.scanning.map(|p| Progress::new(p, units)),
+    }
+}
+
+impl Progress {
+    /// Formats scan counts in `units`.
+    #[must_use]
+    pub fn new(counts: ScanCounts, units: Units) -> Self {
+        Self {
+            done: counts.done,
+            total: counts.total,
+            files: to_f64(counts.files),
+            bytes: Size::new(counts.bytes, units),
+        }
     }
 }
 
