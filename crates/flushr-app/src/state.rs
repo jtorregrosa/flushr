@@ -17,6 +17,7 @@ use flushr_scan::{CancelToken, OptionRef, ScanReport, ScanRequest, Selection};
 use flushr_settings::{Selections, Settings};
 
 use crate::flush::{FlushJob, FlushRecord, Step, line_label};
+use crate::settings_view::{self, HostView, Hosts, SettingsView};
 use crate::view::{self, CleanView, ScanCounts, ViewInput};
 
 /// Where the state reads and saves its files.
@@ -67,6 +68,7 @@ pub struct State {
     elevated: bool,
     running: BTreeMap<CleanerId, String>,
     flush: Option<FlushRecord>,
+    hosts: Hosts,
     error: Option<String>,
 }
 
@@ -109,6 +111,7 @@ impl State {
             elevated,
             running: BTreeMap::new(),
             flush: None,
+            hosts: Hosts::new(),
             error: problems.into_iter().next(),
         }
     }
@@ -195,17 +198,133 @@ impl State {
     ///
     /// Returns a message when the value is not a theme.
     pub fn set_theme(&mut self, theme: &str) -> Result<(), String> {
+        self.set_setting("general.theme", theme).map(|_| ())
+    }
+
+    /// The Settings screen as of now.
+    #[must_use]
+    pub fn settings_view(&self) -> SettingsView {
+        settings_view::build(
+            &self.settings,
+            &self.keep_list(),
+            &self.hosts,
+            &flushr_clean::ProtectedPaths::for_windows(
+                &flushr_scan::Environment::from_process(),
+                &flushr_clean::UserFolders::from_system(),
+            ),
+        )
+    }
+
+    /// Changes one setting (`general.theme`, `cleaning.expert`, …) and saves it. Returns
+    /// whether the sources were rebuilt, so the caller rescans: that happens when the custom
+    /// locations or the community cleaners change.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the key or value is not valid, or when a scan or flush is
+    /// running and the change would rebuild the sources.
+    pub fn set_setting(&mut self, key: &str, value: &str) -> Result<bool, String> {
         let mut settings = self.settings.clone();
         settings
-            .set("general.theme", theme)
+            .set(key, value)
             .map_err(|error| error.to_string())?;
+        let rebuild = settings.cleaning.custom_locations != self.settings.cleaning.custom_locations
+            || settings.updates.community_cleaners != self.settings.updates.community_cleaners;
+        if rebuild {
+            if self.scanning.is_some() {
+                return Err("a scan is running".to_owned());
+            }
+            self.leave_flush()?;
+        }
         if let Some(dir) = &self.paths.config
             && let Err(error) = flushr_settings::save_settings_to(dir, &settings)
         {
             self.fail(format!("cannot save the settings: {error}"));
         }
         self.settings = settings;
-        Ok(())
+        if rebuild {
+            let (rules, catalog) = rules_and_catalog(&self.settings, self.paths.data.as_deref());
+            self.rules = Arc::new(rules);
+            self.catalog = catalog;
+        }
+        Ok(rebuild)
+    }
+
+    /// Adds a custom location (file or folder) and rebuilds the sources.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the path is not absolute or the sources cannot be rebuilt now.
+    pub fn add_location(&mut self, path: &str) -> Result<bool, String> {
+        let mut locations = self.settings.cleaning.custom_locations.clone();
+        locations.push(path.to_owned());
+        self.set_setting("cleaning.custom_locations", &toml_list(&locations))
+    }
+
+    /// Removes a custom location and rebuilds the sources.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the sources cannot be rebuilt now.
+    pub fn remove_location(&mut self, path: &str) -> Result<bool, String> {
+        let locations: Vec<String> = self
+            .settings
+            .cleaning
+            .custom_locations
+            .iter()
+            .filter(|known| !known.eq_ignore_ascii_case(path))
+            .cloned()
+            .collect();
+        self.set_setting("cleaning.custom_locations", &toml_list(&locations))
+    }
+
+    /// Keeps the cookies of `domain` (and its subdomains) through a flush.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the domain is not valid or the list cannot be saved.
+    pub fn add_site(&mut self, domain: &str) -> Result<(), String> {
+        let mut keep = self.keep_list();
+        keep.insert(domain).map_err(|error| error.to_string())?;
+        self.save_keep_list(&keep)
+    }
+
+    /// Stops keeping the cookies of `domain`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the list cannot be saved.
+    pub fn remove_site(&mut self, domain: &str) -> Result<(), String> {
+        let mut keep = self.keep_list();
+        keep.remove(domain);
+        self.save_keep_list(&keep)
+    }
+
+    /// The hosts found in browser cookie databases, marked when the keep list covers them.
+    #[must_use]
+    pub fn host_rows(&self) -> Vec<HostView> {
+        settings_view::host_rows(&self.hosts, &self.keep_list())
+    }
+
+    /// Stores the hosts found by [`settings_view::discover_hosts`].
+    pub fn set_hosts(&mut self, hosts: Hosts) {
+        self.hosts = hosts;
+    }
+
+    fn keep_list(&self) -> KeepList {
+        self.paths
+            .config
+            .as_deref()
+            .and_then(|dir| flushr_settings::load_keep_list_from(dir).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_keep_list(&mut self, keep: &KeepList) -> Result<(), String> {
+        match &self.paths.config {
+            Some(dir) => flushr_settings::save_keep_list_to(dir, keep)
+                .map_err(|error| format!("cannot save the cookies to keep: {error}")),
+            None => Ok(()),
+        }
     }
 
     /// Starts a scan unless one is running.
@@ -466,6 +585,15 @@ impl State {
     }
 }
 
+/// A TOML array of strings: `["C:\\Logs", "D:\\obj"]`.
+fn toml_list(items: &[String]) -> String {
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|item| format!("\"{}\"", item.replace('\\', "\\\\").replace('"', "\\\"")))
+        .collect();
+    format!("[{}]", quoted.join(", "))
+}
+
 /// Shipped rules plus the *Custom* source and, when *Community cleaners* is on, the stored
 /// winapp2.ini; and the catalog over them.
 fn rules_and_catalog(settings: &Settings, data: Option<&Path>) -> (RuleSet, Catalog) {
@@ -576,6 +704,61 @@ mod tests {
         let mut state = state(dir.path());
         assert!(state.set_source("nope", true).is_err());
         assert!(state.set_option("google_chrome", "nope", true).is_err());
+    }
+
+    #[test]
+    fn settings_apply_save_and_reject_bad_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = state(dir.path());
+        assert!(!first.set_setting("cleaning.expert", "true").unwrap());
+        assert!(first.set_setting("cleaning.confirm", "maybe").is_err());
+        assert!(first.set_setting("nope.key", "1").is_err());
+        let again = state(dir.path());
+        assert!(again.settings_view().cleaning.expert);
+        assert_eq!(again.settings_view().cleaning.confirm, "hold");
+    }
+
+    #[test]
+    fn custom_locations_rebuild_the_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        assert!(state.rules().cleaner("custom").is_none());
+        let path = dir.path().join("obj").display().to_string();
+        assert!(state.add_location(&path).unwrap());
+        assert!(state.rules().cleaner("custom").is_some());
+        assert_eq!(state.settings_view().locations.len(), 1);
+        assert!(state.add_location("relative\\path").is_err());
+        assert!(state.remove_location(&path.to_uppercase()).unwrap());
+        assert!(state.rules().cleaner("custom").is_none());
+        assert_eq!(state.settings_view().locations.len(), 0);
+    }
+
+    #[test]
+    fn rebuilding_waits_for_a_running_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        state.begin_scan().unwrap();
+        let path = dir.path().join("obj").display().to_string();
+        assert!(state.add_location(&path).is_err());
+        assert!(state.set_setting("cleaning.expert", "true").is_ok());
+    }
+
+    #[test]
+    fn sites_are_kept_normalized_and_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = state(dir.path());
+        first.add_site("GitHub.com").unwrap();
+        first.add_site("https://proton.me").unwrap_err();
+        first.add_site("google.com").unwrap();
+        first.remove_site("google.com").unwrap();
+        let again = state(dir.path());
+        let sites: Vec<String> = again
+            .settings_view()
+            .sites
+            .into_iter()
+            .map(|site| site.domain)
+            .collect();
+        assert_eq!(sites, ["github.com"]);
     }
 
     #[test]

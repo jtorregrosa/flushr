@@ -74,6 +74,61 @@ export const commands = {
 	 *  Returns a message when the relaunch was refused or failed.
 	 */
 	restartElevated: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_elevated", undefined, options),
+	/**  Returns the Settings screen as of now. */
+	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("get_settings", undefined, options),
+	/**
+	 *  Changes one setting by key (for example `cleaning.expert`) and returns the new Settings
+	 *  screen. Changing the custom locations or the community cleaners rebuilds the sources and
+	 *  rescans.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the key or value is not valid, or the change cannot be made now.
+	 */
+	setSetting: (key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("set_setting", { key, value }, options),
+	/**
+	 *  Keeps the cookies of a site through flushes.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the domain is not valid or the list cannot be saved.
+	 */
+	addSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("add_site", { domain }, options),
+	/**
+	 *  Stops keeping the cookies of a site.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the list cannot be saved.
+	 */
+	removeSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("remove_site", { domain }, options),
+	/**  Lists the sites that have cookies in the browsers on this computer. */
+	listCookieHosts: (options?: InvokeOptions) => __TAURI_INVOKE<HostView[]>("list_cookie_hosts", undefined, options),
+	/**
+	 *  Adds a custom location (an absolute path) and rescans.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the path is not absolute or the sources cannot be rebuilt now.
+	 */
+	addLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("add_location", { path }, options),
+	/**
+	 *  Removes a custom location and rescans.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the sources cannot be rebuilt now.
+	 */
+	removeLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("remove_location", { path }, options),
+	/**
+	 *  Opens the system picker for a `folder` or a `file` and returns the chosen path, or `None`
+	 *  when it was closed without choosing.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when `kind` is neither `folder` nor `file`.
+	 */
+	pickLocation: (kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_location", { kind }, options),
 };
 
 /** Events */
@@ -83,6 +138,12 @@ export const events = {
 };
 
 /* Types */
+/**  Advanced settings as drawn. */
+export type AdvancedView = {
+	/**  Write detailed messages to the log. */
+	debugLog: boolean,
+};
+
 /**  Static information about the running build. */
 export type AppInfo = {
 	/**  Product name. */
@@ -182,6 +243,18 @@ export type CleanView_Serialize = {
 	progress: Progress | null,
 	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
 	flush: FlushView_Serialize | null,
+};
+
+/**  Cleaning settings as drawn. */
+export type CleaningView = {
+	/**  Hide sources of applications that are not installed. */
+	onlyInstalled: boolean,
+	/**  Quit after a flush finishes. */
+	closeAfterFlush: boolean,
+	/**  `hold` or `type`. */
+	confirm: string,
+	/**  Expert mode. */
+	expert: boolean,
 };
 
 /**  One receipt line of a flush. */
@@ -284,6 +357,36 @@ export type FlushView_Serialize = {
 	finishedAt: number | null,
 	/**  Retry action text, if a retry makes sense. */
 	retry: string | null,
+};
+
+/**  General settings as drawn. */
+export type GeneralView = {
+	/**  `system`, `paper` or `ink`. */
+	theme: string,
+	/**  `iec` or `si`. */
+	units: string,
+	/**  `auto` or `en`. */
+	language: string,
+	/**  Remember the window size and position. */
+	rememberWindow: boolean,
+};
+
+/**  A host found in a browser cookie database, for the site picker. */
+export type HostView = {
+	/**  The host name. */
+	host: string,
+	/**  Browsers that hold cookies for it. */
+	browsers: string[],
+	/**  Already covered by the keep list. */
+	kept: boolean,
+};
+
+/**  A folder or file flushr may delete. */
+export type LocationView = {
+	/**  The absolute path. */
+	path: string,
+	/**  `folder`, `file`, `missing` or `protected`. */
+	kind: string,
 };
 
 /**  A notice row above the source list. */
@@ -390,6 +493,30 @@ export type RiskView = {
 /**  Sent after each scanned option while a scan runs. */
 export type ScanProgress = Progress;
 
+/**  Everything the Settings screen draws. */
+export type SettingsView = {
+	/**  General section. */
+	general: GeneralView,
+	/**  Cleaning section. */
+	cleaning: CleaningView,
+	/**  Cookies to keep, sorted. */
+	sites: SiteView[],
+	/**  Custom locations in the order they were added. */
+	locations: LocationView[],
+	/**  Updates section. */
+	updates: UpdatesView,
+	/**  Advanced section. */
+	advanced: AdvancedView,
+};
+
+/**  A site whose cookies survive a flush. */
+export type SiteView = {
+	/**  The domain, which covers its subdomains. */
+	domain: string,
+	/**  Browsers that hold cookies for it, for example `Chrome · Firefox`; empty when unknown. */
+	note: string,
+};
+
 /**
  *  A size in bytes with its formatted forms.
  * 
@@ -465,6 +592,16 @@ export type StatusKind =
 "busy" | 
 /**  Something went wrong. */
 "error";
+
+/**  Update settings as drawn. */
+export type UpdatesView = {
+	/**  Look for new versions. */
+	check: boolean,
+	/**  Include beta releases. */
+	beta: boolean,
+	/**  Use the community cleaner rules (winapp2.ini). */
+	communityCleaners: boolean,
+};
 
 /**  Sent whenever the view changes outside a command call (for example, a scan finished). */
 export type ViewChanged = ViewChanged_Serialize | ViewChanged_Deserialize;

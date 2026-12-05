@@ -8,6 +8,7 @@
 pub mod commands;
 pub mod flush;
 pub mod scan;
+pub mod settings_view;
 pub mod state;
 pub mod view;
 
@@ -33,6 +34,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::set_option,
             commands::set_theme,
             commands::restart_elevated,
+            commands::get_settings,
+            commands::set_setting,
+            commands::add_site,
+            commands::remove_site,
+            commands::list_cookie_hosts,
+            commands::add_location,
+            commands::remove_location,
+            commands::pick_location,
         ])
         .events(collect_events![
             commands::ScanProgress,
@@ -68,6 +77,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             let elevated = flushr_clean::os::elevation::is_elevated().unwrap_or(false);
