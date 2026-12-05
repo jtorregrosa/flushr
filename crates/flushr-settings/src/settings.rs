@@ -43,6 +43,10 @@ pub struct General {
     pub language: Language,
     /// Reopen the window where it was.
     pub remember_window: bool,
+    /// The first-run questions were answered or skipped.
+    pub first_run_done: bool,
+    /// Source id of the browser used most (listed first); empty for none.
+    pub main_browser: String,
 }
 
 impl Default for General {
@@ -52,6 +56,8 @@ impl Default for General {
             units: Units::Iec,
             language: Language::Auto,
             remember_window: true,
+            first_run_done: false,
+            main_browser: String::new(),
         }
     }
 }
@@ -455,7 +461,9 @@ mod tests {
         assert_eq!(
             shown(&Settings::default()),
             [
+                "general.first_run_done = false",
                 "general.language = \"auto\"",
+                "general.main_browser = \"\"",
                 "general.remember_window = true",
                 "general.theme = \"system\"",
                 "general.units = \"iec\"",
