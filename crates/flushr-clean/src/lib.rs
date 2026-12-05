@@ -35,6 +35,7 @@
 //! assert_eq!(result.deleted(), 0);
 //! ```
 
+mod app_data;
 mod cookie;
 mod execute;
 mod native;

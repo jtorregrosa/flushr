@@ -242,7 +242,21 @@ pub enum ActionKind {
     MozillaFavicons,
     /// Clear Firefox URL history.
     MozillaUrlHistory,
-    /// A flushr-only Windows operation that has no path (Recycle Bin, DNS cache, clipboard).
+    /// Remove keys from a JSON file (`json`).
+    Json {
+        /// Slash-separated key path; `*` matches every key at its level.
+        address: String,
+    },
+    /// Remove a section, or one parameter of it, from an INI file (`ini`).
+    Ini {
+        /// Section name, matched exactly.
+        section: String,
+        /// Parameter name, matched case-insensitively. `None` removes the whole section.
+        parameter: Option<String>,
+    },
+    /// Remove the history entries from a LibreOffice/OpenOffice `registrymodifications.xcu`.
+    OfficeRegistryModifications,
+    /// A Windows operation that has no path (Recycle Bin, DNS cache, clipboard, shell refresh).
     Native(NativeCommand),
     /// A CleanerML command flushr does not run (yet). The option says so in the UI.
     Unsupported {
@@ -251,8 +265,8 @@ pub enum ActionKind {
     },
 }
 
-/// A flushr-only operation implemented natively on Windows. Only flushr-authored rules use
-/// these commands; they take neither `search` nor `path`.
+/// An operation implemented natively on Windows. Commands take neither `search` nor `path`;
+/// all but `win.shell.change.notify` are flushr-only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NativeCommand {
     /// Empty the Recycle Bin of every drive (`flushr.recycle_bin`).
@@ -261,11 +275,18 @@ pub enum NativeCommand {
     DnsCache,
     /// Empty the clipboard (`flushr.clipboard`).
     Clipboard,
+    /// Tell Explorer that associations changed so it refreshes (`win.shell.change.notify`).
+    ShellChangeNotify,
 }
 
 impl NativeCommand {
     /// Every native command.
-    pub const ALL: [Self; 3] = [Self::RecycleBin, Self::DnsCache, Self::Clipboard];
+    pub const ALL: [Self; 4] = [
+        Self::RecycleBin,
+        Self::DnsCache,
+        Self::Clipboard,
+        Self::ShellChangeNotify,
+    ];
 
     /// The rule command, e.g. `flushr.recycle_bin`.
     #[must_use]
@@ -274,6 +295,7 @@ impl NativeCommand {
             Self::RecycleBin => "flushr.recycle_bin",
             Self::DnsCache => "flushr.dns_cache",
             Self::Clipboard => "flushr.clipboard",
+            Self::ShellChangeNotify => "win.shell.change.notify",
         }
     }
 
@@ -293,32 +315,68 @@ pub const UNSUPPORTED_COMMANDS: &[&str] = &[
     "apt.clean",
     "dnf.autoremove",
     "dnf.clean_all",
-    "ini",
     "journald.clean",
-    "json",
     "macos.orphaned_framework_versions",
-    "office_registrymodifications",
     "pacman.cache",
     "process",
     "process.terminate",
     "shred",
     "snap.disabled",
     "truncate",
-    "win.shell.change.notify",
     "yum.clean_all",
 ];
 
+/// The action attributes some commands take.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CommandAttrs<'a> {
+    /// `name` (`winreg` value name).
+    pub name: Option<&'a str>,
+    /// `address` (`json` key path).
+    pub address: Option<&'a str>,
+    /// `section` (`ini`).
+    pub section: Option<&'a str>,
+    /// `parameter` (`ini`).
+    pub parameter: Option<&'a str>,
+}
+
+/// Why a command could not be mapped to an action kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandError {
+    /// CleanerML does not define the command.
+    Unknown,
+    /// The command needs this attribute.
+    MissingAttribute(&'static str),
+}
+
 impl ActionKind {
-    /// Maps a CleanerML `command` to an action kind. `name` is the action's `name` attribute
-    /// (used by `winreg`). Returns `None` for a command CleanerML does not define.
-    #[must_use]
-    pub fn from_command(command: &str, name: Option<&str>) -> Option<Self> {
-        Some(match command {
+    /// Maps a CleanerML `command` and its attributes to an action kind.
+    ///
+    /// # Errors
+    /// [`CommandError::Unknown`] for a command CleanerML does not define, and
+    /// [`CommandError::MissingAttribute`] when `json` lacks `address` or `ini` lacks `section`.
+    pub fn from_command(command: &str, attrs: CommandAttrs<'_>) -> Result<Self, CommandError> {
+        Ok(match command {
             "delete" => Self::Delete,
             "sqlite.vacuum" => Self::SqliteVacuum,
             "winreg" => Self::WinReg {
-                name: name.map(str::to_owned),
+                name: attrs.name.map(str::to_owned),
             },
+            "json" => Self::Json {
+                address: attrs
+                    .address
+                    .filter(|a| !a.trim().is_empty())
+                    .ok_or(CommandError::MissingAttribute("address"))?
+                    .to_owned(),
+            },
+            "ini" => Self::Ini {
+                section: attrs
+                    .section
+                    .filter(|s| !s.is_empty())
+                    .ok_or(CommandError::MissingAttribute("section"))?
+                    .to_owned(),
+                parameter: attrs.parameter.filter(|p| !p.is_empty()).map(str::to_owned),
+            },
+            "office_registrymodifications" => Self::OfficeRegistryModifications,
             "cookie" => Self::Cookie,
             "chrome.autofill" => Self::ChromeAutofill,
             "chrome.databases_db" => Self::ChromeDatabasesDb,
@@ -330,7 +388,7 @@ impl ActionKind {
             c if UNSUPPORTED_COMMANDS.contains(&c) => Self::Unsupported {
                 command: c.to_owned(),
             },
-            c => Self::Native(NativeCommand::from_command(c)?),
+            c => Self::Native(NativeCommand::from_command(c).ok_or(CommandError::Unknown)?),
         })
     }
 
@@ -349,6 +407,9 @@ impl ActionKind {
             Self::ChromeKeywords => "chrome.keywords",
             Self::MozillaFavicons => "mozilla.favicons",
             Self::MozillaUrlHistory => "mozilla.url.history",
+            Self::Json { .. } => "json",
+            Self::Ini { .. } => "ini",
+            Self::OfficeRegistryModifications => "office_registrymodifications",
             Self::Native(native) => native.command(),
             Self::Unsupported { command } => command,
         }
@@ -485,7 +546,10 @@ pub enum RunningDetector {
 
 #[cfg(test)]
 mod tests {
-    use super::{ActionKind, Cleaner, CleanerId, Pattern, RuleSet, Search};
+    use super::{
+        ActionKind, Cleaner, CleanerId, CommandAttrs, CommandError, NativeCommand, Pattern,
+        RuleSet, Search,
+    };
 
     fn cleaner(id: &str) -> Cleaner {
         Cleaner {
@@ -519,13 +583,63 @@ mod tests {
 
     #[test]
     fn winreg_keeps_value_name() {
+        let attrs = CommandAttrs {
+            name: Some("Foo"),
+            ..CommandAttrs::default()
+        };
         assert_eq!(
-            ActionKind::from_command("winreg", Some("Foo")),
-            Some(ActionKind::WinReg {
+            ActionKind::from_command("winreg", attrs),
+            Ok(ActionKind::WinReg {
                 name: Some("Foo".into())
             })
         );
-        assert_eq!(ActionKind::from_command("format_disk", None), None);
+        assert_eq!(
+            ActionKind::from_command("format_disk", CommandAttrs::default()),
+            Err(CommandError::Unknown)
+        );
+    }
+
+    #[test]
+    fn app_data_commands_keep_their_parameters() {
+        let json = CommandAttrs {
+            address: Some("net/http_server_properties/servers"),
+            ..CommandAttrs::default()
+        };
+        assert_eq!(
+            ActionKind::from_command("json", json),
+            Ok(ActionKind::Json {
+                address: "net/http_server_properties/servers".into()
+            })
+        );
+        let ini = CommandAttrs {
+            section: Some("RecentsMRL"),
+            ..CommandAttrs::default()
+        };
+        assert_eq!(
+            ActionKind::from_command("ini", ini),
+            Ok(ActionKind::Ini {
+                section: "RecentsMRL".into(),
+                parameter: None
+            })
+        );
+        assert_eq!(
+            ActionKind::from_command("json", CommandAttrs::default()),
+            Err(CommandError::MissingAttribute("address"))
+        );
+        assert_eq!(
+            ActionKind::from_command("ini", CommandAttrs::default()),
+            Err(CommandError::MissingAttribute("section"))
+        );
+        assert_eq!(
+            ActionKind::from_command("win.shell.change.notify", CommandAttrs::default()),
+            Ok(ActionKind::Native(NativeCommand::ShellChangeNotify))
+        );
+        assert_eq!(
+            ActionKind::from_command("process.terminate", CommandAttrs::default()),
+            Ok(ActionKind::Unsupported {
+                command: "process.terminate".into()
+            })
+        );
     }
 
     #[test]

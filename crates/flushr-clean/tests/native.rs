@@ -25,7 +25,9 @@ impl NativeProbe for FakeProbe {
     fn probe(&self, command: NativeCommand) -> io::Result<Option<u64>> {
         Ok(Some(match command {
             NativeCommand::RecycleBin => 5_000,
-            NativeCommand::DnsCache | NativeCommand::Clipboard => 0,
+            NativeCommand::DnsCache
+            | NativeCommand::Clipboard
+            | NativeCommand::ShellChangeNotify => 0,
         }))
     }
 }

@@ -15,6 +15,7 @@ use flushr_core::cookies::KeepList;
 
 use flushr_core::rules::NativeCommand;
 
+use crate::app_data;
 use crate::cookie::{self, CookieError};
 use crate::native::NativeOps;
 use crate::plan::{DeletionPlan, PlannedOption, refusal};
@@ -306,12 +307,45 @@ fn run_path(
         (Operation::Modify { command }, ItemKind::File) if command == "sqlite.vacuum" => {
             vacuum(path, mode)
         }
+        (Operation::Modify { command }, ItemKind::File)
+            if app_data::RowCleaner::from_command(command).is_some() =>
+        {
+            match app_data::RowCleaner::from_command(command) {
+                Some(cleaner) => {
+                    edit_outcome(app_data::clean_rows(path, cleaner, mode == Mode::DryRun))
+                }
+                None => Outcome::Skipped(SkipReason::Unavailable {
+                    command: command.clone(),
+                }),
+            }
+        }
         (Operation::Modify { command }, _) => Outcome::Skipped(SkipReason::Unavailable {
             command: command.clone(),
         }),
-        (Operation::Delete, ItemKind::RegistryKey | ItemKind::RegistryValue | ItemKind::Native) => {
+        (Operation::Edit(edit), ItemKind::File) => {
+            edit_outcome(app_data::edit_file(path, edit, mode == Mode::DryRun))
+        }
+        (
+            Operation::Edit(_),
+            ItemKind::Dir
+            | ItemKind::Link
+            | ItemKind::RegistryKey
+            | ItemKind::RegistryValue
+            | ItemKind::Native,
+        )
+        | (Operation::Delete, ItemKind::RegistryKey | ItemKind::RegistryValue | ItemKind::Native) => {
             Outcome::Skipped(SkipReason::Changed)
         }
+    }
+}
+
+fn edit_outcome(result: Result<u64, app_data::EditError>) -> Outcome {
+    match result {
+        Ok(freed) => Outcome::Done { freed },
+        Err(app_data::EditError::Unrecognized) => Outcome::Skipped(SkipReason::Unrecognized),
+        Err(app_data::EditError::Busy) => Outcome::Skipped(SkipReason::InUse),
+        Err(app_data::EditError::Io(error)) => io_outcome(&error),
+        Err(app_data::EditError::Sqlite(message)) => Outcome::Failed(FailReason::Io { message }),
     }
 }
 

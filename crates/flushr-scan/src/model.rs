@@ -184,6 +184,52 @@ pub enum Operation {
         /// The CleanerML command, e.g. `sqlite.vacuum`.
         command: String,
     },
+    /// Edit an application data file in place, removing only what the action names.
+    Edit(Edit),
+}
+
+/// An in-place edit of an application data file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "edit", rename_all = "camelCase")]
+pub enum Edit {
+    /// Remove the JSON keys at `address` (`/`-separated, `*` matches every key).
+    Json {
+        /// Key path inside the document.
+        address: String,
+    },
+    /// Remove an INI section, or one parameter of it.
+    Ini {
+        /// Section name, matched exactly.
+        section: String,
+        /// Parameter to remove; the whole section when absent.
+        parameter: Option<String>,
+    },
+    /// Remove the history entries of a LibreOffice/OpenOffice `registrymodifications.xcu`.
+    OfficeRegistryModifications,
+}
+
+impl Edit {
+    /// The CleanerML command behind this edit.
+    #[must_use]
+    pub fn command(&self) -> &'static str {
+        match self {
+            Self::Json { .. } => "json",
+            Self::Ini { .. } => "ini",
+            Self::OfficeRegistryModifications => "office_registrymodifications",
+        }
+    }
+}
+
+impl Operation {
+    /// The CleanerML command behind a modify or edit operation.
+    #[must_use]
+    pub fn command(&self) -> Option<&str> {
+        match self {
+            Self::Delete => None,
+            Self::Modify { command } => Some(command),
+            Self::Edit(edit) => Some(edit.command()),
+        }
+    }
 }
 
 /// A problem met while scanning.

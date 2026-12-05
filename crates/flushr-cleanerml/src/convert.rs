@@ -8,8 +8,9 @@
 use std::collections::HashSet;
 
 use flushr_core::rules::{
-    Action, ActionKind, BUILTIN_VARS, Cleaner, CleanerId, CleanerOption, EntryKind, Filter,
-    OptionId, PathTemplate, Pattern, RunningDetector, Search, Var, VarValue, os_matches_windows,
+    Action, ActionKind, BUILTIN_VARS, Cleaner, CleanerId, CleanerOption, CommandAttrs,
+    CommandError, EntryKind, Filter, OptionId, PathTemplate, Pattern, RunningDetector, Search, Var,
+    VarValue, os_matches_windows,
 };
 
 use crate::report::{IssueReason, RuleIssue};
@@ -328,13 +329,20 @@ fn option(elem: &Elem, declared: &HashSet<&str>) -> Checked<Option<CleanerOption
 
 fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
     let command = required_attr(elem, "command")?;
-    let kind = ActionKind::from_command(command, elem.attr("name")).ok_or_else(|| {
-        fault(
+    let attrs = CommandAttrs {
+        name: elem.attr("name"),
+        address: elem.attr("address"),
+        section: elem.attr("section"),
+        parameter: elem.attr("parameter"),
+    };
+    let kind = ActionKind::from_command(command, attrs).map_err(|error| match error {
+        CommandError::Unknown => fault(
             elem,
             IssueReason::UnknownCommand {
                 command: command.to_owned(),
             },
-        )
+        ),
+        CommandError::MissingAttribute(attribute) => missing_attr(elem, attribute),
     })?;
     let unsupported = matches!(kind, ActionKind::Unsupported { .. });
     if matches!(kind, ActionKind::Native(_)) {

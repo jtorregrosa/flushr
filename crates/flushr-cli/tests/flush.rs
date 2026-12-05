@@ -42,7 +42,11 @@ fn dry_run_reports_without_deleting() {
 
 #[test]
 fn unknown_or_unsupported_options_exit_with_2() {
-    for option in ["windows_explorer/nope", "google_chrome/cache", "nope"] {
+    for option in [
+        "windows_explorer/nope",
+        "windows_explorer/thumbnails",
+        "nope",
+    ] {
         let output = flushr(&["flush", "--dry-run", "--option", option]);
         assert_eq!(output.status.code(), Some(2), "{option}");
     }

@@ -14,7 +14,7 @@ use crate::env::Environment;
 use crate::expand::{VarValues, expand, expand_text, normalize};
 use crate::filter::{Excluded, excluded, keep};
 use crate::model::{
-    CancelToken, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
+    CancelToken, Edit, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
     ScanReport, ScanRequest, Target,
 };
 use crate::native::NativeProbe;
@@ -329,6 +329,16 @@ impl<'r> Scanner<'r> {
         }
         let operation = match &action.kind {
             ActionKind::Delete | ActionKind::WinReg { .. } => Operation::Delete,
+            ActionKind::Json { address } => Operation::Edit(Edit::Json {
+                address: address.clone(),
+            }),
+            ActionKind::Ini { section, parameter } => Operation::Edit(Edit::Ini {
+                section: section.clone(),
+                parameter: parameter.clone(),
+            }),
+            ActionKind::OfficeRegistryModifications => {
+                Operation::Edit(Edit::OfficeRegistryModifications)
+            }
             other => Operation::Modify {
                 command: other.command().to_owned(),
             },
@@ -500,7 +510,15 @@ struct Collector {
 impl Collector {
     fn push(&mut self, item: Item) {
         let key = match &item.target {
-            Target::Path { path } => normalize(&path.to_string_lossy()).to_lowercase(),
+            Target::Path { path } => {
+                let path = normalize(&path.to_string_lossy()).to_lowercase();
+                match &item.operation {
+                    // Several edits or row cleaners of one file are distinct items.
+                    Operation::Edit(edit) => format!("{path}\u{0}{edit:?}"),
+                    Operation::Modify { command } => format!("{path}\u{0}{command}"),
+                    Operation::Delete => path,
+                }
+            }
             Target::Registry { key, value } => {
                 format!("{key}\u{0}{}", value.as_deref().unwrap_or("\u{1}")).to_lowercase()
             }

@@ -64,7 +64,13 @@ fn chrome_is_a_browser_with_risky_options_off() {
         option(&json, "google_chrome", "crash_reports")["defaultOn"],
         true
     );
-    assert_eq!(option(&json, "google_chrome", "cache")["supported"], false);
+    let cache = option(&json, "google_chrome", "cache");
+    assert_eq!(cache["supported"], true);
+    assert_eq!(cache["defaultOn"], true);
+    assert_eq!(
+        option(&json, "windows_explorer", "thumbnails")["supported"],
+        false
+    );
 }
 
 #[test]
