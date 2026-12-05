@@ -88,6 +88,9 @@ Each section holds the Paper frame (left) and the Ink frame (right, Theme mode I
 | Done | `12:7071` | `2:1181` | `11:3337` |
 | Error | `12:7072` | `12:5396` | `12:6730` |
 | Settings | `12:7073` | `7:2120` | `8:2572` |
+| First run | `30:2940` | `30:2630` | `30:2968` |
+
+First run is the Scanning frame with the source list replaced by three `SettingRow` instances (`question/browser` with a Select, `question/sessions` with a 2-way Segmented Yes/No, `question/expert` with a Toggle) and the hero eyebrow `First run`.
 
 ## Build notes (things that bit us)
 
