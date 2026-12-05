@@ -26,7 +26,22 @@ into the same `flushr_core::rules` model as the shipped CleanerML rules.
 | `DetectOS` | entry not loaded outside its Windows range |
 | `Warning` | option warning (shown as an `IRREVERSIBLE` caution tag) |
 
-Inspect a downloaded file with the CLI:
+## Download and storage
+
+`fetch` downloads the file over HTTPS only (plain HTTP is accepted for loopback test servers),
+with a 30 s timeout, at most 3 redirects and the 16 MiB cap. `update` stores the text only when
+it parses as winapp2 with at least one source; a failed or invalid download keeps the previous
+copy. `store` keeps `community\Winapp2.ini` plus `community\winapp2.json` (version, download
+time, URL, size) in the app data folder (`FLUSHR_DATA_DIR` overrides it); a newer-file check is
+due after 7 days.
+
+```powershell
+cargo run -p flushr-cli -- community update
+cargo run -p flushr-cli -- community --json
+cargo run -p flushr-cli -- settings set updates.community_cleaners true
+```
+
+Inspect any local file with the CLI:
 
 ```powershell
 cargo run -p flushr-cli -- catalog --winapp2 path\to\Winapp2.ini

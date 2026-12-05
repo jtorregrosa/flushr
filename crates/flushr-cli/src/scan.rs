@@ -51,6 +51,8 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
         };
         rule_issues = winapp2::issue_messages(&community);
         rules.merge(community.rules);
+    } else if let Some(community) = winapp2::stored(&settings, &rules) {
+        rules.merge(community.rules);
     }
     let selection = match selection(&rules, &args.cleaners) {
         Ok(selection) => selection,

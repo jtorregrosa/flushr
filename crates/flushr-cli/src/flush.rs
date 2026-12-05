@@ -50,9 +50,13 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         return Ok(ExitCode::from(2));
     }
     let settings = crate::settings::current();
-    let rules = context::rules(&settings);
+    let mut rules = context::rules(&settings);
     let data = CatalogData::embedded().map_err(io::Error::other)?;
-    let (catalog, _) = Catalog::build(&rules, &data);
+    let (mut catalog, _) = Catalog::build(&rules, &data);
+    if let Some(community) = crate::winapp2::stored(&settings, &rules) {
+        catalog.add_community(&community.rules, &community.categories);
+        rules.merge(community.rules);
+    }
     let picked = selection(&catalog, &args.cleaners, &args.options).and_then(|refs| {
         require_expert(&catalog, &args.cleaners, &refs, settings.cleaning.expert).map(|()| refs)
     });

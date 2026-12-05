@@ -1,9 +1,11 @@
 //! `--winapp2 <FILE>`: load community rules from a winapp2.ini file on disk.
 
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::Path;
 
 use flushr_core::rules::RuleSet;
+use flushr_settings::Settings;
 use flushr_winapp2::Community;
 
 /// Reads and loads the file against the shipped rules.
@@ -15,6 +17,41 @@ pub(crate) fn read(path: &Path, shipped: &RuleSet) -> Result<Community, String> 
     let text = std::str::from_utf8(&bytes)
         .map_err(|e| format!("cannot read {}: not UTF-8 text ({e})", path.display()))?;
     Ok(flushr_winapp2::load(text, shipped))
+}
+
+/// The stored winapp2.ini, loaded against `shipped`, when *Community cleaners* is on.
+///
+/// Never fails: a missing data folder or file means no community sources, a damaged
+/// file or problems inside it become a warning on standard error.
+pub(crate) fn stored(settings: &Settings, shipped: &RuleSet) -> Option<Community> {
+    if !settings.updates.community_cleaners {
+        return None;
+    }
+    let dir = flushr_settings::data_dir()
+        .ok()?
+        .join(flushr_winapp2::store::DIR);
+    let stored = match flushr_winapp2::store::read(&dir) {
+        Ok(stored) => stored?,
+        Err(error) => {
+            warn(&format!(
+                "warning: cannot use the stored winapp2.ini: {error}"
+            ));
+            return None;
+        }
+    };
+    let community = flushr_winapp2::load(&stored.text, shipped);
+    if !community.issues.is_empty() {
+        warn(&format!(
+            "warning: {} problems in the stored winapp2.ini (run flushr catalog --winapp2 {} to list them)",
+            community.issues.len(),
+            dir.join(flushr_winapp2::store::INI_FILE).display()
+        ));
+    }
+    Some(community)
+}
+
+fn warn(message: &str) {
+    let _ = writeln!(io::stderr().lock(), "{message}");
 }
 
 /// The file's issues, formatted as `winapp2.ini:<line> [<entry>]: <reason>`.

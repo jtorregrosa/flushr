@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 /// File name of the stored winapp2.ini.
 pub const INI_FILE: &str = "Winapp2.ini";
 
+/// The folder, inside the app data folder, that holds the stored file.
+pub const DIR: &str = "community";
+
 /// File name of the metadata stored next to it.
 pub const META_FILE: &str = "winapp2.json";
 

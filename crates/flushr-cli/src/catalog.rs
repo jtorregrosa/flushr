@@ -54,6 +54,9 @@ pub(crate) fn run(args: &CatalogArgs) -> io::Result<ExitCode> {
         catalog.add_community(&community.rules, &community.categories);
         messages.extend(winapp2::issue_messages(&community));
         skipped = Some(community.skipped);
+    } else if let Some(community) = winapp2::stored(&settings, &rules) {
+        catalog.add_community(&community.rules, &community.categories);
+        skipped = Some(community.skipped);
     }
 
     let out = if args.json {

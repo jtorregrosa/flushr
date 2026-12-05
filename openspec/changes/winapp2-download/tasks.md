@@ -7,11 +7,11 @@
 
 ## 2. Command line
 
-- [ ] 2.1 `context::community` loading the stored file when the setting is on; scan, catalog and flush use it; `--winapp2` overrides; warning on stderr for issues
-- [ ] 2.2 `flushr community [status] [--json]`, `update [--url]`, `remove`; integration tests with `FLUSHR_CONFIG_DIR`/`FLUSHR_DATA_DIR` and a loopback server
-- [ ] 2.3 Docs: README, architecture.md, crate README, ADR 0004 note on download
+- [x] 2.1 `context::community` loading the stored file when the setting is on; scan, catalog and flush use it; `--winapp2` overrides; warning on stderr for issues
+- [x] 2.2 `flushr community [status] [--json]`, `update [--url]`, `remove`; integration tests with `FLUSHR_CONFIG_DIR`/`FLUSHR_DATA_DIR` and a loopback server
+- [x] 2.3 Docs: README, architecture.md, crate README, ADR 0004 note on download
 
 ## 3. Verify
 
-- [ ] 3.1 `pwsh scripts/ci.ps1` green (cargo deny accepts the new dependencies)
-- [ ] 3.2 One real `flushr community update` against upstream recorded in the PR
+- [x] 3.1 `pwsh scripts/ci.ps1` green (cargo deny accepts the new dependencies)
+- [x] 3.2 One real `flushr community update` against upstream recorded in the PR
