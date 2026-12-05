@@ -16,6 +16,8 @@ node_modules/
 /coverage/
 /playwright-report/
 /test-results/
+/ui/playwright-report/
+/ui/test-results/
 
 # Environment
 .env

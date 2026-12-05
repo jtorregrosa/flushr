@@ -6,13 +6,33 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod scan;
+pub mod state;
+pub mod view;
 
 use tauri::Manager;
-use tauri_specta::{Builder, collect_commands};
+use tauri_specta::{Builder, collect_commands, collect_events};
+
+use crate::commands::AppState;
+use crate::state::{Paths, State};
 
 /// Builds the typed IPC surface shared by the app and the bindings exporter.
 pub fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![commands::app_info])
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![
+            commands::app_info,
+            commands::get_view,
+            commands::start_scan,
+            commands::cancel_scan,
+            commands::set_source,
+            commands::set_option,
+            commands::set_theme,
+            commands::restart_elevated,
+        ])
+        .events(collect_events![
+            commands::ScanProgress,
+            commands::ViewChanged
+        ])
 }
 
 /// Starts the desktop app.
@@ -45,7 +65,11 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            let elevated = flushr_clean::os::elevation::is_elevated().unwrap_or(false);
+            app.manage(AppState::new(State::load(Paths::from_system(), elevated)));
             builder.mount_events(app);
+            // The Clean view measures as soon as it opens.
+            commands::spawn_scan(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

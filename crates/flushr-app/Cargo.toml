@@ -21,6 +21,13 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
+crossbeam-channel.workspace = true
+flushr-clean.workspace = true
+flushr-cleanerml.workspace = true
+flushr-core.workspace = true
+flushr-scan.workspace = true
+flushr-settings.workspace = true
+flushr-winapp2.workspace = true
 serde.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
@@ -30,6 +37,9 @@ tauri-plugin-window-state.workspace = true
 tauri-specta.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

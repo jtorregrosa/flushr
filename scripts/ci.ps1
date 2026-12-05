@@ -1,5 +1,5 @@
 # Runs the same gates as .github/workflows/ci.yml, locally. Stops at the first failure.
-# Usage: pwsh scripts/ci.ps1 [-Quick]   (-Quick skips cargo deny and the UI build)
+# Usage: pwsh scripts/ci.ps1 [-Quick]   (-Quick skips cargo deny, the UI build and the e2e run)
 param([switch]$Quick)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -22,5 +22,6 @@ if (-not $Quick) { Step 'cargo deny' { cargo deny check } }
 Step 'UI lint' { pnpm lint }
 Step 'UI check' { pnpm check }
 Step 'UI tests' { pnpm test }
+if (-not $Quick) { Step 'UI e2e' { pnpm --filter flushr-ui test:e2e } }
 Step 'typos' { typos }
 Write-Host 'All gates passed.' -ForegroundColor Green

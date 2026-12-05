@@ -1,47 +1,143 @@
 <script lang="ts">
-  import { isTauri } from '@tauri-apps/api/core';
-  import { commands } from './lib/bindings';
+  import { onMount } from 'svelte';
+  import { defaultApi } from './lib/api';
+  import Hero from './lib/components/Hero.svelte';
+  import NoticeRow from './lib/components/NoticeRow.svelte';
+  import Receipt from './lib/components/Receipt.svelte';
+  import SourceList from './lib/components/SourceList.svelte';
+  import StatusBar from './lib/components/StatusBar.svelte';
+  import Topbar from './lib/components/Topbar.svelte';
+  import { ViewStore } from './lib/view.svelte';
 
-  // Outside Tauri (plain `vite` in a browser) there is no IPC; show a placeholder.
-  const info = isTauri() ? commands.appInfo() : Promise.resolve({ name: 'flushr', version: 'dev' });
+  const store = new ViewStore(defaultApi());
+  const view = $derived(store.view);
+
+  onMount(() => {
+    void store.start();
+    return () => store.stop();
+  });
+
+  /** The flush flow arrives with #10; for now the intent is announced as an event. */
+  function requestFlush(mode: 'flush' | 'dry'): void {
+    if (!store.canFlush) return;
+    window.dispatchEvent(new CustomEvent('flush-request', { detail: { mode } }));
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      requestFlush(event.shiftKey ? 'dry' : 'flush');
+      return;
+    }
+    if (event.key === 'Escape' && store.view?.state === 'scanning') {
+      event.preventDefault();
+      void store.cancelScan();
+    }
+  }
 </script>
 
-<main class="shell">
-  <header class="topbar">
-    <span class="t-brand">flushr</span>
-  </header>
-  <section class="body">
-    {#await info then app}
-      <p class="t-caption meta">{app.name} {app.version}</p>
-    {/await}
-    <p class="t-body">Workspace ready. The Clean view lands with the clean-view change.</p>
-  </section>
-</main>
+<svelte:window {onkeydown} />
+
+<div class="shell">
+  <Topbar />
+
+  {#if view}
+    <div class="body">
+      <main class="main">
+        <Hero {view} />
+
+        {#each view.notices as notice, index (notice.kind + index)}
+          <NoticeRow {notice} onaction={() => void store.restartElevated()} />
+        {/each}
+
+        {#if store.error}
+          <p class="error t-body" role="alert">{store.error}</p>
+        {/if}
+
+        <SourceList
+          {view}
+          expanded={store.expanded}
+          ontoggleSource={(source, on) => void store.setSource(source, on)}
+          ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
+          onexpand={(source) => store.toggleExpanded(source)}
+          onrescan={() => void store.rescan()}
+        />
+      </main>
+
+      <Receipt {view} onflush={() => requestFlush('flush')} />
+    </div>
+
+    <StatusBar
+      status={view.status}
+      units={view.units}
+      theme={view.theme}
+      oncycle={() => void store.cycleTheme()}
+    />
+  {:else}
+    <div class="body">
+      <main class="main">
+        <p class="starting t-body">
+          {store.error ? `Could not start: ${store.error}` : 'Measuring what can go…'}
+        </p>
+      </main>
+    </div>
+    <StatusBar />
+  {/if}
+</div>
 
 <style>
   .shell {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
     background: var(--bg-base);
     color: var(--text-primary);
   }
 
-  .topbar {
-    display: flex;
-    align-items: center;
-    padding: var(--space-16) var(--space-24);
-    border-bottom: 1px solid var(--line-hair);
-  }
-
   .body {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    padding: var(--space-24);
+    flex: 1;
+    min-height: 0;
   }
 
-  .meta {
+  .main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  .starting {
+    margin: 0;
+    padding: var(--space-32);
     color: var(--text-secondary);
+  }
+
+  .error {
+    margin: 0 var(--space-16);
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--risk-danger);
+    border-radius: var(--radius-control);
+    color: var(--risk-danger);
+  }
+
+  @media (max-width: 960px) {
+    .shell {
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+
+    .body {
+      flex-direction: column;
+      overflow: visible;
+    }
+
+    .main {
+      overflow: visible;
+    }
   }
 </style>

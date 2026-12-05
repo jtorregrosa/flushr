@@ -1184,6 +1184,13 @@ dependencies = [
 name = "flushr-app"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
+ "flushr-clean",
+ "flushr-cleanerml",
+ "flushr-core",
+ "flushr-scan",
+ "flushr-settings",
+ "flushr-winapp2",
  "serde",
  "specta",
  "specta-typescript",
@@ -1192,6 +1199,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tauri-specta",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]

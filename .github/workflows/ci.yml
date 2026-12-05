@@ -80,6 +80,10 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm --filter flushr-ui build
+      - name: Install Playwright browser
+        run: pnpm --filter flushr-ui exec playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: pnpm --filter flushr-ui test:e2e
 
   typos:
     name: Spelling
