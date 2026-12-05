@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import type { Api, CleanView, HostView, Progress, SettingsView, Theme } from './api';
 
 const THEMES: Theme[] = ['system', 'paper', 'ink'];
@@ -16,6 +17,8 @@ export class ViewStore {
   /** The site picker is open; `hosts` is `null` while it loads. */
   picking = $state(false);
   hosts = $state<HostView[] | null>(null);
+  /** The command palette is open. */
+  palette = $state(false);
 
   readonly #api: Api;
   #unlisten: (() => void)[] = [];
@@ -154,6 +157,28 @@ export class ViewStore {
   closePicker(): void {
     this.picking = false;
     this.hosts = null;
+  }
+
+  openPalette(): void {
+    this.palette = true;
+  }
+
+  closePalette(): void {
+    this.palette = false;
+  }
+
+  togglePalette(): void {
+    this.palette = !this.palette;
+  }
+
+  /** Shows a source on the Clean view: its row opens and takes focus. */
+  async reveal(sourceId: string): Promise<void> {
+    this.closeSettings();
+    this.expanded = sourceId;
+    await tick();
+    const row = document.getElementById(`row-source-${sourceId}`);
+    row?.focus();
+    row?.scrollIntoView?.({ block: 'nearest' });
   }
 
   /** Whether the receipt holds an irreversible item, which needs a deliberate confirmation. */
