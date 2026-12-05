@@ -12,7 +12,7 @@ use std::sync::Arc;
 use flushr_clean::Mode;
 use flushr_core::catalog::{Catalog, CatalogData, RiskLevel};
 use flushr_core::cookies::KeepList;
-use flushr_core::rules::{CleanerId, OptionId, RuleSet, custom_cleaner};
+use flushr_core::rules::{CleanerId, OptionId, RuleSet, Search, custom_cleaner};
 use flushr_scan::{CancelToken, OptionRef, ScanReport, ScanRequest, Selection};
 use flushr_settings::{Selections, Settings};
 
@@ -134,7 +134,7 @@ pub struct State {
     catalog: Catalog,
     settings: Settings,
     selections: Selections,
-    report: Option<ScanReport>,
+    report: Option<Arc<ScanReport>>,
     installed: Option<BTreeSet<CleanerId>>,
     scanning: Option<(CancelToken, LiveScan)>,
     scanned_ms: Option<u64>,
@@ -200,7 +200,7 @@ impl State {
             catalog: &self.catalog,
             selections: &self.selections,
             settings: &self.settings,
-            report: self.report.as_ref(),
+            report: self.report.as_deref(),
             installed: self.installed.as_ref(),
             scanning: self.scanning.as_ref().map(|(_, live)| &live.counts),
             scanned_ms: self.scanned_ms,
@@ -230,7 +230,7 @@ impl State {
     /// The latest finished scan.
     #[must_use]
     pub fn report(&self) -> Option<&ScanReport> {
-        self.report.as_ref()
+        self.report.as_deref()
     }
 
     /// The rules in use.
@@ -419,12 +419,7 @@ impl State {
         if self.scanning.is_some() || self.flushing() {
             return None;
         }
-        let total = self
-            .rules
-            .cleaners
-            .iter()
-            .map(|cleaner| cleaner.options.len())
-            .sum::<usize>();
+        let (selection, total) = self.scan_selection();
         let total = u32::try_from(total).unwrap_or(u32::MAX);
         let cancel = CancelToken::new();
         self.scanning = Some((cancel.clone(), LiveScan::new(total)));
@@ -432,12 +427,50 @@ impl State {
         Some(ScanJob {
             rules: Arc::clone(&self.rules),
             request: ScanRequest {
-                selection: Selection::All,
+                selection,
                 deep_roots: deep_roots(&self.settings),
             },
             cancel,
             total,
         })
+    }
+
+    /// What a scan measures, and how many options that is: every option except the deep
+    /// options the selections leave off (their source off, or the option off). Walking the
+    /// deep roots is most of a scan, so a deep option is measured only when it would be
+    /// flushed.
+    fn scan_selection(&self) -> (Selection, usize) {
+        let mut chosen = Vec::new();
+        let mut left_out = false;
+        for cleaner in &self.rules.cleaners {
+            let selection = self
+                .catalog
+                .source(cleaner.id.as_str())
+                .map(|source| (source, view::selection_of(source, &self.selections)));
+            for option in &cleaner.options {
+                let deep = option
+                    .actions
+                    .iter()
+                    .any(|action| action.search == Some(Search::Deep));
+                let off = selection.as_ref().is_none_or(|(source, selection)| {
+                    !source.is_on(selection) || !selection.selected.contains(&option.id)
+                });
+                if deep && off {
+                    left_out = true;
+                    continue;
+                }
+                chosen.push(OptionRef {
+                    cleaner: cleaner.id.clone(),
+                    option: Some(option.id.clone()),
+                });
+            }
+        }
+        let total = chosen.len();
+        if left_out {
+            (Selection::Only(chosen), total)
+        } else {
+            (Selection::All, total)
+        }
     }
 
     /// Records one step of the running scan; ignored when no scan runs.
@@ -483,7 +516,7 @@ impl State {
         {
             flush.left = Some(report.total_bytes().0);
         }
-        self.report = Some(report);
+        self.report = Some(Arc::new(report));
         self.scanned_ms = Some(elapsed_ms);
         self.scanned_at = Some(finished_at);
         self.running = running;
@@ -603,7 +636,7 @@ impl State {
         self.error = None;
         Ok(FlushJob {
             rules: Arc::clone(&self.rules),
-            report: report.clone(),
+            report: Arc::clone(report),
             selection: Selection::Only(chosen),
             mode: if dry_run { Mode::DryRun } else { Mode::Execute },
             cancel,
@@ -999,6 +1032,62 @@ mod tests {
         assert!(state.retry_flush(false).is_err());
         state.set_option("google_chrome", "cache", false).unwrap();
         assert_ne!(state.view().state, view::ViewState::Done);
+    }
+
+    #[test]
+    fn deep_options_that_are_off_are_not_scanned() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        state.set_setting("cleaning.expert", "true").unwrap();
+        let deepscan = CleanerId::new("deepscan");
+        let deep_in = |state: &State, selection: &Selection| {
+            state
+                .rules()
+                .cleaner("deepscan")
+                .unwrap()
+                .options
+                .iter()
+                .filter(|option| selection.includes(&deepscan, &option.id))
+                .count()
+        };
+
+        // Deep scan is off by default: the scan leaves it out and measures the rest.
+        let job = state.begin_scan().unwrap();
+        assert_eq!(deep_in(&state, &job.request.selection), 0);
+        assert!(
+            job.request
+                .selection
+                .includes(&CleanerId::new("google_chrome"), &OptionId::new("cache"))
+        );
+        let chrome = ScanReport {
+            options: vec![flushr_scan::OptionScan {
+                cleaner: CleanerId::new("google_chrome"),
+                option: OptionId::new("cache"),
+                status: flushr_scan::OptionStatus::Complete,
+                items: Vec::new(),
+                files: 0,
+                bytes: flushr_core::size::ByteSize(0),
+            }],
+            ..ScanReport::default()
+        };
+        state.finish_scan(chrome, 5, 10, BTreeMap::new());
+
+        // Its row stays listed, unmeasured.
+        let view = state.view();
+        let row = view.sources.iter().find(|s| s.id == "deepscan").unwrap();
+        assert_eq!(row.detail, "0 of 9 on · not scanned");
+        assert_eq!(row.size.text, "—");
+        assert!(row.options.iter().all(|option| option.size.text == "—"));
+
+        // Turned on, the next scan measures it.
+        state.set_source("deepscan", true).unwrap();
+        let job = state.begin_scan().unwrap();
+        assert!(deep_in(&state, &job.request.selection) > 0);
+        assert!(
+            job.request
+                .selection
+                .includes(&CleanerId::new("google_chrome"), &OptionId::new("cache"))
+        );
     }
 
     #[test]

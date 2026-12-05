@@ -15,7 +15,7 @@ use flushr_clean::{
 };
 use flushr_core::rules::{CleanerId, RuleSet};
 use flushr_scan::{
-    CancelToken, Environment, MemoryRegistry, ScanReport, ScanRequest, Scanner, Selection,
+    CancelToken, Environment, MemoryRegistry, ScanReport, ScanRequest, Scanner, Selection, Target,
 };
 use tempfile::TempDir;
 
@@ -181,6 +181,69 @@ fn folders_with_unplanned_content_are_kept() {
     let report = flush(&plan, Mode::Execute);
     assert_eq!(skips(&report), vec![SkipReason::NotEmpty]);
     assert!(dir.path().join(r"App\Cache\sub\new.tmp").exists());
+}
+
+#[test]
+fn large_caches_go_whole_with_folders_after_their_contents() {
+    let dir = TempDir::new().unwrap();
+    for top in 0..20 {
+        for sub in 0..10 {
+            for file in 0..5 {
+                write(
+                    &dir.path()
+                        .join(format!(r"App\Cache\{top}\{sub}\{file}.tmp")),
+                    3,
+                );
+            }
+        }
+    }
+    let rules = rules(&walk_all("cache", r"App\Cache"));
+    let plan = plan(&scan(&rules, dir.path()));
+    assert_eq!(plan.items(), 1_000 + 200 + 20);
+
+    let report = flush(&plan, Mode::Execute);
+    assert_eq!(report.deleted(), 1_220);
+    assert_eq!(report.freed().0, 3_000);
+    assert_eq!(skips(&report), Vec::new());
+    let left: Vec<_> = fs::read_dir(dir.path().join(r"App\Cache"))
+        .unwrap()
+        .collect();
+    assert!(left.is_empty(), "everything below the cache folder is gone");
+}
+
+#[test]
+fn skipped_items_are_reported_in_plan_order() {
+    let dir = TempDir::new().unwrap();
+    for top in 0..8 {
+        for file in 0..4 {
+            write(&dir.path().join(format!(r"App\Cache\{top}\{file}.tmp")), 1);
+        }
+    }
+    let rules = rules(&walk_all("cache", r"App\Cache"));
+    let plan = plan(&scan(&rules, dir.path()));
+    let gone: Vec<_> = plan.options[0]
+        .items
+        .iter()
+        .filter_map(|item| match &item.target {
+            Target::Path { path } if path.extension().is_some() => Some(path.clone()),
+            _ => None,
+        })
+        .step_by(3)
+        .collect();
+    for path in &gone {
+        fs::remove_file(path).unwrap();
+    }
+
+    let report = flush(&plan, Mode::Execute);
+    let skipped: Vec<_> = report.options[0]
+        .skipped
+        .iter()
+        .map(|note| match &note.target {
+            Target::Path { path } => path.clone(),
+            other => panic!("unexpected target {other:?}"),
+        })
+        .collect();
+    assert_eq!(skipped, gone);
 }
 
 #[cfg(windows)]

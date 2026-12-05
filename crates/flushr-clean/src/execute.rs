@@ -1,6 +1,7 @@
 //! Runs a deletion plan, re-validating every item right before acting on it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -167,25 +168,23 @@ impl<'a> Flusher<'a> {
         );
         let mut result = OptionResult::new(planned.cleaner.clone(), planned.option.clone());
         let mut refused = Vec::new();
-        let mut safe_folders = HashSet::new();
-        for item in &planned.items {
-            if cancel.is_cancelled() {
-                break;
-            }
-            match self.run_item(item, mode, &mut safe_folders) {
-                Outcome::Done { freed } => {
+        let outcomes = self.run_items(&planned.items, mode, cancel);
+        for (item, outcome) in planned.items.iter().zip(outcomes) {
+            match outcome {
+                None => {}
+                Some(Outcome::Done { freed }) => {
                     result.deleted += 1;
                     result.freed = ByteSize(result.freed.0.saturating_add(freed));
                 }
-                Outcome::Skipped(reason) => result.skipped.push(ItemNote {
+                Some(Outcome::Skipped(reason)) => result.skipped.push(ItemNote {
                     target: item.target.clone(),
                     reason,
                 }),
-                Outcome::Failed(reason) => result.failed.push(ItemNote {
+                Some(Outcome::Failed(reason)) => result.failed.push(ItemNote {
                     target: item.target.clone(),
                     reason,
                 }),
-                Outcome::Refused(reason) => refused.push(Refused {
+                Some(Outcome::Refused(reason)) => refused.push(Refused {
                     cleaner: planned.cleaner.clone(),
                     option: planned.option.clone(),
                     target: item.target.clone(),
@@ -203,6 +202,129 @@ impl<'a> Flusher<'a> {
             },
         );
         OptionOutcome::Ran { result, refused }
+    }
+
+    /// Runs the items of one option; the outcome of each item is at its index (`None` when
+    /// cancellation stopped before it).
+    ///
+    /// Deleted files and links run in parallel. Any other item that is not a folder runs
+    /// alone, in plan order, after the deletions planned before it. Folders go last, deepest
+    /// first: folders of one depth cannot contain each other, so each depth runs in parallel.
+    fn run_items(&self, items: &[Item], mode: Mode, cancel: &CancelToken) -> Vec<Option<Outcome>> {
+        let mut outcomes: Vec<Option<Outcome>> = items.iter().map(|_| None).collect();
+        let mut batch = Vec::new();
+        let mut folders = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            match lane(item) {
+                Lane::Parallel => batch.push(index),
+                Lane::Folder => folders.push(index),
+                Lane::InOrder => {
+                    self.run_batch(items, &batch, mode, cancel, &mut outcomes);
+                    batch.clear();
+                    if cancel.is_cancelled() {
+                        return outcomes;
+                    }
+                    outcomes[index] = Some(self.run_item(item, mode, &mut HashSet::new()));
+                }
+            }
+        }
+        self.run_batch(items, &batch, mode, cancel, &mut outcomes);
+        // Stable sort: plan order inside each depth.
+        folders.sort_by_key(|&index| std::cmp::Reverse(depth(&items[index])));
+        for level in folders.chunk_by(|&a, &b| depth(&items[a]) == depth(&items[b])) {
+            self.run_batch(items, level, mode, cancel, &mut outcomes);
+        }
+        outcomes
+    }
+
+    /// Runs the path items at `indexes` (deletions of files, links or folders) in parallel.
+    ///
+    /// Items are grouped by folder: the links check runs once per folder, and a folder with
+    /// several items is listed once to re-validate them (the listing reports each entry
+    /// itself, as `symlink_metadata` would, without opening every file).
+    fn run_batch(
+        &self,
+        items: &[Item],
+        indexes: &[usize],
+        mode: Mode,
+        cancel: &CancelToken,
+        outcomes: &mut [Option<Outcome>],
+    ) {
+        let mut groups: Vec<(&Path, Vec<usize>)> = Vec::new();
+        let mut by_parent: HashMap<&Path, usize> = HashMap::new();
+        for &index in indexes {
+            let Target::Path { path } = &items[index].target else {
+                continue;
+            };
+            let parent = path.parent().unwrap_or(path);
+            let group = *by_parent.entry(parent).or_insert_with(|| {
+                groups.push((parent, Vec::new()));
+                groups.len() - 1
+            });
+            groups[group].1.push(index);
+        }
+        let done: Vec<(usize, Outcome)> = groups
+            .par_iter()
+            .map_init(HashSet::new, |safe_folders, (parent, group)| {
+                self.run_group(items, parent, group, mode, cancel, safe_folders)
+            })
+            .flatten()
+            .collect();
+        for (index, outcome) in done {
+            outcomes[index] = Some(outcome);
+        }
+    }
+
+    /// Runs the items of one folder.
+    fn run_group(
+        &self,
+        items: &[Item],
+        parent: &Path,
+        group: &[usize],
+        mode: Mode,
+        cancel: &CancelToken,
+        safe_folders: &mut HashSet<PathBuf>,
+    ) -> Vec<(usize, Outcome)> {
+        if cancel.is_cancelled() {
+            return Vec::new();
+        }
+        let path_of = |index: usize| match &items[index].target {
+            Target::Path { path } => Some(path.as_path()),
+            _ => None,
+        };
+        // Every item of the group has the same ancestors.
+        let linked = group
+            .first()
+            .and_then(|&index| path_of(index))
+            .is_some_and(|path| has_linked_ancestor(path, safe_folders));
+        let listing = if !linked && group.len() > 1 {
+            list_folder(parent)
+        } else {
+            HashMap::new()
+        };
+        group
+            .par_iter()
+            .filter_map(|&index| {
+                if cancel.is_cancelled() {
+                    return None;
+                }
+                let item = &items[index];
+                if let Some(reason) = refusal(self.protected, &item.target) {
+                    return Some((index, Outcome::Refused(reason)));
+                }
+                if linked {
+                    return Some((index, Outcome::Skipped(SkipReason::LinkedPath)));
+                }
+                let path = path_of(index)?;
+                let listed = path.file_name().and_then(|name| listing.get(name));
+                let metadata = match listed {
+                    Some(metadata) => Ok(metadata.clone()),
+                    // Not listed (gone, or spelled differently): ask for this entry.
+                    None => fs::symlink_metadata(path),
+                };
+                Some((index, act_on_path(path, item, mode, &self.keep, metadata)))
+            })
+            .collect()
     }
 
     fn run_item(&self, item: &Item, mode: Mode, safe_folders: &mut HashSet<PathBuf>) -> Outcome {
@@ -264,6 +386,32 @@ impl<'a> Flusher<'a> {
     }
 }
 
+/// How an item is scheduled within its option.
+enum Lane {
+    /// A file or link to delete: independent of every other item.
+    Parallel,
+    /// A folder to delete: after everything else, deepest first.
+    Folder,
+    /// Edits, row cleaners, registry and native items: alone, in plan order.
+    InOrder,
+}
+
+fn lane(item: &Item) -> Lane {
+    match (&item.operation, &item.target, item.kind) {
+        (Operation::Delete, Target::Path { .. }, ItemKind::File | ItemKind::Link) => Lane::Parallel,
+        (Operation::Delete, Target::Path { .. }, ItemKind::Dir) => Lane::Folder,
+        _ => Lane::InOrder,
+    }
+}
+
+/// Number of path components of a path item (0 for anything else).
+fn depth(item: &Item) -> usize {
+    match &item.target {
+        Target::Path { path } => path.components().count(),
+        _ => 0,
+    }
+}
+
 fn send(events: Option<&Sender<FlushEvent>>, event: FlushEvent) {
     if let Some(events) = events {
         // A receiver that went away only means nobody is watching.
@@ -281,7 +429,18 @@ fn run_path(
     if has_linked_ancestor(path, safe_folders) {
         return Outcome::Skipped(SkipReason::LinkedPath);
     }
-    let metadata = match fs::symlink_metadata(path) {
+    act_on_path(path, item, mode, keep, fs::symlink_metadata(path))
+}
+
+/// Acts on a path item whose ancestors were checked, given its current metadata.
+fn act_on_path(
+    path: &Path,
+    item: &Item,
+    mode: Mode,
+    keep: &Result<KeepList, String>,
+    metadata: io::Result<Metadata>,
+) -> Outcome {
+    let metadata = match metadata {
         Ok(metadata) => metadata,
         Err(error) => return io_outcome(&error),
     };
@@ -448,6 +607,22 @@ fn has_linked_ancestor(path: &Path, safe_folders: &mut HashSet<PathBuf>) -> bool
         }
     }
     false
+}
+
+/// The entries of `folder` by exact name, with the metadata the listing reports for each
+/// entry itself (links are not followed). Empty when the folder cannot be listed: each item
+/// then asks for its own metadata.
+fn list_folder(folder: &Path) -> HashMap<OsString, Metadata> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return HashMap::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok()?;
+            Some((entry.file_name(), metadata))
+        })
+        .collect()
 }
 
 fn kind_of(metadata: &Metadata) -> ItemKind {

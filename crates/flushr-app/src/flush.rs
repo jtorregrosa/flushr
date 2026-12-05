@@ -21,8 +21,8 @@ use flushr_scan::{CancelToken, Environment, OptionRef, OptionStatus, ScanReport,
 pub struct FlushJob {
     /// Rules, for the running-application check.
     pub rules: Arc<RuleSet>,
-    /// The scan the plan is built from.
-    pub report: ScanReport,
+    /// The scan the plan is built from, shared with the state (never copied).
+    pub report: Arc<ScanReport>,
     /// The options to flush.
     pub selection: Selection,
     /// Whether anything changes.
@@ -549,7 +549,7 @@ mod tests {
     fn job(report: ScanReport, mode: Mode, rules: RuleSet) -> FlushJob {
         FlushJob {
             rules: Arc::new(rules),
-            report,
+            report: Arc::new(report),
             selection: Selection::All,
             mode,
             cancel: CancelToken::new(),
