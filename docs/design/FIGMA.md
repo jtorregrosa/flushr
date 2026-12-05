@@ -6,7 +6,7 @@ The design lives in the flushr Figma file and is edited through the **Figwright*
 
 | Page | Id | Contents |
 |---|---|---|
-| Foundations | `0:1` | `Color — Paper` `12:7262`, `Color — Ink` `12:7362`, `Typography` `12:7462`, `Spacing, radius & sizes` `12:7514` |
+| Foundations | `0:1` | `App icon` `30:3298` (1024x1024 source of the app icon), `Color — Paper` `12:7262`, `Color — Ink` `12:7362`, `Typography` `12:7462`, `Spacing, radius & sizes` `12:7514` |
 | Components | `2:49` | Sections Primitives `12:7060`, Icons `12:7061`, Actions & inputs `12:7062`, Lists & rows `12:7063`, App shell `12:7064` |
 | Screens | `2:50` | One section per state (below) |
 | Specs | `11:3610` | `Spec — Row toggle` `8:2769`, `Spec — Screen states and transitions` `12:7074` |
