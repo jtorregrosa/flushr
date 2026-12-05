@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod flush;
 pub mod scan;
 pub mod state;
 pub mod view;
@@ -24,6 +25,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::get_view,
             commands::start_scan,
             commands::cancel_scan,
+            commands::start_flush,
+            commands::retry_flush,
+            commands::cancel_flush,
+            commands::dismiss_flush,
             commands::set_source,
             commands::set_option,
             commands::set_theme,

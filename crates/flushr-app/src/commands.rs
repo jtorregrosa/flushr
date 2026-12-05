@@ -16,6 +16,9 @@ use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
 
+use flushr_clean::Mode;
+
+use crate::flush::{self, FlushJob};
 use crate::scan::{self, Facilities};
 use crate::state::State;
 use crate::view::{CleanView, Progress};
@@ -72,13 +75,63 @@ pub fn get_view(state: tauri::State<'_, AppState>) -> CleanView {
     state.lock().view()
 }
 
-/// Starts a scan in the background; ignored while one runs. Returns the view in its
-/// scanning state.
+/// Starts a scan in the background; ignored while one runs. Leaves a finished flush.
+/// Returns the view in its scanning state.
 #[tauri::command]
 #[specta::specta]
 pub fn start_scan(app: AppHandle) -> CleanView {
+    app.state::<AppState>().lock().dismiss_flush();
     spawn_scan(&app);
     app.state::<AppState>().lock().view()
+}
+
+/// Starts a flush of the receipt in the background and returns the view in its flushing
+/// state. `confirmed` says the owner held the button (or typed the word) for a receipt with
+/// an irreversible option; a dry run changes nothing and needs no confirmation.
+///
+/// # Errors
+///
+/// Returns a message when a scan or flush runs, nothing is selected, or an unconfirmed
+/// receipt includes irreversible items.
+#[tauri::command]
+#[specta::specta]
+pub fn start_flush(app: AppHandle, dry_run: bool, confirmed: bool) -> Result<CleanView, String> {
+    let job = app
+        .state::<AppState>()
+        .lock()
+        .begin_flush(dry_run, confirmed)?;
+    spawn_flush(&app, job);
+    Ok(app.state::<AppState>().lock().view())
+}
+
+/// Runs again what the last flush skipped or could not remove.
+///
+/// # Errors
+///
+/// Returns a message when nothing is left to retry, a scan or flush runs, or an
+/// irreversible item is not confirmed.
+#[tauri::command]
+#[specta::specta]
+pub fn retry_flush(app: AppHandle, confirmed: bool) -> Result<CleanView, String> {
+    let job = app.state::<AppState>().lock().retry_flush(confirmed)?;
+    spawn_flush(&app, job);
+    Ok(app.state::<AppState>().lock().view())
+}
+
+/// Cancels the running flush at its next item. What is gone stays gone.
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_flush(state: tauri::State<'_, AppState>) {
+    state.lock().cancel_flush();
+}
+
+/// Leaves a finished flush and returns to the Clean view.
+#[tauri::command]
+#[specta::specta]
+pub fn dismiss_flush(state: tauri::State<'_, AppState>) -> CleanView {
+    let mut state = state.lock();
+    state.dismiss_flush();
+    state.view()
 }
 
 /// Cancels the running scan. The previous results stay.
@@ -198,6 +251,48 @@ pub fn spawn_scan<R: Runtime>(app: &AppHandle<R>) {
         };
         state.finish_scan(aborted, 0, now_secs(), std::collections::BTreeMap::new());
         state.fail(format!("cannot start the scan: {error}"));
+    }
+}
+
+/// Runs a flush on a background thread. Every step and the final view are sent as
+/// [`ViewChanged`]; a flush that changed something is followed by a rescan.
+fn spawn_flush<R: Runtime>(app: &AppHandle<R>, job: FlushJob) {
+    let dry_run = job.mode == Mode::DryRun;
+    let worker = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("flush".to_owned())
+        .spawn(move || {
+            let app = worker;
+            let finished = flush::run(job, &flush::Facilities::system(), |elapsed, step| {
+                let view = {
+                    let shared = app.state::<AppState>();
+                    let mut state = shared.lock();
+                    state.flush_step(elapsed, step);
+                    state.view()
+                };
+                send_view(&app, view);
+            });
+            let view = {
+                let shared = app.state::<AppState>();
+                let mut state = shared.lock();
+                state.finish_flush(&finished.report, finished.elapsed_ms, now_secs());
+                state.view()
+            };
+            send_view(&app, view);
+            if !dry_run && finished.report.deleted() > 0 {
+                spawn_scan(&app);
+            }
+        });
+    if let Err(error) = spawned {
+        app.state::<AppState>()
+            .lock()
+            .abort_flush(format!("cannot start the flush: {error}"));
+    }
+}
+
+fn send_view<R: Runtime>(app: &AppHandle<R>, view: CleanView) {
+    if let Err(error) = ViewChanged(view).emit(app) {
+        tracing::warn!("cannot send the view: {error}");
     }
 }
 

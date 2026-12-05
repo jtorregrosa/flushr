@@ -9,11 +9,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use flushr_core::catalog::{Catalog, CatalogData};
+use flushr_clean::Mode;
+use flushr_core::catalog::{Catalog, CatalogData, RiskLevel};
+use flushr_core::cookies::KeepList;
 use flushr_core::rules::{CleanerId, OptionId, RuleSet, custom_cleaner};
-use flushr_scan::{CancelToken, ScanReport, ScanRequest, Selection};
+use flushr_scan::{CancelToken, OptionRef, ScanReport, ScanRequest, Selection};
 use flushr_settings::{Selections, Settings};
 
+use crate::flush::{FlushJob, FlushRecord, Step, line_label};
 use crate::view::{self, CleanView, ScanCounts, ViewInput};
 
 /// Where the state reads and saves its files.
@@ -63,6 +66,7 @@ pub struct State {
     scanned_at: Option<u64>,
     elevated: bool,
     running: BTreeMap<CleanerId, String>,
+    flush: Option<FlushRecord>,
     error: Option<String>,
 }
 
@@ -104,6 +108,7 @@ impl State {
             scanned_at: None,
             elevated,
             running: BTreeMap::new(),
+            flush: None,
             error: problems.into_iter().next(),
         }
     }
@@ -121,6 +126,7 @@ impl State {
             scanned_at: self.scanned_at,
             elevated: self.elevated,
             running: &self.running,
+            flush: self.flush.as_ref(),
             error: self.error.as_deref(),
         })
     }
@@ -149,6 +155,7 @@ impl State {
     ///
     /// Returns a message when the source is unknown.
     pub fn set_source(&mut self, source: &str, on: bool) -> Result<(), String> {
+        self.leave_flush()?;
         let found = self
             .catalog
             .source(source)
@@ -167,6 +174,7 @@ impl State {
     ///
     /// Returns a message when the source or the option is unknown.
     pub fn set_option(&mut self, source: &str, option: &str, on: bool) -> Result<(), String> {
+        self.leave_flush()?;
         let found = self
             .catalog
             .source(source)
@@ -202,7 +210,7 @@ impl State {
 
     /// Starts a scan unless one is running.
     pub fn begin_scan(&mut self) -> Option<ScanJob> {
-        if self.scanning.is_some() {
+        if self.scanning.is_some() || self.flushing() {
             return None;
         }
         let total = self
@@ -260,10 +268,187 @@ impl State {
         if report.cancelled {
             return;
         }
+        if let Some(flush) = self.flush.as_mut()
+            && flush.finished
+            && !flush.dry_run
+        {
+            flush.left = Some(report.total_bytes().0);
+        }
         self.report = Some(report);
         self.scanned_ms = Some(elapsed_ms);
         self.scanned_at = Some(finished_at);
         self.running = running;
+    }
+
+    /// Whether a flush is running.
+    #[must_use]
+    pub fn flushing(&self) -> bool {
+        self.flush.as_ref().is_some_and(|flush| !flush.finished)
+    }
+
+    /// Starts a flush of everything the receipt selects, unless a scan or flush runs.
+    ///
+    /// A receipt with an irreversible option needs `confirmed` (a dry run never does).
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flush cannot start or is not confirmed.
+    pub fn begin_flush(&mut self, dry_run: bool, confirmed: bool) -> Result<FlushJob, String> {
+        let Some(report) = &self.report else {
+            return Err("scan first".to_owned());
+        };
+        let present = report.present_cleaners();
+        let mut refs = Vec::new();
+        for source in self.catalog.visible(
+            |id| present.contains(id),
+            self.settings.cleaning.only_installed,
+            self.settings.cleaning.expert,
+        ) {
+            let selection = view::selection_of(source, &self.selections);
+            if !source.is_on(&selection) {
+                continue;
+            }
+            for option in &source.options {
+                if option.supported && selection.selected.contains(&option.id) {
+                    refs.push(OptionRef {
+                        cleaner: source.id.clone(),
+                        option: Some(option.id.clone()),
+                    });
+                }
+            }
+        }
+        self.start_job(refs, dry_run, confirmed)
+    }
+
+    /// Runs again what the last flush skipped or could not remove.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when nothing is left to retry, a scan or flush runs, or an
+    /// irreversible option is not `confirmed`.
+    pub fn retry_flush(&mut self, confirmed: bool) -> Result<FlushJob, String> {
+        let refs = match &self.flush {
+            Some(flush) if flush.finished && !flush.retry.is_empty() => flush.retry.clone(),
+            _ => return Err("nothing to retry".to_owned()),
+        };
+        self.start_job(refs, false, confirmed)
+    }
+
+    fn start_job(
+        &mut self,
+        refs: Vec<OptionRef>,
+        dry_run: bool,
+        confirmed: bool,
+    ) -> Result<FlushJob, String> {
+        if self.scanning.is_some() {
+            return Err("a scan is running".to_owned());
+        }
+        if self.flushing() {
+            return Err("a flush is already running".to_owned());
+        }
+        let Some(report) = &self.report else {
+            return Err("scan first".to_owned());
+        };
+        let mut chosen = Vec::new();
+        let mut risky = false;
+        let mut labels = BTreeMap::new();
+        for item in refs {
+            let Some(option_id) = item.option.clone() else {
+                continue;
+            };
+            let found = report.options.iter().any(|scanned| {
+                scanned.cleaner == item.cleaner
+                    && scanned.option == option_id
+                    && !scanned.items.is_empty()
+            });
+            let Some(source) = self.catalog.source(item.cleaner.as_str()) else {
+                continue;
+            };
+            let Some(option) = source.option(option_id.as_str()) else {
+                continue;
+            };
+            if !found {
+                continue;
+            }
+            risky |= option
+                .risk
+                .is_some_and(|risk| risk.level == RiskLevel::Danger);
+            labels.insert(
+                (item.cleaner.clone(), option_id.clone()),
+                line_label(&source.label, &option.label, source.options.len() == 1),
+            );
+            chosen.push(item);
+        }
+        if chosen.is_empty() {
+            return Err("nothing to flush".to_owned());
+        }
+        if risky && !confirmed && !dry_run {
+            return Err("this flush includes irreversible items and needs confirmation".to_owned());
+        }
+        let keep = match &self.paths.config {
+            Some(dir) => flushr_settings::load_keep_list_from(dir).map_err(|e| e.to_string()),
+            None => Ok(KeepList::new()),
+        };
+        let cancel = CancelToken::new();
+        self.flush = Some(FlushRecord::new(dry_run, cancel.clone()));
+        self.error = None;
+        Ok(FlushJob {
+            rules: Arc::clone(&self.rules),
+            report: report.clone(),
+            selection: Selection::Only(chosen),
+            mode: if dry_run { Mode::DryRun } else { Mode::Execute },
+            cancel,
+            keep,
+            labels,
+        })
+    }
+
+    /// Records one step of the running flush.
+    pub fn flush_step(&mut self, elapsed_ms: u64, step: Step) {
+        if let Some(flush) = self.flush.as_mut() {
+            flush.apply(elapsed_ms, step);
+        }
+    }
+
+    /// Closes the running flush with what the engine reported.
+    pub fn finish_flush(
+        &mut self,
+        report: &flushr_clean::FlushReport,
+        elapsed_ms: u64,
+        finished_at: u64,
+    ) {
+        if let Some(flush) = self.flush.as_mut() {
+            flush.finish(report, elapsed_ms, finished_at);
+        }
+    }
+
+    /// Drops a flush that could not start its thread and shows why.
+    pub fn abort_flush(&mut self, message: String) {
+        self.flush = None;
+        self.fail(message);
+    }
+
+    /// Cancels the running flush at its next item.
+    pub fn cancel_flush(&self) {
+        if let Some(flush) = self.flush.as_ref().filter(|flush| !flush.finished) {
+            flush.cancel.cancel();
+        }
+    }
+
+    /// Leaves a finished flush and returns to the Clean view. A running flush stays.
+    pub fn dismiss_flush(&mut self) {
+        if self.flush.as_ref().is_some_and(|flush| flush.finished) {
+            self.flush = None;
+        }
+    }
+
+    /// Selections change the receipt: refused while flushing, and a finished flush closes.
+    fn leave_flush(&mut self) -> Result<(), String> {
+        if self.flushing() {
+            return Err("a flush is running".to_owned());
+        }
+        self.dismiss_flush();
+        Ok(())
     }
 
     /// Shows an error in the status bar.
@@ -401,6 +586,89 @@ mod tests {
         assert!(first.set_theme("neon").is_err());
         let again = state(dir.path());
         assert_eq!(again.settings().general.theme, flushr_settings::Theme::Ink);
+    }
+
+    fn found(cleaner: &str, option: &str) -> flushr_scan::OptionScan {
+        let item = flushr_scan::Item {
+            target: flushr_scan::Target::Path {
+                path: format!(r"C:\x\{cleaner}\{option}.tmp").into(),
+            },
+            kind: flushr_scan::ItemKind::File,
+            bytes: 10,
+            operation: flushr_scan::Operation::Delete,
+        };
+        flushr_scan::OptionScan {
+            cleaner: CleanerId::new(cleaner),
+            option: OptionId::new(option),
+            status: flushr_scan::OptionStatus::Complete,
+            items: vec![item],
+            files: 1,
+            bytes: flushr_core::size::ByteSize(10),
+        }
+    }
+
+    /// A state that has scanned chrome's cache and the Recycle Bin (never flushes anything).
+    fn scanned(dir: &Path) -> State {
+        let mut state = state(dir);
+        state.finish_scan(
+            ScanReport {
+                options: vec![
+                    found("google_chrome", "cache"),
+                    found("system", "recycle_bin"),
+                ],
+                ..ScanReport::default()
+            },
+            5,
+            10,
+            BTreeMap::new(),
+        );
+        state.set_source("system", false).unwrap();
+        state.set_option("google_chrome", "cache", true).unwrap();
+        state
+    }
+
+    #[test]
+    fn flushing_needs_a_scan_and_runs_one_job_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut fresh = state(dir.path());
+        assert_eq!(fresh.begin_flush(false, false).unwrap_err(), "scan first");
+
+        let mut state = scanned(dir.path());
+        let job = state.begin_flush(false, false).unwrap();
+        assert_eq!(job.mode, Mode::Execute);
+        assert!(state.flushing());
+        assert_eq!(state.view().state, view::ViewState::Flushing);
+        assert!(state.begin_flush(false, false).is_err());
+        assert!(state.begin_scan().is_none());
+        assert!(state.set_source("firefox", true).is_err());
+        state.cancel_flush();
+        assert!(job.cancel.is_cancelled());
+    }
+
+    #[test]
+    fn irreversible_options_need_confirmation() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = scanned(dir.path());
+        state.set_option("system", "recycle_bin", true).unwrap();
+        let error = state.begin_flush(false, false).unwrap_err();
+        assert!(error.contains("confirmation"), "{error}");
+        assert!(!state.flushing());
+        assert!(state.begin_flush(true, false).is_ok());
+        state.abort_flush("stop".to_owned());
+        assert!(state.begin_flush(false, true).is_ok());
+    }
+
+    #[test]
+    fn a_finished_flush_closes_when_the_receipt_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = scanned(dir.path());
+        state.begin_flush(false, false).unwrap();
+        state.finish_flush(&flushr_clean::FlushReport::default(), 100, 20);
+        assert!(!state.flushing());
+        assert_eq!(state.view().state, view::ViewState::Done);
+        assert!(state.retry_flush(false).is_err());
+        state.set_option("google_chrome", "cache", false).unwrap();
+        assert_ne!(state.view().state, view::ViewState::Done);
     }
 
     #[test]

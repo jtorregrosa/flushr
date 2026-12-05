@@ -14,6 +14,8 @@ use flushr_settings::{Selections, Settings, Theme};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::flush::{FlushRecord, Line, LineState};
+
 /// A size in bytes with its formatted forms.
 ///
 /// Bytes cross the IPC boundary as `f64` (exact up to 2^53, about 8 PiB).
@@ -63,6 +65,12 @@ pub enum ViewState {
     Empty,
     /// Something can be flushed.
     Ready,
+    /// A flush is running.
+    Flushing,
+    /// The last flush finished cleanly.
+    Done,
+    /// The last flush left sources out or failed items.
+    Error,
 }
 
 /// Status bar state.
@@ -241,6 +249,60 @@ pub struct CleanView {
     pub scanned_at: Option<f64>,
     /// Running scan progress.
     pub progress: Option<Progress>,
+    /// The running or last flush, in the `flushing`, `done` and `error` states.
+    pub flush: Option<FlushView>,
+}
+
+/// One receipt line of a flush.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FlushLine {
+    /// `cleaner/option`.
+    pub id: String,
+    /// Receipt text, e.g. `Chrome · cache`.
+    pub label: String,
+    /// Freed once done, planned before.
+    pub size: Size,
+    /// `pending`, `running`, `done`, `skipped` or `failed`.
+    pub state: String,
+    /// Why it was skipped or failed.
+    pub reason: Option<String>,
+}
+
+/// Everything the flush states draw.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FlushView {
+    /// Eyebrow text, e.g. `Flushing…`.
+    pub eyebrow: String,
+    /// Freed so far.
+    pub freed: Size,
+    /// Unit line next to the figure, e.g. `GiB of 9.47` or `GiB freed`.
+    pub unit: String,
+    /// Hero sentence.
+    pub sentence: String,
+    /// Receipt lines in order.
+    pub lines: Vec<FlushLine>,
+    /// Sources on the receipt.
+    pub sources: u32,
+    /// Sources that flushed something.
+    pub sources_done: u32,
+    /// Items removed.
+    pub files: f64,
+    /// Percent of the plan done.
+    pub percent: u32,
+    /// Duration, e.g. `4.6 s`.
+    pub elapsed: String,
+    /// Nothing was changed.
+    pub dry_run: bool,
+    /// The flush was cancelled.
+    pub cancelled: bool,
+    /// Problems: skipped sources and failed options.
+    pub errors: u32,
+    /// When it finished, Unix seconds.
+    pub finished_at: Option<f64>,
+    /// Retry action text, if a retry makes sense.
+    pub retry: Option<String>,
 }
 
 /// Scan progress as tracked by the app state.
@@ -277,6 +339,8 @@ pub struct ViewInput<'a> {
     pub elevated: bool,
     /// Sources skipped because their application runs, with the reason.
     pub running: &'a BTreeMap<CleanerId, String>,
+    /// The running or last flush.
+    pub flush: Option<&'a FlushRecord>,
     /// Last error to show in the status bar.
     pub error: Option<&'a str>,
 }
@@ -424,7 +488,15 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
     }
 
     let left_out = available_all.saturating_sub(total);
-    let state = if input.scanning.is_some() || input.report.is_none() {
+    let state = if let Some(flush) = input.flush {
+        if !flush.finished {
+            ViewState::Flushing
+        } else if flush.problems().is_empty() {
+            ViewState::Done
+        } else {
+            ViewState::Error
+        }
+    } else if input.scanning.is_some() || input.report.is_none() {
         ViewState::Scanning
     } else if total == 0 {
         ViewState::Empty
@@ -463,6 +535,18 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             kind: StatusKind::Error,
             message: error.to_owned(),
         }
+    } else if let Some(flush) = input.flush
+        && !flush.finished
+    {
+        Status {
+            kind: StatusKind::Busy,
+            message: format!(
+                "{} · {} of {} files",
+                if flush.dry_run { "Rehearsing" } else { "Flushing" },
+                group(flush.deleted()),
+                group(flush.planned_items)
+            ),
+        }
     } else if let Some(progress) = input.scanning {
         Status {
             kind: StatusKind::Busy,
@@ -473,6 +557,8 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 group(progress.files)
             ),
         }
+    } else if let Some(flush) = input.flush {
+        flush_status(flush, units, input.scanned_ms)
     } else {
         let mut message = format!(
             "Ready · {} files · {} sources",
@@ -523,6 +609,174 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         scanned_ms: input.scanned_ms.map(to_f64),
         scanned_at: input.scanned_at.map(to_f64),
         progress: input.scanning.map(|p| Progress::new(p, units)),
+        flush: input.flush.map(|flush| flush_view(flush, units)),
+    }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn line_view(line: &Line, units: Units) -> FlushLine {
+    let (state, reason, bytes) = match &line.state {
+        LineState::Pending => ("pending", None, line.planned),
+        LineState::Running => ("running", None, line.planned),
+        LineState::Done => ("done", None, line.freed),
+        LineState::Skipped(reason) => ("skipped", Some(reason.clone()), line.planned),
+        LineState::Failed(reason) => ("failed", Some(reason.clone()), line.planned),
+    };
+    FlushLine {
+        id: format!("{}/{}", line.cleaner, line.option),
+        label: line.label.clone(),
+        size: Size::new(bytes, units),
+        state: state.to_owned(),
+        reason,
+    }
+}
+
+fn flush_status(flush: &FlushRecord, units: Units, scanned_ms: Option<u64>) -> Status {
+    let elapsed = seconds(flush.elapsed_ms);
+    let problems = flush.problems();
+    let freed = ByteSize(flush.freed()).display(units);
+    let (kind, message) = if problems.is_empty() {
+        let message = if flush.dry_run {
+            format!("Rehearsed · {freed} would be freed · {elapsed}")
+        } else if flush.cancelled {
+            format!("Cancelled · {freed} freed · {elapsed}")
+        } else if let Some(left) = flush.left {
+            let mut message = format!("Rescanned · {} left", ByteSize(left).display(units));
+            if let Some(ms) = scanned_ms {
+                message.push_str(" · ");
+                message.push_str(&seconds(ms));
+            }
+            message
+        } else {
+            format!("Flushed · {freed} freed · {elapsed}")
+        };
+        (StatusKind::Ready, message)
+    } else {
+        let names: Vec<&str> = problems
+            .iter()
+            .take(2)
+            .map(|line| line.label.as_str())
+            .collect();
+        (
+            StatusKind::Error,
+            format!(
+                "Finished with {} · {} · {elapsed}",
+                plural(problems.len(), "error", "errors"),
+                names.join(", ")
+            ),
+        )
+    };
+    Status { kind, message }
+}
+
+#[allow(clippy::too_many_lines, reason = "one match per state keeps the texts together")]
+fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
+    let freed = Size::new(flush.freed(), units);
+    let planned = Size::new(flush.planned_bytes, units);
+    let files = group(flush.deleted());
+    let elapsed = seconds(flush.elapsed_ms);
+    let problems = flush.problems();
+    let (eyebrow, unit, sentence) = if !flush.finished {
+        let unit = if freed.unit == planned.unit {
+            format!("{} of {}", freed.unit, planned.value)
+        } else {
+            format!("{} of {}", freed.unit, planned.text)
+        };
+        let sentence = match (&flush.current, flush.dry_run) {
+            (Some(current), false) => format!(
+                "Deleting {current} — {files} of {} files. Whatever is gone shows up on the receipt.",
+                group(flush.planned_items)
+            ),
+            (Some(current), true) => format!(
+                "Checking {current} — {files} of {} files. Nothing is deleted.",
+                group(flush.planned_items)
+            ),
+            (None, _) => "Planning what to remove…".to_owned(),
+        };
+        (
+            if flush.dry_run { "Dry run…" } else { "Flushing…" }.to_owned(),
+            unit,
+            sentence,
+        )
+    } else if flush.dry_run {
+        (
+            "Dry run complete".to_owned(),
+            format!("{} would be freed", freed.unit),
+            format!("{files} files would be removed in {elapsed}. Nothing was deleted."),
+        )
+    } else if flush.cancelled {
+        (
+            "Flush cancelled".to_owned(),
+            format!("{} freed", freed.unit),
+            format!(
+                "Stopped after {files} files in {elapsed}. What was already removed stays removed."
+            ),
+        )
+    } else if let Some(first) = problems.first() {
+        let stuck = Size::new(problems.iter().map(|line| line.planned).sum(), units);
+        let reason = match &first.state {
+            LineState::Skipped(reason) | LineState::Failed(reason) => reason.as_str(),
+            _ => "",
+        };
+        let what = if problems.len() == 1 {
+            format!("{} — {reason}", first.label)
+        } else {
+            format!("{} options, starting with {}", problems.len(), first.label)
+        };
+        (
+            format!(
+                "Flushed with {}",
+                plural(problems.len(), "error", "errors")
+            ),
+            format!("{} freed", freed.unit),
+            format!(
+                "{} couldn’t be removed: {what}. Close the app and retry, or leave it for next time.",
+                stuck.text
+            ),
+        )
+    } else {
+        let tail = match flush.left {
+            Some(0) => " Nothing is left.".to_owned(),
+            Some(left) => format!(
+                " {} is left, all of it in sources you kept off the receipt.",
+                ByteSize(left).display(units)
+            ),
+            None => String::new(),
+        };
+        (
+            "Flushed".to_owned(),
+            format!("{} freed", freed.unit),
+            format!("{files} files removed in {elapsed}.{tail}"),
+        )
+    };
+    let mut cleaners: Vec<&str> = flush.lines.iter().map(|l| l.cleaner.as_str()).collect();
+    cleaners.dedup();
+    let mut done: Vec<&str> = flush
+        .lines
+        .iter()
+        .filter(|line| line.state == LineState::Done)
+        .map(|line| line.cleaner.as_str())
+        .collect();
+    done.dedup();
+    FlushView {
+        eyebrow,
+        freed,
+        unit,
+        sentence,
+        lines: flush.lines.iter().map(|line| line_view(line, units)).collect(),
+        sources: u32::try_from(cleaners.len()).unwrap_or(u32::MAX),
+        sources_done: u32::try_from(done.len()).unwrap_or(u32::MAX),
+        files: to_f64(flush.deleted()),
+        percent: flush.percent(),
+        elapsed,
+        dry_run: flush.dry_run,
+        cancelled: flush.cancelled,
+        errors: u32::try_from(problems.len()).unwrap_or(u32::MAX),
+        finished_at: flush.finished_at.map(to_f64),
+        retry: flush.retry_label(),
     }
 }
 
@@ -542,6 +796,7 @@ impl Progress {
 fn sentence(state: ViewState, sources: u32, files: u64, left_out: u64, units: Units) -> String {
     match state {
         ViewState::Scanning => "Measuring what can go…".to_owned(),
+        ViewState::Flushing | ViewState::Done | ViewState::Error => String::new(),
         ViewState::Empty => "Nothing to flush. Switch a source on to add it.".to_owned(),
         ViewState::Ready => {
             let noun = if sources == 1 { "source" } else { "sources" };
@@ -610,6 +865,7 @@ mod tests {
     use flushr_scan::OptionScan;
 
     use super::*;
+    use crate::flush::Step;
 
     const MIB: u64 = 1024 * 1024;
 
@@ -724,6 +980,7 @@ mod tests {
             scanned_at: Some(1),
             elevated: false,
             running: &running,
+            flush: None,
             error: None,
         })
     }
@@ -827,6 +1084,147 @@ mod tests {
         settings.cleaning.only_installed = false;
         let v = view(&Selections::new(), &settings, Some(&report));
         assert!(v.sources.iter().any(|s| s.id == "opera"));
+    }
+
+    fn flush_line(cleaner: &str, bytes: u64, items: u64, state: LineState) -> Line {
+        Line {
+            cleaner: CleanerId::new(cleaner),
+            option: OptionId::new("cache"),
+            label: cleaner.to_owned(),
+            planned: bytes,
+            items,
+            state,
+            freed: 0,
+            deleted: 0,
+        }
+    }
+
+    fn flush_record(second: LineState) -> FlushRecord {
+        let mut record = FlushRecord::new(false, flushr_scan::CancelToken::new());
+        record.apply(
+            100,
+            Step::Planned {
+                lines: vec![
+                    flush_line("chrome", 300 * MIB, 3, LineState::Pending),
+                    flush_line("firefox", 600 * MIB, 2, second),
+                ],
+            },
+        );
+        record
+    }
+
+    fn flush_state(record: &FlushRecord) -> CleanView {
+        let catalog = catalog();
+        let running = BTreeMap::new();
+        build(&ViewInput {
+            catalog: &catalog,
+            selections: &Selections::new(),
+            settings: &Settings::default(),
+            report: Some(&report()),
+            scanning: None,
+            scanned_ms: Some(812),
+            scanned_at: Some(1),
+            elevated: false,
+            running: &running,
+            flush: Some(record),
+            error: None,
+        })
+    }
+
+    #[test]
+    fn a_running_flush_shows_progress() {
+        let mut record = flush_record(LineState::Pending);
+        let v = flush_state(&record);
+        assert_eq!(v.state, ViewState::Flushing);
+        let flush = v.flush.unwrap();
+        assert_eq!(flush.eyebrow, "Flushing…");
+        assert_eq!(flush.unit, "B of 900 MiB");
+        assert_eq!(flush.sentence, "Planning what to remove…");
+        assert_eq!(v.status.message, "Flushing · 0 of 5 files");
+
+        record.apply(
+            1500,
+            Step::Started {
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+            },
+        );
+        record.apply(
+            2000,
+            Step::Finished {
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+                freed: 300 * MIB,
+                deleted: 3,
+            },
+        );
+        let flush = flush_state(&record).flush.unwrap();
+        assert_eq!(flush.unit, "MiB of 900");
+        assert_eq!(flush.freed.value, "300");
+        assert_eq!(flush.percent, 33);
+        assert_eq!(flush.lines[0].state, "done");
+        assert_eq!(flush.lines[1].state, "pending");
+        assert_eq!(flush.lines[1].size.text, "600 MiB");
+        assert_eq!(
+            flush.sentence,
+            "Deleting chrome — 3 of 5 files. Whatever is gone shows up on the receipt."
+        );
+    }
+
+    #[test]
+    fn a_clean_flush_is_done_and_says_what_is_left() {
+        let mut record = flush_record(LineState::Pending);
+        record.lines.truncate(1);
+        record.apply(
+            2000,
+            Step::Finished {
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+                freed: 300 * MIB,
+                deleted: 3,
+            },
+        );
+        record.finish(&flushr_clean::FlushReport::default(), 4600, 10);
+        record.left = Some(0);
+        let v = flush_state(&record);
+        assert_eq!(v.state, ViewState::Done);
+        let flush = v.flush.unwrap();
+        assert_eq!(flush.eyebrow, "Flushed");
+        assert_eq!(flush.unit, "MiB freed");
+        assert_eq!(flush.sentence, "3 files removed in 4.6 s. Nothing is left.");
+        assert_eq!(flush.errors, 0);
+        assert_eq!(flush.retry, None);
+        assert_eq!(v.status.message, "Rescanned · 0 B left · 0.8 s");
+        assert_eq!(v.status.kind, StatusKind::Ready);
+    }
+
+    #[test]
+    fn skipped_sources_make_the_error_state_with_a_retry() {
+        let mut record = flush_record(LineState::Skipped("firefox.exe is running".to_owned()));
+        record.apply(
+            2000,
+            Step::Finished {
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+                freed: 300 * MIB,
+                deleted: 3,
+            },
+        );
+        record.finish(&flushr_clean::FlushReport::default(), 4600, 10);
+        let v = flush_state(&record);
+        assert_eq!(v.state, ViewState::Error);
+        let flush = v.flush.unwrap();
+        assert_eq!(flush.eyebrow, "Flushed with 1 error");
+        assert_eq!(
+            flush.sentence,
+            "600 MiB couldn’t be removed: firefox — firefox.exe is running. Close the app and retry, or leave it for next time."
+        );
+        assert_eq!(flush.retry.as_deref(), Some("Retry firefox"));
+        assert_eq!(flush.lines[1].state, "skipped");
+        assert_eq!(flush.lines[1].reason.as_deref(), Some("firefox.exe is running"));
+        assert_eq!((flush.sources, flush.sources_done), (2, 1));
+        assert_eq!(v.status.kind, StatusKind::Error);
+        assert_eq!(v.status.message, "Finished with 1 error · firefox · 4.6 s");
     }
 
     #[test]
