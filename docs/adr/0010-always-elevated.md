@@ -17,7 +17,8 @@ Development and test builds keep Tauri's default manifest. `pnpm dev`, `cargo te
 ## Consequences
 
 - Scans can index NTFS volumes (OpenSpec change `mft-index`). The system sources that need administrator rights (system temp, Windows Update cache) are always readable and deletable in release builds.
-- There is a consent prompt at every start. Starting flushr with `CreateProcess` from an unelevated process fails with `ERROR_ELEVATION_REQUIRED`, while Explorer, the Start menu and `ShellExecute` prompt for consent. The installer's *Run flushr* step and the updater's relaunch must be checked in Windows Sandbox before v0.1.0.
+- There is a consent prompt at every start. Starting flushr with `CreateProcess` from an unelevated process fails with `ERROR_ELEVATION_REQUIRED`, while Explorer, the Start menu and `ShellExecute` prompt for consent.
+- Verified in Windows Sandbox on 2026-12-05 (OpenSpec change `elevated-launch`): the installer's *Run flushr* box, the Start menu and desktop shortcuts start flushr elevated after the consent prompt, and the updater's relaunch starts it elevated without a second prompt. The stock Tauri NSIS template is enough, because `nsis_tauri_utils::RunAsUser` uses `ShellExecuteW` when the installer is unelevated and falls back to it on error 740 when it is elevated. Re-run `pwsh scripts/sandbox/elevation.ps1` after a Tauri CLI upgrade and before each release.
 - On a standard account, the consenting administrator's profile is the one `%AppData%` and `%Temp%` resolve to. The notice for a different account from ADR 0008 stays.
 - A mistake has more reach in an elevated process. The deletion rules do not change: the reviewable plan, the protected-path denylist, re-validation before every deletion, and never following links.
 - Bugs that only show elevated are covered by ignored tests run from an elevated shell (`cargo test -p flushr-clean --test ntfs -- --ignored`).
