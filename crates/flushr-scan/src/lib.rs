@@ -30,6 +30,7 @@
 mod env;
 mod expand;
 mod filter;
+mod index;
 mod model;
 mod native;
 mod registry;
@@ -37,6 +38,7 @@ mod scanner;
 mod search;
 
 pub use env::Environment;
+pub use index::{NtfsVolume, NtfsVolumes, RecordReader};
 pub use model::{
     CancelToken, Edit, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus, ScanEvent,
     ScanIssue, ScanReport, ScanRequest, Selection, Target,

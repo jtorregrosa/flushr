@@ -1,7 +1,7 @@
 //! The scanner: resolves selected options to items, in parallel across options.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::Sender;
@@ -15,6 +15,7 @@ use rayon::prelude::*;
 use crate::env::Environment;
 use crate::expand::{VarValues, expand, expand_text, normalize};
 use crate::filter::{Excluded, excluded, keep};
+use crate::index::{Indexes, NtfsVolumes, letters_of};
 use crate::model::{
     CancelToken, Edit, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
     ScanReport, ScanRequest, Target,
@@ -30,6 +31,7 @@ pub struct Scanner<'r> {
     env: Environment,
     registry: Box<dyn Registry>,
     native: Option<Box<dyn NativeProbe>>,
+    volumes: Option<Box<dyn NtfsVolumes>>,
 }
 
 /// Cleaner variables resolved once per cleaner, plus the problems met doing so.
@@ -48,7 +50,16 @@ impl<'r> Scanner<'r> {
             env,
             registry,
             native: None,
+            volumes: None,
         }
+    }
+
+    /// Lists folders on NTFS volumes from an index of each volume, read once per scan through
+    /// `volumes`. Without it, or for volumes it cannot read, folders are walked.
+    #[must_use]
+    pub fn with_volumes(mut self, volumes: Box<dyn NtfsVolumes>) -> Self {
+        self.volumes = Some(volumes);
+        self
     }
 
     /// Measures native commands (`flushr.*`) with `probe`. Without a probe, native actions
@@ -123,16 +134,37 @@ impl<'r> Scanner<'r> {
             .enumerate()
             .partition(|(_, (_, option))| has_deep(option));
         let vars_of = |cleaner: &Cleaner| vars_in(&resolved, cleaner);
+        // The folders walk actions will walk: to claim them and to know which volumes to index.
+        let walk_roots: Vec<Vec<PathBuf>> = if deep.is_empty() && self.volumes.is_none() {
+            Vec::new()
+        } else {
+            selected
+                .par_iter()
+                .map(|(cleaner, option)| self.walk_roots(option, vars_of(cleaner), cancel))
+                .collect()
+        };
         let shared = if deep.is_empty() {
             SharedWalks::default()
         } else {
-            self.claims(
-                plain.iter().map(|(_, entry)| *entry),
-                &resolved,
+            Self::claims(
+                plain
+                    .iter()
+                    .filter_map(|(index, _)| walk_roots.get(*index))
+                    .flatten(),
                 &request.deep_roots,
-                cancel,
             )
         };
+        let deep_roots = if deep.is_empty() {
+            &[][..]
+        } else {
+            &request.deep_roots[..]
+        };
+        let indexes = self.index(
+            walk_roots.iter().flatten().chain(deep_roots),
+            events,
+            cancel,
+        );
+        let index = indexes.as_ref().filter(|indexes| !indexes.is_empty());
         let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption), listing: &DeepListing| {
             self.scan_option(
                 cleaner,
@@ -141,6 +173,7 @@ impl<'r> Scanner<'r> {
                 &Walks {
                     deep: listing,
                     shared: &shared,
+                    index,
                 },
                 events,
                 cancel,
@@ -158,14 +191,14 @@ impl<'r> Scanner<'r> {
                 if deep.is_empty() {
                     DeepListing::default()
                 } else {
-                    DeepListing::walk(&request.deep_roots, &shared, cancel)
+                    DeepListing::walk(&request.deep_roots, &shared, index, cancel)
                 }
             },
         );
         let deep = if deep.is_empty() {
             Vec::new()
         } else {
-            let listing = listing.with(shared.finish(cancel));
+            let listing = listing.with(shared.finish(index, cancel));
             deep.par_iter()
                 .map(|(index, entry)| (*index, scan_one(entry, &listing)))
                 .collect::<Vec<_>>()
@@ -174,55 +207,64 @@ impl<'r> Scanner<'r> {
         results.extend(deep);
         // Rule order, as before the split.
         results.sort_by_key(|(index, _)| *index);
-        let results: Vec<Option<(OptionScan, Vec<ScanIssue>)>> =
-            results.into_iter().map(|(_, result)| result).collect();
-
-        let mut report = ScanReport::default();
-        for cleaner in &cleaners {
-            if let Some(r) = resolved.get(cleaner.id.as_str()) {
-                report.issues.extend(r.issues.iter().cloned());
-            }
-        }
-        for (scan, issues) in results.into_iter().flatten() {
-            report.options.push(scan);
-            report.issues.extend(issues);
-        }
-        report.cancelled = cancel.is_cancelled();
-        if let Some(events) = events {
-            events
-                .send(ScanEvent::Finished {
-                    cancelled: report.cancelled,
-                })
-                .ok();
-        }
-        report
+        let issues = cleaners
+            .iter()
+            .filter_map(|cleaner| resolved.get(cleaner.id.as_str()))
+            .flat_map(|r| r.issues.iter().cloned());
+        report(
+            issues,
+            results.into_iter().map(|(_, result)| result),
+            events,
+            cancel,
+        )
     }
 
-    /// Claims the folders inside `deep_roots` that the walk actions of `options` will walk.
-    fn claims<'a>(
+    /// Indexes the NTFS volumes holding `roots`, when the scanner can read volumes.
+    fn index<'a>(
         &self,
-        options: impl Iterator<Item = &'a (&'a Cleaner, &'a CleanerOption)>,
-        resolved: &HashMap<&str, Resolved>,
-        deep_roots: &[std::path::PathBuf],
+        roots: impl Iterator<Item = &'a PathBuf>,
+        events: Option<&Sender<ScanEvent>>,
         cancel: &CancelToken,
+    ) -> Option<Indexes> {
+        let volumes = self.volumes.as_deref()?;
+        let (indexes, outcomes) = Indexes::build(volumes, letters_of(roots), cancel);
+        if let Some(events) = events {
+            for outcome in outcomes {
+                events
+                    .send(ScanEvent::VolumeIndexed {
+                        volume: format!("{}:", outcome.letter),
+                        millis: u64::try_from(outcome.elapsed.as_millis()).unwrap_or(u64::MAX),
+                        entries: outcome.result.as_ref().ok().map(|(entries, _)| *entries),
+                        unreadable: outcome
+                            .result
+                            .as_ref()
+                            .map_or(0, |(_, unreadable)| *unreadable),
+                        walked_because: outcome.result.err(),
+                    })
+                    .ok();
+            }
+        }
+        Some(indexes)
+    }
+
+    /// Claims the folders among `walked` (walk roots of plain options) inside `deep_roots`.
+    fn claims<'a>(
+        walked: impl Iterator<Item = &'a PathBuf>,
+        deep_roots: &[PathBuf],
     ) -> SharedWalks {
         if deep_roots.is_empty() {
             return SharedWalks::default();
         }
         let roots: Vec<String> = deep_roots.iter().map(|root| path_key(root)).collect();
-        let options: Vec<_> = options.collect();
         SharedWalks::new(
-            options
-                .par_iter()
-                .flat_map_iter(|(cleaner, option)| {
-                    self.walk_roots(option, vars_in(resolved, cleaner), cancel)
-                })
+            walked
                 .filter(|path| {
                     let key = path_key(path);
                     roots
                         .iter()
                         .any(|root| *root == key || is_below(&key, root))
                 })
+                .cloned()
                 .collect::<Vec<_>>(),
         )
     }
@@ -233,7 +275,7 @@ impl<'r> Scanner<'r> {
         option: &CleanerOption,
         vars: &VarValues,
         cancel: &CancelToken,
-    ) -> Vec<std::path::PathBuf> {
+    ) -> Vec<PathBuf> {
         if !option.unsupported_commands().is_empty() {
             return Vec::new();
         }
@@ -388,6 +430,7 @@ impl<'r> Scanner<'r> {
                     &Walks {
                         deep: &deep,
                         shared: &shared,
+                        index: None,
                     },
                     &mut collector,
                     &mut searcher,
@@ -444,7 +487,9 @@ impl<'r> Scanner<'r> {
             // Not installed: nothing to measure and nothing to report.
             OptionStatus::Complete
         } else {
-            let mut searcher = Searcher::new(cancel).sharing(walks.shared);
+            let mut searcher = Searcher::new(cancel)
+                .sharing(walks.shared)
+                .indexed(walks.index);
             for action in &option.actions {
                 if cancel.is_cancelled() {
                     return None;
@@ -677,6 +722,30 @@ impl<'r> Scanner<'r> {
 }
 
 /// The resolved variables of `cleaner` (none when it has no entry).
+/// The report of a scan from its variable issues and option results; sends `Finished`.
+fn report(
+    issues: impl Iterator<Item = ScanIssue>,
+    results: impl Iterator<Item = Option<(OptionScan, Vec<ScanIssue>)>>,
+    events: Option<&Sender<ScanEvent>>,
+    cancel: &CancelToken,
+) -> ScanReport {
+    let mut report = ScanReport::default();
+    report.issues.extend(issues);
+    for (scan, issues) in results.flatten() {
+        report.options.push(scan);
+        report.issues.extend(issues);
+    }
+    report.cancelled = cancel.is_cancelled();
+    if let Some(events) = events {
+        events
+            .send(ScanEvent::Finished {
+                cancelled: report.cancelled,
+            })
+            .ok();
+    }
+    report
+}
+
 fn vars_in<'a>(resolved: &'a HashMap<&str, Resolved>, cleaner: &Cleaner) -> &'a VarValues {
     match resolved.get(cleaner.id.as_str()) {
         Some(r) => &r.vars,
@@ -703,6 +772,8 @@ struct Walks<'a> {
     deep: &'a DeepListing,
     /// Folders claimed by walk searches.
     shared: &'a SharedWalks,
+    /// NTFS indexes of the scan, when any could be built.
+    index: Option<&'a Indexes>,
 }
 
 /// Whether an option has a `search="deep"` action.

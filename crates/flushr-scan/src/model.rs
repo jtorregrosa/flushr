@@ -279,6 +279,20 @@ pub enum ScanEvent {
         /// Reclaimable bytes.
         bytes: ByteSize,
     },
+    /// A volume the scan walks was indexed, or is walked folder by folder instead. Sent before
+    /// any option starts.
+    VolumeIndexed {
+        /// Drive, such as `C:`.
+        volume: String,
+        /// Time spent on the volume, in milliseconds.
+        millis: u64,
+        /// Names in the index, when it was built.
+        entries: Option<u64>,
+        /// File records that could not be read (their entries are missing from the index).
+        unreadable: u64,
+        /// Why the volume is walked instead, when it was not indexed.
+        walked_because: Option<String>,
+    },
     /// The scan ended; always the last event.
     Finished {
         /// Whether it was cancelled.

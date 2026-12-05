@@ -16,6 +16,7 @@ use flushr_scan::{
 };
 
 use flushr_clean::os::native::SystemNative;
+use flushr_clean::os::ntfs::SystemVolumes;
 
 use crate::{context, winapp2};
 
@@ -31,6 +32,9 @@ pub(crate) struct ScanArgs {
     /// Print how long the scan took (to stderr).
     #[arg(long)]
     timings: bool,
+    /// Walk every folder instead of reading NTFS volume indexes.
+    #[arg(long)]
+    walk: bool,
     /// Also scan the community sources of this winapp2.ini file.
     #[arg(long, value_name = "FILE")]
     winapp2: Option<PathBuf>,
@@ -65,20 +69,23 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
             return Ok(ExitCode::from(2));
         }
     };
-    let scanner = Scanner::new(&rules, Environment::from_process(), system_registry())
+    let mut scanner = Scanner::new(&rules, Environment::from_process(), system_registry())
         .with_native(Box::new(SystemNative));
+    if !args.walk {
+        scanner = scanner.with_volumes(Box::new(SystemVolumes));
+    }
     let request = ScanRequest {
         selection,
         deep_roots: context::deep_roots(&settings),
     };
 
     let started = Instant::now();
-    let (report, slowest) = if args.timings {
+    let (report, Timings { volumes, slowest }) = if args.timings {
         timed_scan(&scanner, &request)
     } else {
         (
             scanner.scan(&request, None, &CancelToken::new()),
-            Vec::new(),
+            Timings::default(),
         )
     };
     let elapsed = started.elapsed();
@@ -96,6 +103,9 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
             report.options.len(),
             elapsed.as_secs_f64() * 1000.0
         )?;
+        for line in volumes {
+            writeln!(io::stderr().lock(), "  {line}")?;
+        }
         for (name, took) in slowest.iter().take(SLOWEST) {
             writeln!(
                 io::stderr().lock(),
@@ -110,19 +120,40 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
 /// Options listed by `--timings`, slowest first.
 const SLOWEST: usize = 15;
 
+/// What `--timings` prints after the total.
+#[derive(Debug, Default)]
+struct Timings {
+    /// One line per volume: its index, or why it was walked.
+    volumes: Vec<String>,
+    /// `cleaner/option` names with their times, slowest first.
+    slowest: Vec<(String, Duration)>,
+}
+
 /// Scans while timing every option from its start to its end (options run in parallel, so
-/// the times overlap). Returns the report and `cleaner/option` names, slowest first.
-fn timed_scan(
-    scanner: &Scanner<'_>,
-    request: &ScanRequest,
-) -> (ScanReport, Vec<(String, Duration)>) {
+/// the times overlap) and noting how each volume was read.
+fn timed_scan(scanner: &Scanner<'_>, request: &ScanRequest) -> (ScanReport, Timings) {
     let (sender, receiver) = crossbeam_channel::unbounded();
     std::thread::scope(|scope| {
         let watcher = scope.spawn(move || {
             let mut started = HashMap::new();
-            let mut took = Vec::new();
+            let mut timings = Timings::default();
             for event in receiver {
                 match event {
+                    ScanEvent::VolumeIndexed {
+                        volume,
+                        millis,
+                        entries,
+                        unreadable,
+                        walked_because,
+                    } => timings.volumes.push(match (entries, walked_because) {
+                        (Some(entries), _) => format!(
+                            "{millis:>8} ms  {volume} indexed, {entries} entries, {unreadable} unreadable records"
+                        ),
+                        (None, reason) => format!(
+                            "{millis:>8} ms  {volume} walked: {}",
+                            reason.unwrap_or_default()
+                        ),
+                    }),
                     ScanEvent::OptionStarted { cleaner, option } => {
                         started.insert(format!("{cleaner}/{option}"), Instant::now());
                     }
@@ -131,14 +162,16 @@ fn timed_scan(
                     } => {
                         let name = format!("{cleaner}/{option}");
                         if let Some(at) = started.remove(&name) {
-                            took.push((name, at.elapsed()));
+                            timings.slowest.push((name, at.elapsed()));
                         }
                     }
                     _ => {}
                 }
             }
-            took.sort_by_key(|(_, took)| std::cmp::Reverse(*took));
-            took
+            timings
+                .slowest
+                .sort_by_key(|(_, took)| std::cmp::Reverse(*took));
+            timings
         });
         let report = scanner.scan(request, Some(&sender), &CancelToken::new());
         drop(sender);

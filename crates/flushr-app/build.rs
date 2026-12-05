@@ -1,3 +1,16 @@
+//! Release builds run as administrator (ADR 0010) so scans can read the NTFS master file
+//! table; development and test builds keep Tauri's default manifest and run unelevated.
+
 fn main() {
-    tauri_build::build();
+    let release = std::env::var("PROFILE").is_ok_and(|profile| profile == "release");
+    let mut windows = tauri_build::WindowsAttributes::new();
+    if release {
+        windows = windows.app_manifest(include_str!("windows/release.manifest"));
+    }
+    println!("cargo:rerun-if-changed=windows/release.manifest");
+    tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+        .unwrap_or_else(|error| {
+            println!("cargo:warning=tauri build failed: {error:#}");
+            std::process::exit(1);
+        });
 }

@@ -10,7 +10,7 @@ use crossbeam_channel::unbounded;
 use flushr_clean::{ProcessList, RunningApps};
 use flushr_core::rules::{CleanerId, OptionId, RuleSet};
 use flushr_scan::{
-    CancelToken, Environment, NativeProbe, Registry, ScanEvent, ScanReport, Scanner,
+    CancelToken, Environment, NativeProbe, NtfsVolumes, Registry, ScanEvent, ScanReport, Scanner,
 };
 
 use crate::state::ScanJob;
@@ -91,6 +91,7 @@ impl ScanUpdate {
                 files,
                 bytes: bytes.0,
             }),
+            ScanEvent::VolumeIndexed { .. } => Some(ScanUpdate::Quiet),
             ScanEvent::Finished { .. } => None,
         }
     }
@@ -105,6 +106,8 @@ pub struct Facilities {
     pub registry: Box<dyn Registry>,
     /// Native probe (Recycle Bin, clipboard…); `None` lists no native items.
     pub native: Option<Box<dyn NativeProbe>>,
+    /// NTFS volumes to index (ADR 0010); `None` walks every folder.
+    pub volumes: Option<Box<dyn NtfsVolumes>>,
     /// Running processes.
     pub processes: ProcessList,
 }
@@ -117,6 +120,7 @@ impl Facilities {
             env: Environment::from_process(),
             registry: flushr_scan::system_registry(),
             native: Some(Box::new(flushr_clean::os::native::SystemNative)),
+            volumes: Some(Box::new(flushr_clean::os::ntfs::SystemVolumes)),
             processes: ProcessList::from_system(),
         }
     }
@@ -142,6 +146,9 @@ pub fn run(
     let mut scanner = Scanner::new(&job.rules, facilities.env, facilities.registry);
     if let Some(native) = facilities.native {
         scanner = scanner.with_native(native);
+    }
+    if let Some(volumes) = facilities.volumes {
+        scanner = scanner.with_volumes(volumes);
     }
     let (sender, receiver) = unbounded();
     let report = std::thread::scope(|scope| {
@@ -201,6 +208,7 @@ mod tests {
             env: Environment::from_pairs([("LOCALAPPDATA", root.as_str())]),
             registry: Box::new(MemoryRegistry::default()),
             native: None,
+            volumes: None,
             processes: ProcessList::from_entries([("demo.exe", true)]),
         };
         let mut calls = Vec::new();
