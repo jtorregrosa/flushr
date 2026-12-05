@@ -15,7 +15,7 @@ A tag matching `v*` SHALL build the per-user Windows installer and create a draf
 - **THEN** the release is a draft pre-release and the `beta` manifest points to it
 
 ### Requirement: Updates are signed and checked against the owner's key
-The updater SHALL accept only artifacts signed with the private key whose public half is committed in the app configuration. The private key SHALL exist only as a repository secret.
+The updater SHALL accept only artifacts signed with the private key whose public half is compiled into the release build. The private key SHALL exist only as a repository secret.
 
 #### Scenario: Unsigned artifact
 - **WHEN** an update artifact has no valid signature

@@ -129,6 +129,14 @@ export const commands = {
 	 *  Returns a message when `kind` is neither `folder` nor `file`.
 	 */
 	pickLocation: (kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_location", { kind }, options),
+	/**
+	 *  Downloads and installs the newer version found at start, then restarts the app.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when there is nothing to install or the install failed.
+	 */
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
 };
 
 /** Events */
@@ -419,7 +427,9 @@ export type NoticeKind =
 /**  Some options need administrator rights. */
 "admin" | 
 /**  A source is skipped because its application is running. */
-"running";
+"running" | 
+/**  A newer version of flushr is available. */
+"update";
 
 /**  A notice row above the source list. */
 export type Notice_Deserialize = {

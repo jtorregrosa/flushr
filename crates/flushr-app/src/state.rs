@@ -18,6 +18,7 @@ use flushr_settings::{Selections, Settings};
 
 use crate::flush::{FlushJob, FlushRecord, Step, line_label};
 use crate::settings_view::{self, HostView, Hosts, SettingsView};
+use crate::update::UpdateInfo;
 use crate::view::{self, CleanView, ScanCounts, ViewInput};
 
 /// Where the state reads and saves its files.
@@ -70,6 +71,7 @@ pub struct State {
     flush: Option<FlushRecord>,
     hosts: Hosts,
     error: Option<String>,
+    update: Option<UpdateInfo>,
 }
 
 impl State {
@@ -113,6 +115,7 @@ impl State {
             flush: None,
             hosts: Hosts::new(),
             error: problems.into_iter().next(),
+            update: None,
         }
     }
 
@@ -131,6 +134,7 @@ impl State {
             running: &self.running,
             flush: self.flush.as_ref(),
             error: self.error.as_deref(),
+            update: self.update.as_ref().map(|update| update.version.as_str()),
         })
     }
 
@@ -570,6 +574,23 @@ impl State {
         Ok(())
     }
 
+    /// Remembers a newer version so the view can offer it.
+    pub fn set_update(&mut self, update: UpdateInfo) {
+        self.update = Some(update);
+    }
+
+    /// Whether the owner wants the beta channel.
+    #[must_use]
+    pub fn beta_channel(&self) -> bool {
+        self.settings.updates.beta
+    }
+
+    /// Whether the update check is on.
+    #[must_use]
+    pub fn checks_for_updates(&self) -> bool {
+        self.settings.updates.check
+    }
+
     /// Shows an error in the status bar.
     pub fn fail(&mut self, message: String) {
         tracing::error!("{message}");
@@ -759,6 +780,32 @@ mod tests {
             .map(|site| site.domain)
             .collect();
         assert_eq!(sites, ["github.com"]);
+    }
+
+    #[test]
+    fn a_found_update_becomes_a_notice_with_an_install_action() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        assert_eq!(state.view().notices.len(), 0);
+        state.set_update(UpdateInfo {
+            version: "0.2.0".to_owned(),
+        });
+        let notices = state.view().notices;
+        assert_eq!(notices[0].kind, crate::view::NoticeKind::Update);
+        assert_eq!(notices[0].message, "flushr 0.2.0 is available.");
+        assert_eq!(notices[0].action.as_deref(), Some("Install and restart"));
+    }
+
+    #[test]
+    fn update_checks_follow_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        assert!(state.checks_for_updates());
+        assert!(!state.beta_channel());
+        state.set_setting("updates.check", "false").unwrap();
+        state.set_setting("updates.beta", "true").unwrap();
+        assert!(!state.checks_for_updates());
+        assert!(state.beta_channel());
     }
 
     #[test]

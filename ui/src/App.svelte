@@ -114,7 +114,11 @@
         <Hero {view} />
 
         {#each view.notices as notice, index (notice.kind + index)}
-          <NoticeRow {notice} onaction={() => void store.restartElevated()} />
+          <NoticeRow
+            {notice}
+            onaction={() =>
+              void (notice.kind === 'update' ? store.installUpdate() : store.restartElevated())}
+          />
         {/each}
 
         {#if store.error}

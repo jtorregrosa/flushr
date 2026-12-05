@@ -48,6 +48,9 @@ export const tauriApi: Api = {
   restartElevated: async () => {
     await commands.restartElevated();
   },
+  installUpdate: async () => {
+    await commands.installUpdate();
+  },
   getSettings: () => commands.getSettings(),
   setSetting: (key, value) => commands.setSetting(key, value),
   addSite: (domain) => commands.addSite(domain),

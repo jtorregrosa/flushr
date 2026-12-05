@@ -166,6 +166,8 @@ export interface DemoOptions {
   blocked?: Record<string, string>;
   /** Start with the first-run questions open. */
   firstRun?: boolean;
+  /** Start with a newer version found, as the update check would. */
+  update?: boolean;
 }
 
 interface DemoLine {
@@ -222,6 +224,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   const stepMs = options.stepMs ?? 120;
   let theme: Theme = 'system';
   let firstRunDone = !options.firstRun;
+  let updateFound = options.update === true;
   let mainBrowser = '';
   let scanning: Progress | null = null;
   let scanned = options.state !== 'scanning';
@@ -440,17 +443,23 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           ? 'error'
           : 'done';
     }
-    const notices: Notice_Serialize[] =
-      adminFound && !options.elevated
-        ? [
-            {
-              kind: 'admin',
-              tag: 'NEEDS ADMIN',
-              message: 'Some System items need administrator rights.',
-              action: 'Restart as administrator',
-            },
-          ]
-        : [];
+    const notices: Notice_Serialize[] = [];
+    if (updateFound) {
+      notices.push({
+        kind: 'update',
+        tag: 'UPDATE',
+        message: 'flushr 0.2.0 is available.',
+        action: 'Install and restart',
+      });
+    }
+    if (adminFound && !options.elevated) {
+      notices.push({
+        kind: 'admin',
+        tag: 'NEEDS ADMIN',
+        message: 'Some System items need administrator rights.',
+        action: 'Restart as administrator',
+      });
+    }
     const sentence =
       state === 'scanning'
         ? 'Measuring what can go…'
@@ -846,6 +855,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       return build();
     },
     restartElevated: async () => {},
+    installUpdate: async () => {
+      updateFound = false;
+      publish();
+    },
     getSettings: async () => settingsView(),
     setSetting: async (key, value) => {
       changeSetting(key, value);

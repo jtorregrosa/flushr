@@ -10,6 +10,7 @@ pub mod flush;
 pub mod scan;
 pub mod settings_view;
 pub mod state;
+pub mod update;
 pub mod view;
 
 use tauri::Manager;
@@ -42,6 +43,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::add_location,
             commands::remove_location,
             commands::pick_location,
+            commands::install_update,
         ])
         .events(collect_events![
             commands::ScanProgress,
@@ -68,7 +70,7 @@ pub fn run() {
         )
         .expect("failed to export TypeScript bindings");
 
-    tauri::Builder::default()
+    let mut app = tauri::Builder::default()
         // Must be registered first: a second launch focuses the existing window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -77,14 +79,18 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(builder.invoke_handler())
+        .plugin(tauri_plugin_dialog::init());
+    if let Some(updater) = update::plugin() {
+        app = app.plugin(updater);
+    }
+    app.invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             let elevated = flushr_clean::os::elevation::is_elevated().unwrap_or(false);
             app.manage(AppState::new(State::load(Paths::from_system(), elevated)));
             builder.mount_events(app);
             // The Clean view measures as soon as it opens.
             commands::spawn_scan(app.handle());
+            commands::spawn_update_check(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

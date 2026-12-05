@@ -12,6 +12,7 @@ It builds on what [BleachBit](https://www.bleachbit.org/) learned (its CleanerML
 
 - [Design system and screens](docs/design/DESIGN.md)
 - [Architecture](docs/architecture.md) and [decision records](docs/adr/)
+- [Releasing](docs/releasing.md): tags build a draft release with checksums and an SBOM. Installers are not Authenticode-signed yet, so Windows SmartScreen warns on first run; check the file against SHA256SUMS.txt.
 - [Specifications](openspec/specs/) (current behavior) and [changes in progress](openspec/changes/)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
