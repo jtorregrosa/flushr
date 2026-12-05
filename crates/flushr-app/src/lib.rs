@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod view;
 
 use tauri::Manager;
 use tauri_specta::{Builder, collect_commands};

@@ -1,6 +1,6 @@
 ## 1. View-model and state (flushr-app)
 
-- [ ] 1.1 Add engine dependencies to `flushr-app`; `view` module with `CleanView` types and `build()` plus unit tests (totals, categories, detail, row risk, hidden absent sources, empty state, units, notices)
+- [x] 1.1 Add engine dependencies to `flushr-app`; `view` module with `CleanView` types and `build()` plus unit tests (totals, categories, detail, row risk, hidden absent sources, empty state, units, notices)
 - [ ] 1.2 `state` module: start-up loading (rules, community, catalog, settings, selections), selection changes saved to `selections.json`, theme saved; tests on a fixture state
 - [ ] 1.3 Background scan with progress and cancellation; `ScanProgress` and `ViewChanged` events
 - [ ] 1.4 IPC commands (`get_view`, `start_scan`, `cancel_scan`, `set_source`, `set_option`, `set_theme`, `restart_elevated`) registered with tauri-specta; regenerate `bindings.ts`

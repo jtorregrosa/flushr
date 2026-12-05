@@ -1,0 +1,832 @@
+//! The Clean view model.
+//!
+//! [`build`] turns the catalog, the saved selections and the latest scan into a
+//! [`CleanView`]: everything the UI draws, with sizes already formatted in the configured
+//! units. It is a pure function with no Tauri types, so it is tested like any other code.
+
+use std::collections::{BTreeMap, HashMap};
+
+use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
+use flushr_core::rules::CleanerId;
+use flushr_core::size::{ByteSize, Units};
+use flushr_scan::{OptionStatus, ScanReport};
+use flushr_settings::{Selections, Settings, Theme};
+use serde::Serialize;
+use specta::Type;
+
+/// A size in bytes with its formatted forms.
+///
+/// Bytes cross the IPC boundary as `f64` (exact up to 2^53, about 8 PiB).
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Size {
+    /// Number of bytes.
+    pub bytes: f64,
+    /// Full text, e.g. `9.47 GiB`.
+    pub text: String,
+    /// Number part, e.g. `9.47`.
+    pub value: String,
+    /// Unit part, e.g. `GiB`.
+    pub unit: String,
+}
+
+impl Size {
+    /// Formats `bytes` in `units`.
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "display value; exact below 2^53"
+    )]
+    pub fn new(bytes: u64, units: Units) -> Self {
+        let text = ByteSize(bytes).display(units).to_string();
+        let (value, unit) = text
+            .rsplit_once(' ')
+            .map_or((text.clone(), String::new()), |(v, u)| {
+                (v.to_owned(), u.to_owned())
+            });
+        Self {
+            bytes: bytes as f64,
+            text,
+            value,
+            unit,
+        }
+    }
+}
+
+/// Which layout the Clean view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewState {
+    /// A scan is running.
+    Scanning,
+    /// Nothing is selected or nothing was found.
+    Empty,
+    /// Something can be flushed.
+    Ready,
+}
+
+/// Status bar state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum StatusKind {
+    /// Idle.
+    Ready,
+    /// Working.
+    Busy,
+    /// Something went wrong.
+    Error,
+}
+
+/// The status bar line.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// Dot colour.
+    pub kind: StatusKind,
+    /// Message text.
+    pub message: String,
+}
+
+/// A risk tag as drawn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskView {
+    /// Tag text, e.g. `SIGNS OUT`.
+    pub tag: String,
+    /// `caution` or `danger`.
+    pub level: String,
+}
+
+impl From<Risk> for RiskView {
+    fn from(risk: Risk) -> Self {
+        Self {
+            tag: risk.tag.as_str().to_owned(),
+            level: risk.level.as_str().to_owned(),
+        }
+    }
+}
+
+/// One option line inside an expanded source.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools, reason = "independent view flags")]
+pub struct OptionView {
+    /// Option id.
+    pub id: String,
+    /// Label.
+    pub label: String,
+    /// Switched on.
+    pub on: bool,
+    /// flushr can act on it.
+    pub supported: bool,
+    /// Reclaimable size found by the last scan.
+    pub size: Size,
+    /// Number of items found.
+    pub items: f64,
+    /// Consequence tag, always shown on option lines.
+    pub risk: Option<RiskView>,
+    /// Needs administrator rights.
+    pub admin: bool,
+    /// Warning text from the rules.
+    pub warning: Option<String>,
+}
+
+/// One source row.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceView {
+    /// Cleaner id.
+    pub id: String,
+    /// Label.
+    pub label: String,
+    /// Category name.
+    pub category: String,
+    /// Derived row toggle.
+    pub on: bool,
+    /// `N of M on`, or `N items` for single-option sources.
+    pub detail: String,
+    /// Selected size when on, available size when off.
+    pub size: Size,
+    /// Most severe tag among selected options.
+    pub risk: Option<RiskView>,
+    /// Option lines.
+    pub options: Vec<OptionView>,
+}
+
+/// One category in the spill bar, legend, group headers and receipt.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryView {
+    /// Category name (`system`, `browsers`, …).
+    pub category: String,
+    /// Display label.
+    pub label: String,
+    /// Selected bytes.
+    pub selected: Size,
+    /// Everything found.
+    pub available: Size,
+    /// Number of listed sources.
+    pub source_count: u32,
+}
+
+/// Kind of notice row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum NoticeKind {
+    /// Some options need administrator rights.
+    Admin,
+    /// A source is skipped because its application is running.
+    Running,
+}
+
+/// A notice row above the source list.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    /// What the notice is about.
+    pub kind: NoticeKind,
+    /// Tag text.
+    pub tag: String,
+    /// Sentence.
+    pub message: String,
+    /// Ghost action label, if any.
+    pub action: Option<String>,
+}
+
+/// Progress of a running scan.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// Options finished.
+    pub done: u32,
+    /// Options in the scan.
+    pub total: u32,
+    /// Files found so far.
+    pub files: f64,
+    /// Bytes found so far.
+    pub bytes: Size,
+}
+
+/// Everything the Clean view draws.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanView {
+    /// Layout.
+    pub state: ViewState,
+    /// `iec` or `si`.
+    pub units: String,
+    /// `system`, `paper` or `ink`.
+    pub theme: String,
+    /// Selected total.
+    pub total: Size,
+    /// Files in the selection.
+    pub total_files: f64,
+    /// Sources switched on.
+    pub source_count: u32,
+    /// Found but not selected.
+    pub left_out: Size,
+    /// Hero sentence.
+    pub sentence: String,
+    /// Categories with listed sources, in display order.
+    pub categories: Vec<CategoryView>,
+    /// Listed sources, grouped by category.
+    pub sources: Vec<SourceView>,
+    /// Notice rows.
+    pub notices: Vec<Notice>,
+    /// Status bar.
+    pub status: Status,
+    /// Duration of the last scan in milliseconds.
+    pub scanned_ms: Option<f64>,
+    /// When the last scan finished, Unix milliseconds.
+    pub scanned_at: Option<f64>,
+    /// Running scan progress.
+    pub progress: Option<Progress>,
+}
+
+/// Scan progress as tracked by the app state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScanProgress {
+    /// Options finished.
+    pub done: u32,
+    /// Options in the scan.
+    pub total: u32,
+    /// Files found so far.
+    pub files: u64,
+    /// Bytes found so far.
+    pub bytes: u64,
+}
+
+/// What [`build`] reads.
+#[derive(Debug, Clone, Copy)]
+pub struct ViewInput<'a> {
+    /// Source catalog.
+    pub catalog: &'a Catalog,
+    /// Saved selections.
+    pub selections: &'a Selections,
+    /// Settings.
+    pub settings: &'a Settings,
+    /// Last finished scan.
+    pub report: Option<&'a ScanReport>,
+    /// Running scan, if any.
+    pub scanning: Option<ScanProgress>,
+    /// Duration of the last scan in milliseconds.
+    pub scanned_ms: Option<u64>,
+    /// When the last scan finished, Unix milliseconds.
+    pub scanned_at: Option<u64>,
+    /// The process runs elevated.
+    pub elevated: bool,
+    /// Sources skipped because their application runs, with the reason.
+    pub running: &'a BTreeMap<CleanerId, String>,
+    /// Last error to show in the status bar.
+    pub error: Option<&'a str>,
+}
+
+/// The selection of `source`: saved, or its safe defaults.
+#[must_use]
+pub fn selection_of(source: &Source, selections: &Selections) -> SourceSelection {
+    selections
+        .get(&source.id)
+        .cloned()
+        .unwrap_or_else(|| source.default_selection())
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Found {
+    bytes: u64,
+    files: u64,
+    items: u64,
+}
+
+/// Builds the Clean view.
+#[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the sources keeps totals consistent"
+)]
+pub fn build(input: &ViewInput<'_>) -> CleanView {
+    let units = input.settings.general.units;
+    let mut found: HashMap<(&str, &str), Found> = HashMap::new();
+    let mut all_files = 0u64;
+    if let Some(report) = input.report {
+        for option in &report.options {
+            if matches!(option.status, OptionStatus::Unsupported { .. }) {
+                continue;
+            }
+            all_files += option.files;
+            found.insert(
+                (option.cleaner.as_str(), option.option.as_str()),
+                Found {
+                    bytes: option.bytes.bytes(),
+                    files: option.files,
+                    items: option.items.len() as u64,
+                },
+            );
+        }
+    }
+
+    let present = input.report.map(ScanReport::present_cleaners);
+    let listed: Vec<&Source> = match &present {
+        Some(present) => input.catalog.visible(
+            |id| present.contains(id),
+            input.settings.cleaning.only_installed,
+            input.settings.cleaning.expert,
+        ),
+        None => Vec::new(),
+    };
+
+    let mut sources = Vec::with_capacity(listed.len());
+    let mut categories: Vec<(Category, u64, u64, u32)> = Vec::new();
+    let (mut total, mut total_files, mut available_all, mut on_count) = (0u64, 0u64, 0u64, 0u32);
+    let mut admin_found = false;
+
+    for source in listed {
+        let selection = selection_of(source, input.selections);
+        let on = source.is_on(&selection);
+        let mut options = Vec::with_capacity(source.options.len());
+        let (mut selected_bytes, mut selected_files, mut available) = (0u64, 0u64, 0u64);
+        let mut row_risk: Option<Risk> = None;
+        let mut items_total = 0u64;
+        for option in &source.options {
+            let f = found
+                .get(&(source.id.as_str(), option.id.as_str()))
+                .copied()
+                .unwrap_or_default();
+            let option_on = option.supported && selection.selected.contains(&option.id);
+            if option.supported {
+                available += f.bytes;
+            }
+            items_total += f.items;
+            if option.admin && f.items > 0 {
+                admin_found = true;
+            }
+            if option_on {
+                selected_bytes += f.bytes;
+                selected_files += f.files;
+                if let Some(risk) = option.risk
+                    && row_risk.is_none_or(|r| risk.level > r.level)
+                {
+                    row_risk = Some(risk);
+                }
+            }
+            options.push(OptionView {
+                id: option.id.as_str().to_owned(),
+                label: option.label.clone(),
+                on: option_on,
+                supported: option.supported,
+                size: Size::new(f.bytes, units),
+                items: to_f64(f.items),
+                risk: option.risk.map(RiskView::from),
+                admin: option.admin,
+                warning: option.warning.clone(),
+            });
+        }
+        let detail = if source.options.len() == 1 {
+            format!("{} items", group(items_total))
+        } else {
+            source.detail(&selection)
+        };
+        if on {
+            // A source counts on the receipt only when it adds something to it.
+            if selected_bytes > 0 || selected_files > 0 {
+                on_count += 1;
+            }
+            total += selected_bytes;
+            total_files += selected_files;
+        }
+        available_all += available;
+        match categories.iter_mut().find(|c| c.0 == source.category) {
+            Some(entry) => {
+                entry.1 += if on { selected_bytes } else { 0 };
+                entry.2 += available;
+                entry.3 += 1;
+            }
+            None => categories.push((
+                source.category,
+                if on { selected_bytes } else { 0 },
+                available,
+                1,
+            )),
+        }
+        sources.push(SourceView {
+            id: source.id.as_str().to_owned(),
+            label: source.label.clone(),
+            category: source.category.as_str().to_owned(),
+            on,
+            detail,
+            size: Size::new(if on { selected_bytes } else { available }, units),
+            risk: if on {
+                row_risk.map(RiskView::from)
+            } else {
+                None
+            },
+            options,
+        });
+    }
+
+    let left_out = available_all.saturating_sub(total);
+    let state = if input.scanning.is_some() || input.report.is_none() {
+        ViewState::Scanning
+    } else if total == 0 {
+        ViewState::Empty
+    } else {
+        ViewState::Ready
+    };
+    let sentence = sentence(state, on_count, total_files, left_out, units);
+
+    let mut notices = Vec::new();
+    if admin_found && !input.elevated {
+        notices.push(Notice {
+            kind: NoticeKind::Admin,
+            tag: "NEEDS ADMIN".to_owned(),
+            message: "Some System items can only be cleaned with administrator rights.".to_owned(),
+            action: Some("Restart as administrator".to_owned()),
+        });
+    }
+    for source in &sources {
+        if let Some(reason) = input
+            .running
+            .iter()
+            .find(|(id, _)| id.as_str() == source.id)
+            .map(|(_, r)| r)
+        {
+            notices.push(Notice {
+                kind: NoticeKind::Running,
+                tag: "SKIPPED".to_owned(),
+                message: format!("{} is left alone: {reason}.", source.label),
+                action: None,
+            });
+        }
+    }
+
+    let status = if let Some(error) = input.error {
+        Status {
+            kind: StatusKind::Error,
+            message: error.to_owned(),
+        }
+    } else if let Some(progress) = input.scanning {
+        Status {
+            kind: StatusKind::Busy,
+            message: format!(
+                "Scanning · {} of {} options · {} files",
+                progress.done,
+                progress.total,
+                group(progress.files)
+            ),
+        }
+    } else {
+        let mut message = format!(
+            "Ready · {} files · {} sources",
+            group(all_files),
+            sources.len()
+        );
+        if let Some(ms) = input.scanned_ms {
+            message.push_str(" · ");
+            message.push_str(&seconds(ms));
+        }
+        Status {
+            kind: StatusKind::Ready,
+            message,
+        }
+    };
+
+    CleanView {
+        state,
+        units: match units {
+            Units::Iec => "iec",
+            Units::Si => "si",
+        }
+        .to_owned(),
+        theme: match input.settings.general.theme {
+            Theme::System => "system",
+            Theme::Paper => "paper",
+            Theme::Ink => "ink",
+        }
+        .to_owned(),
+        total: Size::new(total, units),
+        total_files: to_f64(total_files),
+        source_count: on_count,
+        left_out: Size::new(left_out, units),
+        sentence,
+        categories: categories
+            .into_iter()
+            .map(|(category, selected, available, count)| CategoryView {
+                category: category.as_str().to_owned(),
+                label: category_label(category).to_owned(),
+                selected: Size::new(selected, units),
+                available: Size::new(available, units),
+                source_count: count,
+            })
+            .collect(),
+        sources,
+        notices,
+        status,
+        scanned_ms: input.scanned_ms.map(to_f64),
+        scanned_at: input.scanned_at.map(to_f64),
+        progress: input.scanning.map(|p| Progress {
+            done: p.done,
+            total: p.total,
+            files: to_f64(p.files),
+            bytes: Size::new(p.bytes, units),
+        }),
+    }
+}
+
+fn sentence(state: ViewState, sources: u32, files: u64, left_out: u64, units: Units) -> String {
+    match state {
+        ViewState::Scanning => "Measuring what can go…".to_owned(),
+        ViewState::Empty => "Nothing to flush. Switch a source on to add it.".to_owned(),
+        ViewState::Ready => {
+            let noun = if sources == 1 { "source" } else { "sources" };
+            let mut text = format!("{sources} {noun}, {} files.", group(files));
+            if left_out > 0 {
+                text = format!(
+                    "{text} {} more stays out until you add it.",
+                    ByteSize(left_out).display(units)
+                );
+            }
+            text
+        }
+    }
+}
+
+/// Display label of a category.
+#[must_use]
+pub fn category_label(category: Category) -> &'static str {
+    match category {
+        Category::System => "System",
+        Category::Browsers => "Browsers",
+        Category::Apps => "Apps",
+        Category::Dev => "Developer tools",
+        Category::Media => "Media",
+        Category::Other => "Other",
+    }
+}
+
+/// `1234567` → `1,234,567`.
+#[must_use]
+pub fn group(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn seconds(ms: u64) -> String {
+    format!("{}.{} s", ms / 1000, (ms % 1000) / 100)
+}
+
+#[allow(clippy::cast_precision_loss, reason = "IPC numbers; exact below 2^53")]
+fn to_f64(n: u64) -> f64 {
+    n as f64
+}
+
+/// Severity order used for row tags: danger first.
+#[must_use]
+pub fn more_severe(a: RiskLevel, b: RiskLevel) -> bool {
+    a > b
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use std::collections::BTreeSet;
+
+    use flushr_core::catalog::{RiskTag, SourceOption};
+    use flushr_core::rules::OptionId;
+    use flushr_scan::OptionScan;
+
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    fn option(id: &str, risk: Option<Risk>, default_on: bool) -> SourceOption {
+        SourceOption {
+            id: OptionId::new(id),
+            label: id.to_owned(),
+            warning: None,
+            risk,
+            admin: false,
+            expert: false,
+            supported: true,
+            default_on,
+        }
+    }
+
+    fn source(id: &str, category: Category, options: Vec<SourceOption>) -> Source {
+        Source {
+            id: CleanerId::new(id),
+            label: id.to_owned(),
+            category,
+            expert: false,
+            community: false,
+            options,
+        }
+    }
+
+    fn catalog() -> Catalog {
+        let signs_out = Risk {
+            tag: RiskTag::SignsOut,
+            level: RiskLevel::Caution,
+        };
+        let irreversible = Risk {
+            tag: RiskTag::Irreversible,
+            level: RiskLevel::Danger,
+        };
+        Catalog {
+            sources: vec![
+                source("system", Category::System, vec![option("tmp", None, true)]),
+                source(
+                    "google_chrome",
+                    Category::Browsers,
+                    vec![
+                        option("cache", None, true),
+                        option("cookies", Some(signs_out), false),
+                        option("passwords", Some(irreversible), false),
+                    ],
+                ),
+                source(
+                    "firefox",
+                    Category::Browsers,
+                    vec![option("cache", None, true)],
+                ),
+                source(
+                    "opera",
+                    Category::Browsers,
+                    vec![option("cache", None, true)],
+                ),
+            ],
+        }
+    }
+
+    fn scan(cleaner: &str, option: &str, bytes: u64, files: u64) -> OptionScan {
+        OptionScan {
+            cleaner: CleanerId::new(cleaner),
+            option: OptionId::new(option),
+            status: OptionStatus::Complete,
+            items: (0..files)
+                .map(|i| flushr_scan::Item {
+                    target: flushr_scan::Target::Path {
+                        path: format!(r"C:\x\{i}").into(),
+                    },
+                    kind: flushr_scan::ItemKind::File,
+                    bytes: 1,
+                    operation: flushr_scan::Operation::Delete,
+                })
+                .collect(),
+            files,
+            bytes: ByteSize(bytes),
+        }
+    }
+
+    fn report() -> ScanReport {
+        ScanReport {
+            options: vec![
+                scan("system", "tmp", 0, 0),
+                scan("google_chrome", "cache", 300 * MIB, 3),
+                scan("google_chrome", "cookies", 2 * MIB, 1),
+                scan("google_chrome", "passwords", MIB, 1),
+                scan("firefox", "cache", 600 * MIB, 2),
+                scan("opera", "cache", 0, 0),
+            ],
+            issues: Vec::new(),
+            cancelled: false,
+        }
+    }
+
+    fn view(
+        selections: &Selections,
+        settings: &Settings,
+        report: Option<&ScanReport>,
+    ) -> CleanView {
+        let catalog = catalog();
+        let running = BTreeMap::new();
+        build(&ViewInput {
+            catalog: &catalog,
+            selections,
+            settings,
+            report,
+            scanning: None,
+            scanned_ms: Some(812),
+            scanned_at: Some(1),
+            elevated: false,
+            running: &running,
+            error: None,
+        })
+    }
+
+    #[test]
+    fn rows_follow_selection_and_hide_absent_sources() {
+        let report = report();
+        let v = view(&Selections::new(), &Settings::default(), Some(&report));
+        let ids: Vec<&str> = v.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["system", "google_chrome", "firefox"]);
+        let chrome = &v.sources[1];
+        assert!(chrome.on);
+        assert_eq!(chrome.size.text, "300 MiB");
+        assert_eq!(chrome.detail, "1 of 3 on");
+        assert_eq!(chrome.risk, None);
+        assert_eq!(chrome.options[1].risk.as_ref().unwrap().tag, "SIGNS OUT");
+        let browsers = &v.categories[1];
+        assert_eq!(browsers.selected.text, "900 MiB");
+        assert_eq!(browsers.available.text, "903 MiB");
+        assert_eq!(v.state, ViewState::Ready);
+        assert_eq!(v.total.value, "900");
+        assert_eq!(v.total.unit, "MiB");
+        assert_eq!(v.left_out.text, "3.00 MiB");
+        assert_eq!(
+            v.sentence,
+            "2 sources, 5 files. 3.00 MiB more stays out until you add it."
+        );
+        assert_eq!(v.status.message, "Ready · 7 files · 3 sources · 0.8 s");
+        assert_eq!(v.sources[2].detail, "2 items");
+    }
+
+    #[test]
+    fn row_tag_is_the_most_severe_selected_option() {
+        let report = report();
+        let mut selections = Selections::new();
+        selections.insert(
+            CleanerId::new("google_chrome"),
+            SourceSelection {
+                selected: ["cookies", "passwords"]
+                    .into_iter()
+                    .map(OptionId::new)
+                    .collect(),
+                remembered: None,
+            },
+        );
+        let v = view(&selections, &Settings::default(), Some(&report));
+        let chrome = &v.sources[1];
+        assert_eq!(chrome.risk.as_ref().unwrap().tag, "IRREVERSIBLE");
+        assert_eq!(chrome.size.text, "3.00 MiB");
+    }
+
+    #[test]
+    fn off_rows_show_what_was_found_in_secondary() {
+        let report = report();
+        let mut selections = Selections::new();
+        selections.insert(
+            CleanerId::new("firefox"),
+            SourceSelection {
+                selected: BTreeSet::new(),
+                remembered: None,
+            },
+        );
+        let v = view(&selections, &Settings::default(), Some(&report));
+        let firefox = &v.sources[2];
+        assert!(!firefox.on);
+        assert_eq!(firefox.size.text, "600 MiB");
+        assert_eq!(v.total.text, "300 MiB");
+    }
+
+    #[test]
+    fn states_and_units() {
+        let v = view(&Selections::new(), &Settings::default(), None);
+        assert_eq!(v.state, ViewState::Scanning);
+        assert_eq!(v.sources.len(), 0);
+
+        let empty = ScanReport {
+            options: vec![scan("system", "tmp", 0, 0)],
+            issues: Vec::new(),
+            cancelled: false,
+        };
+        let v = view(&Selections::new(), &Settings::default(), Some(&empty));
+        assert_eq!(v.state, ViewState::Empty);
+        assert_eq!(v.total.text, "0 B");
+
+        let mut settings = Settings::default();
+        settings.general.units = Units::Si;
+        let si = ScanReport {
+            options: vec![scan("system", "tmp", 1_500_000, 1)],
+            issues: Vec::new(),
+            cancelled: false,
+        };
+        let v = view(&Selections::new(), &settings, Some(&si));
+        assert_eq!(v.total.text, "1.50 MB");
+        assert_eq!(v.units, "si");
+    }
+
+    #[test]
+    fn showing_every_source_lists_absent_ones() {
+        let report = report();
+        let mut settings = Settings::default();
+        settings.cleaning.only_installed = false;
+        let v = view(&Selections::new(), &settings, Some(&report));
+        assert!(v.sources.iter().any(|s| s.id == "opera"));
+    }
+
+    #[test]
+    fn numbers_are_grouped() {
+        assert_eq!(group(0), "0");
+        assert_eq!(group(999), "999");
+        assert_eq!(group(118_204), "118,204");
+        assert_eq!(group(1_234_567), "1,234,567");
+        assert_eq!(seconds(812), "0.8 s");
+    }
+}
