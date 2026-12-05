@@ -25,6 +25,26 @@ describe('SourceList', () => {
     expect(switches.filter((row) => row.getAttribute('tabindex') === '0')).toHaveLength(1);
   });
 
+  it('marks the row the scan is reading', () => {
+    const view = createDemoApi({ state: 'scanning' }).view;
+    render(SourceList, {
+      props: {
+        view,
+        expanded: null,
+        ontoggleSource: vi.fn(),
+        ontoggleOption: vi.fn(),
+        onexpand: vi.fn(),
+        onrescan: vi.fn(),
+      },
+    });
+
+    const label = view.progress?.sourceLabel;
+    expect(label).toBeTruthy();
+    const row = screen.getByRole('switch', { name: new RegExp(`^${label}:`) });
+    expect(row.querySelector('[aria-label="Scanning"]')).not.toBeNull();
+    expect(screen.getAllByLabelText('Scanning')).toHaveLength(1);
+  });
+
   it('expands a source when the row is clicked', async () => {
     const { ontoggleSource, onexpand } = setup();
     const chrome = screen.getByRole('switch', { name: /^Google Chrome:/ });

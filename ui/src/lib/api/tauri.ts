@@ -1,6 +1,16 @@
 import { commands, events } from '../bindings';
-import type { CleanView_Deserialize } from '../bindings';
-import type { Api, CleanView, Theme } from './types';
+import type { CleanView_Deserialize, Progress_Deserialize } from '../bindings';
+import type { Api, CleanView, Progress, Theme } from './types';
+
+/** Fills the optional fields of a progress payload. */
+export function normalizeProgress(progress: Progress_Deserialize): Progress {
+  return {
+    ...progress,
+    source: progress.source ?? null,
+    sourceLabel: progress.sourceLabel ?? null,
+    option: progress.option ?? null,
+  };
+}
 
 /** Fills the optional fields of an event payload so it matches the command results. */
 export function normalize(view: CleanView_Deserialize): CleanView {
@@ -8,7 +18,7 @@ export function normalize(view: CleanView_Deserialize): CleanView {
     ...view,
     scannedMs: view.scannedMs ?? null,
     scannedAt: view.scannedAt ?? null,
-    progress: view.progress ?? null,
+    progress: view.progress ? normalizeProgress(view.progress) : null,
     firstRun: view.firstRun ?? null,
     flush: view.flush
       ? {
@@ -59,6 +69,7 @@ export const tauriApi: Api = {
   addLocation: (path) => commands.addLocation(path),
   removeLocation: (path) => commands.removeLocation(path),
   pickLocation: (kind) => commands.pickLocation(kind),
-  onProgress: (callback) => events.scanProgress.listen((event) => callback(event.payload)),
+  onProgress: (callback) =>
+    events.scanProgress.listen((event) => callback(normalizeProgress(event.payload))),
   onView: (callback) => events.viewChanged.listen((event) => callback(normalize(event.payload))),
 };

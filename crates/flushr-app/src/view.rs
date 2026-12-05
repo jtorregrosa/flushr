@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
-use flushr_core::rules::CleanerId;
+use flushr_core::rules::{CleanerId, OptionId};
 use flushr_core::size::{ByteSize, Units};
 use flushr_scan::{OptionStatus, ScanReport};
 use flushr_settings::{Confirm, Selections, Settings, Theme};
@@ -228,6 +228,16 @@ pub struct Progress {
     pub files: f64,
     /// Bytes found so far.
     pub bytes: Size,
+    /// Cleaner id of the source being read, if any.
+    pub source: Option<String>,
+    /// Name of the source being read.
+    pub source_label: Option<String>,
+    /// Name of the option being read.
+    pub option: Option<String>,
+    /// Hero sentence (where the scan is and how many files it found).
+    pub sentence: String,
+    /// Status bar message.
+    pub status: String,
 }
 
 /// Everything the Clean view draws.
@@ -347,7 +357,7 @@ pub struct FlushView {
 }
 
 /// Scan progress as tracked by the app state.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScanCounts {
     /// Options finished.
     pub done: u32,
@@ -357,6 +367,8 @@ pub struct ScanCounts {
     pub files: u64,
     /// Bytes found so far.
     pub bytes: u64,
+    /// The option being read (the most recently started one still running).
+    pub current: Option<(CleanerId, OptionId)>,
 }
 
 /// What [`build`] reads.
@@ -373,7 +385,7 @@ pub struct ViewInput<'a> {
     /// Sources found installed by the presence check, before any scan; `None` while it runs.
     pub installed: Option<&'a BTreeSet<CleanerId>>,
     /// Running scan, if any.
-    pub scanning: Option<ScanCounts>,
+    pub scanning: Option<&'a ScanCounts>,
     /// Duration of the last scan in milliseconds.
     pub scanned_ms: Option<u64>,
     /// When the last scan finished, Unix milliseconds.
@@ -634,12 +646,7 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
     } else if let Some(progress) = input.scanning {
         Status {
             kind: StatusKind::Busy,
-            message: format!(
-                "Scanning · {} of {} options · {} files",
-                progress.done,
-                progress.total,
-                group(progress.files)
-            ),
+            message: scan_status(progress),
         }
     } else if let Some(flush) = input.flush {
         flush_status(flush, units, input.scanned_ms)
@@ -702,7 +709,9 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         status,
         scanned_ms: input.scanned_ms.map(to_f64),
         scanned_at: input.scanned_at.map(to_f64),
-        progress: input.scanning.map(|p| Progress::new(p, units)),
+        progress: input
+            .scanning
+            .map(|p| Progress::new(p, input.catalog, units)),
         flush: input.flush.map(|flush| flush_view(flush, units)),
         first_run: (!input.settings.general.first_run_done).then(|| FirstRunView {
             browsers,
@@ -908,16 +917,60 @@ fn flush_view(flush: &FlushRecord, units: Units) -> FlushView {
 }
 
 impl Progress {
-    /// Formats scan counts in `units`.
+    /// Formats scan counts in `units`, naming the current option from `catalog`.
     #[must_use]
-    pub fn new(counts: ScanCounts, units: Units) -> Self {
+    pub fn new(counts: &ScanCounts, catalog: &Catalog, units: Units) -> Self {
+        let current = counts.current.as_ref().map(|(cleaner, option)| {
+            let source = catalog.sources.iter().find(|s| s.id == *cleaner);
+            let source_label =
+                source.map_or_else(|| cleaner.as_str().to_owned(), |s| s.label.clone());
+            let option_label = source
+                .and_then(|s| s.option(option.as_str()))
+                .map_or_else(|| option.as_str().to_owned(), |o| o.label.clone());
+            (cleaner.as_str().to_owned(), source_label, option_label)
+        });
+        let sentence = match &current {
+            Some((_, source, option)) => format!(
+                "Reading {source} · {option} — {} so far.",
+                files_phrase(counts.files)
+            ),
+            None => "Measuring what can go…".to_owned(),
+        };
+        let (source, source_label, option) = match current {
+            Some((id, source, option)) => (Some(id), Some(source), Some(option)),
+            None => (None, None, None),
+        };
         Self {
             done: counts.done,
             total: counts.total,
             files: to_f64(counts.files),
             bytes: Size::new(counts.bytes, units),
+            source,
+            source_label,
+            option,
+            sentence,
+            status: scan_status(counts),
         }
     }
+}
+
+/// `1 file` or `3,208 files`.
+fn files_phrase(files: u64) -> String {
+    if files == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{} files", group(files))
+    }
+}
+
+/// The status bar while a scan runs.
+fn scan_status(counts: &ScanCounts) -> String {
+    format!(
+        "Scanning · {} of {} options · {} files",
+        counts.done,
+        counts.total,
+        group(counts.files)
+    )
 }
 
 fn sentence(state: ViewState, sources: u32, files: u64, left_out: u64, units: Units) -> String {

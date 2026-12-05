@@ -141,7 +141,7 @@ export const commands = {
 
 /** Events */
 export const events = {
-	scanProgress: makeEvent<ScanProgress, ScanProgress>("scan-progress"),
+	scanProgress: makeEvent<ScanProgress_Serialize, ScanProgress_Deserialize>("scan-progress"),
 	viewChanged: makeEvent<ViewChanged_Serialize, ViewChanged_Deserialize>("view-changed"),
 };
 
@@ -218,7 +218,7 @@ export type CleanView_Deserialize = {
 	/**  When the last scan finished, Unix milliseconds. */
 	scannedAt?: number | null,
 	/**  Running scan progress. */
-	progress?: Progress | null,
+	progress?: Progress_Deserialize | null,
 	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
 	flush?: FlushView_Deserialize | null,
 	/**  The first-run questions, until they are answered or skipped. */
@@ -258,7 +258,7 @@ export type CleanView_Serialize = {
 	/**  When the last scan finished, Unix milliseconds. */
 	scannedAt: number | null,
 	/**  Running scan progress. */
-	progress: Progress | null,
+	progress: Progress_Serialize | null,
 	/**  The running or last flush, in the `flushing`, `done` and `error` states. */
 	flush: FlushView_Serialize | null,
 	/**  The first-run questions, until they are answered or skipped. */
@@ -503,7 +503,10 @@ export type OptionView_Serialize = {
 };
 
 /**  Progress of a running scan. */
-export type Progress = {
+export type Progress = Progress_Serialize | Progress_Deserialize;
+
+/**  Progress of a running scan. */
+export type Progress_Deserialize = {
 	/**  Options finished. */
 	done: number,
 	/**  Options in the scan. */
@@ -512,6 +515,38 @@ export type Progress = {
 	files: number | null,
 	/**  Bytes found so far. */
 	bytes: Size,
+	/**  Cleaner id of the source being read, if any. */
+	source?: string | null,
+	/**  Name of the source being read. */
+	sourceLabel?: string | null,
+	/**  Name of the option being read. */
+	option?: string | null,
+	/**  Hero sentence (where the scan is and how many files it found). */
+	sentence: string,
+	/**  Status bar message. */
+	status: string,
+};
+
+/**  Progress of a running scan. */
+export type Progress_Serialize = {
+	/**  Options finished. */
+	done: number,
+	/**  Options in the scan. */
+	total: number,
+	/**  Files found so far. */
+	files: number | null,
+	/**  Bytes found so far. */
+	bytes: Size,
+	/**  Cleaner id of the source being read, if any. */
+	source: string | null,
+	/**  Name of the source being read. */
+	sourceLabel: string | null,
+	/**  Name of the option being read. */
+	option: string | null,
+	/**  Hero sentence (where the scan is and how many files it found). */
+	sentence: string,
+	/**  Status bar message. */
+	status: string,
 };
 
 /**  A risk tag as drawn. */
@@ -522,8 +557,14 @@ export type RiskView = {
 	level: string,
 };
 
-/**  Sent after each scanned option while a scan runs. */
-export type ScanProgress = Progress;
+/**  Sent while a scan runs: at most every 80 ms, and once more when it goes quiet. */
+export type ScanProgress = ScanProgress_Serialize | ScanProgress_Deserialize;
+
+/**  Sent while a scan runs: at most every 80 ms, and once more when it goes quiet. */
+export type ScanProgress_Deserialize = Progress_Deserialize;
+
+/**  Sent while a scan runs: at most every 80 ms, and once more when it goes quiet. */
+export type ScanProgress_Serialize = Progress_Serialize;
 
 /**  Everything the Settings screen draws. */
 export type SettingsView = {

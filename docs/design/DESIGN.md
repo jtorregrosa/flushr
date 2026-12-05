@@ -128,7 +128,7 @@ Designed in Figma (page Screens, one section per state, Paper and Ink); the tran
 
 | State | What changes | Status bar |
 |---|---|---|
-| Scanning | Hero figure counts up; rows appear as their source finishes; Flush disabled until the first result | Busy |
+| Scanning | Hero figure, progress bar and status bar update live (about 12 times a second); the sentence says where the scan is (`Reading Firefox · Cache — 3,208 files so far.`) and the row being read shows the status bar's busy dot (6 px `risk/caution`) before its size; Flush disabled until the first result | Busy |
 | Empty | Nothing to reclaim: hero reads `0 B`, the source list shows an empty message instead of rows, Flush disabled | Ready |
 | Command palette | `Ctrl+K` opens a palette over an `overlay/scrim`; `Esc` closes it | unchanged |
 | Confirm risky | Receipt holds a `risk/danger` source: Flush becomes *Hold to flush* in `risk/danger`; while held, the fill advances and the label counts down (`Keep holding · 0.9 s`) | unchanged |

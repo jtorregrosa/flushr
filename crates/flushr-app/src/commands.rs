@@ -9,7 +9,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -19,7 +19,7 @@ use tauri_specta::Event;
 use flushr_clean::Mode;
 
 use crate::flush::{self, FlushJob};
-use crate::scan::{self, Facilities};
+use crate::scan::{self, Facilities, ScanUpdate};
 use crate::settings_view::{self, HostView, SettingsView};
 use crate::state::State;
 use crate::view::{CleanView, Progress};
@@ -51,7 +51,10 @@ impl AppState {
     }
 }
 
-/// Sent after each scanned option while a scan runs.
+/// The UI hears about a running scan at most this often.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
+
+/// Sent while a scan runs: at most every 80 ms, and once more when it goes quiet.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct ScanProgress(pub Progress);
 
@@ -415,19 +418,26 @@ pub fn spawn_scan<R: Runtime>(app: &AppHandle<R>) {
         .spawn(move || {
             let app = worker;
             let started = Instant::now();
-            let finished = scan::run(&job, Facilities::system(), |files, bytes| {
+            // Every step updates the state; the UI hears at most one event per interval,
+            // and the pending one when the scan goes quiet.
+            let mut sent = started;
+            let mut pending = false;
+            let finished = scan::run(&job, Facilities::system(), |update| {
+                let quiet = update == ScanUpdate::Quiet;
                 let progress = {
                     let shared = app.state::<AppState>();
                     let mut state = shared.lock();
-                    let units = state.settings().general.units;
-                    state
-                        .option_scanned(files, bytes)
-                        .map(|counts| Progress::new(counts, units))
+                    state.scan_update(&update);
+                    pending |= !quiet;
+                    let due = pending && (quiet || sent.elapsed() >= PROGRESS_INTERVAL);
+                    if due { state.scan_progress() } else { None }
                 };
-                if let Some(progress) = progress
-                    && let Err(error) = ScanProgress(progress).emit(&app)
-                {
-                    tracing::warn!("cannot send scan progress: {error}");
+                if let Some(progress) = progress {
+                    sent = Instant::now();
+                    pending = false;
+                    if let Err(error) = ScanProgress(progress).emit(&app) {
+                        tracing::warn!("cannot send scan progress: {error}");
+                    }
                 }
             });
             let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

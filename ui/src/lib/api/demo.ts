@@ -482,7 +482,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       state === 'idle'
         ? 'Nothing measured yet. Scan to see what can go.'
         : state === 'scanning'
-          ? 'Measuring what can go…'
+          ? (scanning?.sentence ?? 'Measuring what can go…')
           : state === 'empty'
             ? 'Nothing to flush. Switch a source on to add it.'
             : `${contributing} ${contributing === 1 ? 'source' : 'sources'}, ${group(totalFiles)} files. ${leftOut.text} more stays out until you add it.`;
@@ -492,7 +492,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         : state === 'scanning'
           ? {
               kind: 'busy' as const,
-              message: `Scanning · ${scanning?.done ?? 0} of ${scanning?.total ?? 0} options · ${group(scanning?.files ?? 0)} files`,
+              message: scanning?.status ?? 'Scanning',
             }
           : state === 'idle'
             ? { kind: 'ready' as const, message: 'Ready · not scanned' }
@@ -554,26 +554,52 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     return source;
   }
 
+  /** Progress as the app formats it: counts, where the scan is, sentence and status. */
+  function progressOf(
+    done: number,
+    total: number,
+    files: number,
+    bytes: number,
+    current: { source: DemoSource; option: DemoOption } | null,
+  ): Progress {
+    const found = files === 1 ? '1 file' : `${group(files)} files`;
+    return {
+      done,
+      total,
+      files,
+      bytes: size(bytes, units),
+      source: current?.source.id ?? null,
+      sourceLabel: current?.source.label ?? null,
+      option: current?.option.label ?? null,
+      sentence: current
+        ? `Reading ${current.source.label} · ${current.option.label} — ${found} so far.`
+        : 'Measuring what can go…',
+      status: `Scanning · ${done} of ${total} options · ${group(files)} files`,
+    };
+  }
+
   function runScan() {
-    const optionsList = DEMO_SOURCES.flatMap(live);
-    scanning = { done: 0, total: optionsList.length, files: 0, bytes: size(0, units) };
+    const optionsList = DEMO_SOURCES.flatMap((source) =>
+      live(source).map((option) => ({ source, option })),
+    );
+    const total = optionsList.length;
+    let done = 0;
+    let files = 0;
     let bytes = 0;
+    scanning = progressOf(0, total, 0, 0, optionsList[0] ?? null);
     const step = () => {
       if (!scanning) return;
-      const option = optionsList[scanning.done];
-      if (!option) {
+      const current = optionsList[done];
+      if (!current) {
         scanning = null;
         scanned = true;
         publish();
         return;
       }
-      bytes += option.bytes;
-      scanning = {
-        done: scanning.done + 1,
-        total: scanning.total,
-        files: (scanning.files ?? 0) + option.items,
-        bytes: size(bytes, units),
-      };
+      done += 1;
+      files += current.option.items;
+      bytes += current.option.bytes;
+      scanning = progressOf(done, total, files, bytes, optionsList[done] ?? null);
       for (const listener of progressListeners) listener(scanning);
       setTimeout(step, stepMs);
     };

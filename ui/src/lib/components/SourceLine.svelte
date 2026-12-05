@@ -6,6 +6,7 @@
 
   let {
     source,
+    reading = false,
     expanded,
     tabIndex,
     domId,
@@ -15,6 +16,8 @@
     onexpand,
   }: {
     source: SourceView;
+    /** The running scan is reading this source. */
+    reading?: boolean;
     expanded: boolean;
     tabIndex: number;
     domId: string;
@@ -63,6 +66,9 @@
     <RiskTag tag={source.risk.tag} level={source.risk.level} />
   {/if}
 
+  {#if reading}
+    <span class="reading" title="Scanning" aria-label="Scanning"></span>
+  {/if}
   <span class="t-mono size" class:off={!source.on}>{source.size.text}</span>
 
   <button
@@ -117,6 +123,15 @@
     min-width: var(--space-12);
     height: 10px;
     border-bottom: 1px solid var(--line-hair);
+  }
+
+  /* The status bar's busy dot, on the row the scan is reading. */
+  .reading {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--risk-caution);
   }
 
   .size {

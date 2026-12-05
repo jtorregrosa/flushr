@@ -31,7 +31,7 @@ export class ViewStore {
   async start(): Promise<void> {
     this.#unlisten.push(
       await this.#api.onProgress((progress) => {
-        this.progress = progress;
+        this.#progress(progress);
       }),
       await this.#api.onView((view) => {
         this.#set(view);
@@ -229,6 +229,19 @@ export class ViewStore {
 
   get flushing(): boolean {
     return this.view?.state === 'flushing';
+  }
+
+  /** Draws a progress event at once: the hero, the status bar and the row being read. */
+  #progress(progress: Progress): void {
+    this.progress = progress;
+    const view = this.view;
+    if (view?.state !== 'scanning') return;
+    this.view = {
+      ...view,
+      progress,
+      sentence: progress.sentence,
+      status: { kind: 'busy', message: progress.status },
+    };
   }
 
   #set(view: CleanView): void {

@@ -168,6 +168,7 @@
         {#each group.sources as source (source.id)}
           <SourceLine
             {source}
+            reading={view.state === 'scanning' && view.progress?.source === source.id}
             expanded={expanded === source.id}
             tabIndex={activeKey === `source:${source.id}` ? 0 : -1}
             domId={`row-source-${source.id}`}

@@ -2,11 +2,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Sender;
 use flushr_core::rules::{
-    Action, ActionKind, Cleaner, CleanerId, CleanerOption, Detection, NativeCommand, RuleSet,
-    Search, VarValue,
+    Action, ActionKind, Cleaner, CleanerId, CleanerOption, Detection, NativeCommand, OptionId,
+    RuleSet, Search, VarValue,
 };
 use flushr_core::size::ByteSize;
 use rayon::prelude::*;
@@ -287,7 +288,15 @@ impl<'r> Scanner<'r> {
                 .ok();
         }
 
-        let mut collector = Collector::default();
+        let mut collector = Collector {
+            reporter: events.map(|events| Reporter {
+                events: events.clone(),
+                cleaner: cleaner.id.clone(),
+                option: option.id.clone(),
+                last: Instant::now(),
+            }),
+            ..Collector::default()
+        };
         let mut issues = Vec::new();
         let unsupported: Vec<String> = option
             .unsupported_commands()
@@ -326,21 +335,8 @@ impl<'r> Scanner<'r> {
             OptionStatus::Complete
         };
 
+        let (files, bytes) = (collector.files, ByteSize(collector.bytes));
         let items = collector.items;
-        let files = items
-            .iter()
-            .filter(|item| item.kind == ItemKind::File)
-            .count() as u64;
-        let bytes = ByteSize(
-            items
-                .iter()
-                .filter(|item| {
-                    item.kind == ItemKind::Native
-                        || (item.kind == ItemKind::File && item.operation == Operation::Delete)
-                })
-                .map(|item| item.bytes)
-                .sum(),
-        );
         if let Some(events) = events {
             events
                 .send(ScanEvent::OptionFinished {
@@ -553,8 +549,30 @@ fn is_unix_style(raw: &str) -> bool {
 struct Collector {
     items: Vec<Item>,
     seen: HashSet<String>,
+    /// Files among `items`.
+    files: u64,
+    /// Reclaimable bytes among `items`.
+    bytes: u64,
     /// Cancelled at the first item, when only presence matters.
     stop: Option<CancelToken>,
+    /// Sends the counts so far while the option collects.
+    reporter: Option<Reporter>,
+}
+
+/// Where and how often a [`Collector`] reports its counts.
+#[derive(Debug)]
+struct Reporter {
+    events: Sender<ScanEvent>,
+    cleaner: CleanerId,
+    option: OptionId,
+    last: Instant,
+}
+
+impl Reporter {
+    /// The clock is read once per this many items.
+    const EVERY: usize = 64;
+    /// At most one report per option in this time.
+    const INTERVAL: Duration = Duration::from_millis(100);
 }
 
 impl Collector {
@@ -575,17 +593,104 @@ impl Collector {
             Target::Native { command } => format!("native\u{0}{command}"),
         };
         if self.seen.insert(key) {
+            if item.kind == ItemKind::File {
+                self.files += 1;
+            }
+            if item.kind == ItemKind::Native
+                || (item.kind == ItemKind::File && item.operation == Operation::Delete)
+            {
+                self.bytes = self.bytes.saturating_add(item.bytes);
+            }
             self.items.push(item);
             if let Some(stop) = &self.stop {
                 stop.cancel();
             }
+            self.report();
         }
+    }
+
+    /// Sends the counts so far when the reporter's interval passed.
+    fn report(&mut self) {
+        let Some(reporter) = self.reporter.as_mut() else {
+            return;
+        };
+        if !self.items.len().is_multiple_of(Reporter::EVERY)
+            || reporter.last.elapsed() < Reporter::INTERVAL
+        {
+            return;
+        }
+        reporter.last = Instant::now();
+        reporter
+            .events
+            .send(ScanEvent::OptionProgress {
+                cleaner: reporter.cleaner.clone(),
+                option: reporter.option.clone(),
+                files: self.files,
+                bytes: ByteSize(self.bytes),
+            })
+            .ok();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_unix_style;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    use crossbeam_channel::unbounded;
+    use flushr_core::rules::{CleanerId, OptionId};
+    use flushr_core::size::ByteSize;
+
+    use super::{Collector, Reporter, is_unix_style};
+    use crate::model::{Item, ItemKind, Operation, ScanEvent, Target};
+
+    fn file(index: usize) -> Item {
+        Item {
+            target: Target::Path {
+                path: PathBuf::from(format!(r"C:\Cache\{index}.tmp")),
+            },
+            kind: ItemKind::File,
+            bytes: 10,
+            operation: Operation::Delete,
+        }
+    }
+
+    #[test]
+    fn collector_reports_counts_while_it_collects() {
+        let (sender, receiver) = unbounded();
+        let mut collector = Collector {
+            reporter: Some(Reporter {
+                events: sender,
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+                last: Instant::now().checked_sub(Duration::from_secs(1)).unwrap(),
+            }),
+            ..Collector::default()
+        };
+        for index in 0..200 {
+            collector.push(file(index));
+        }
+        // The first report goes out at item 64; the next ones wait for the interval.
+        let events: Vec<ScanEvent> = receiver.try_iter().collect();
+        assert_eq!(
+            events,
+            vec![ScanEvent::OptionProgress {
+                cleaner: CleanerId::new("chrome"),
+                option: OptionId::new("cache"),
+                files: 64,
+                bytes: ByteSize(640),
+            }]
+        );
+        assert_eq!((collector.files, collector.bytes), (200, 2000));
+    }
+
+    #[test]
+    fn collector_without_reporter_sends_nothing() {
+        let mut collector = Collector::default();
+        collector.push(file(1));
+        collector.push(file(1));
+        assert_eq!((collector.files, collector.bytes), (1, 10));
+    }
 
     #[test]
     fn unix_style_paths_are_recognised() {
