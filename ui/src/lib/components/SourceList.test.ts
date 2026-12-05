@@ -25,14 +25,27 @@ describe('SourceList', () => {
     expect(switches.filter((row) => row.getAttribute('tabindex') === '0')).toHaveLength(1);
   });
 
-  it('switches a source on click', async () => {
-    const { ontoggleSource } = setup();
+  it('expands a source when the row is clicked', async () => {
+    const { ontoggleSource, onexpand } = setup();
+    const chrome = screen.getByRole('switch', { name: /^Google Chrome:/ });
+
+    await fireEvent.click(chrome);
+
+    expect(onexpand).toHaveBeenCalledWith('google_chrome');
+    expect(ontoggleSource).not.toHaveBeenCalled();
+  });
+
+  it('switches a source only when its toggle is clicked', async () => {
+    const { ontoggleSource, onexpand } = setup();
     const chrome = screen.getByRole('switch', { name: /^Google Chrome:/ });
 
     expect(chrome).toHaveAttribute('aria-checked', 'true');
-    await fireEvent.click(chrome);
+    const toggle = chrome.querySelector('.hit');
+    expect(toggle).not.toBeNull();
+    await fireEvent.click(toggle as Element);
 
     expect(ontoggleSource).toHaveBeenCalledWith('google_chrome', false);
+    expect(onexpand).not.toHaveBeenCalled();
   });
 
   it('expands a source with Enter and collapses with Escape', async () => {

@@ -14,6 +14,7 @@ pub mod update;
 pub mod view;
 
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
 use crate::commands::AppState;
@@ -78,7 +79,13 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Geometry only: the window has no native decorations (custom title bar), and a state
+        // file saved by an older build must not bring them back.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init());
     if let Some(updater) = update::plugin() {
         app = app.plugin(updater);
@@ -88,8 +95,9 @@ pub fn run() {
             let elevated = flushr_clean::os::elevation::is_elevated().unwrap_or(false);
             app.manage(AppState::new(State::load(Paths::from_system(), elevated)));
             builder.mount_events(app);
-            // The Clean view measures as soon as it opens.
-            commands::spawn_scan(app.handle());
+            // No scan here: the owner decides when to measure. Only the presence check runs,
+            // so the list shows the installed apps (it stops at the first item of each).
+            commands::spawn_detect(app.handle());
             commands::spawn_update_check(app.handle());
             Ok(())
         })

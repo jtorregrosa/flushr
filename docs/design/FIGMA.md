@@ -52,7 +52,7 @@ Style ids keep the trailing comma.
 
 | Component | Id | Variants / props |
 |---|---|---|
-| Toggle set | `2:71` | `State` Off/On × `Interaction` Default/Focus/Disabled. Off `2:53`, On `2:55` |
+| Toggle set | `2:71` | `State` Off/On × `Interaction` Default/Focus/Disabled. Off `2:53`, On `2:55`. Knob 10×10 with a 3 px inset on every side (variants without an inside stroke use 3 px padding) |
 | KeyHint | `2:57` | `Keys#2:0` |
 | RiskTag set | `2:72` | Caution `2:59`, Danger `2:61`, Slow `2:63`; label child `2:60` / `2:62` / `2:64` (override per instance) |
 | CatSwatch set | `2:73` | browsers `2:65` … other `2:70` |
@@ -67,7 +67,7 @@ Style ids keep the trailing comma.
 | GroupHeader | `2:144` | `Category#2:23`, `Count#2:24`, `Subtotal#2:25`, `Swatch#2:26` (swap: CatSwatch) |
 | SettingRow | `11:3896` | `Title#11:78`, `Description#11:79`, `Show description#11:80`, `Control#11:81` (swap: Toggle, Segmented, Select) |
 | SideNavItem set | `11:4101` | `State` Active/Idle; `Label#11:82` |
-| Topbar | `11:3641` | wordmark, CommandField, ghost Button `action` `11:3627` (override its label through `I<topbar>;11:3627`) |
+| Topbar | `11:3641` | Also the window title bar (no native decorations). wordmark, CommandField, ghost Button `action` `11:3627` (override its label through `I<topbar>;11:3627`), `caption` `30:3307` with 46×48 `minimize` / `maximize` / `close` (10 px glyphs in `text/secondary`; close hover is `risk/danger` in code). Right padding 0 so the caption buttons touch the window edge |
 | Statusbar set | `11:3676` | `Status` Ready `11:3653` / Busy `11:3654` / Error `11:3665`; `Message#11:65`, `Units#11:69`, `Theme#11:73` |
 | Hatch tiles | `2:157`, `2:160`, `2:163`, `2:166`, `2:169`, `2:172` | stripes bound to `cat/*` |
 
@@ -88,7 +88,10 @@ Each section holds the Paper frame (left) and the Ink frame (right, Theme mode I
 | Done | `12:7071` | `2:1181` | `11:3337` |
 | Error | `12:7072` | `12:5396` | `12:6730` |
 | Settings | `12:7073` | `7:2120` | `8:2572` |
-| First run | `30:2940` | `30:2630` | `30:2968` |
+| First run (scan running) | `30:2940` | `30:2630` | `30:2968` |
+| Not scanned (idle, startup) | `30:3688` | `30:3689` | `31:4297` |
+
+Not scanned is the Clean frame with installed sources only, sizes `—`, the hero `0 B` in `text/secondary`, an empty spill bar, no legend or category meters, and a full-width secondary **Scan** button (no lime) in the receipt. A first run before any scan shows the three questions over this layout.
 
 First run is the Scanning frame with the source list replaced by three `SettingRow` instances (`question/browser` with a Select, `question/sessions` with a 2-way Segmented Yes/No, `question/expert` with a Toggle) and the hero eyebrow `First run`.
 

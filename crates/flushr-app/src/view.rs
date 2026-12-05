@@ -4,7 +4,7 @@
 //! [`CleanView`]: everything the UI draws, with sizes already formatted in the configured
 //! units. It is a pure function with no Tauri types, so it is tested like any other code.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
 use flushr_core::rules::CleanerId;
@@ -33,6 +33,17 @@ pub struct Size {
 }
 
 impl Size {
+    /// A size not measured yet (no scan has run): shown as `—`.
+    #[must_use]
+    pub fn unknown() -> Self {
+        Self {
+            bytes: 0.0,
+            text: "—".to_owned(),
+            value: "—".to_owned(),
+            unit: String::new(),
+        }
+    }
+
     /// Formats `bytes` in `units`.
     #[must_use]
     #[allow(
@@ -59,6 +70,8 @@ impl Size {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewState {
+    /// No scan has run yet and none is running: the owner decides when to measure.
+    Idle,
     /// A scan is running.
     Scanning,
     /// Nothing is selected or nothing was found.
@@ -357,6 +370,8 @@ pub struct ViewInput<'a> {
     pub settings: &'a Settings,
     /// Last finished scan.
     pub report: Option<&'a ScanReport>,
+    /// Sources found installed by the presence check, before any scan; `None` while it runs.
+    pub installed: Option<&'a BTreeSet<CleanerId>>,
     /// Running scan, if any.
     pub scanning: Option<ScanCounts>,
     /// Duration of the last scan in milliseconds.
@@ -418,7 +433,14 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         }
     }
 
-    let present = input.report.map(ScanReport::present_cleaners);
+    // Before any scan the presence check says which apps are installed: their rows are
+    // listed with unknown sizes so the owner chooses what to measure. Until it answers, the
+    // list is empty.
+    let scanned = input.report.is_some();
+    let present = match input.report {
+        Some(report) => Some(report.present_cleaners()),
+        None => input.installed.cloned(),
+    };
     let mut listed: Vec<&Source> = match &present {
         Some(present) => input.catalog.visible(
             |id| present.contains(id),
@@ -426,6 +448,13 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             input.settings.cleaning.expert,
         ),
         None => Vec::new(),
+    };
+    let measured = |bytes: u64| {
+        if scanned {
+            Size::new(bytes, units)
+        } else {
+            Size::unknown()
+        }
     };
     let browsers: Vec<BrowserChoice> = listed
         .iter()
@@ -476,14 +505,16 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 label: option.label.clone(),
                 on: option_on,
                 supported: option.supported,
-                size: Size::new(f.bytes, units),
+                size: measured(f.bytes),
                 items: to_f64(f.items),
                 risk: option.risk.map(RiskView::from),
                 admin: option.admin,
                 warning: option.warning.clone(),
             });
         }
-        let detail = if source.options.len() == 1 {
+        let detail = if source.options.len() == 1 && !scanned {
+            "not scanned".to_owned()
+        } else if source.options.len() == 1 {
             format!("{} items", group(items_total))
         } else {
             source.detail(&selection)
@@ -516,7 +547,7 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             category: source.category.as_str().to_owned(),
             on,
             detail,
-            size: Size::new(if on { selected_bytes } else { available }, units),
+            size: measured(if on { selected_bytes } else { available }),
             risk: if on {
                 row_risk.map(RiskView::from)
             } else {
@@ -535,8 +566,10 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         } else {
             ViewState::Error
         }
-    } else if input.scanning.is_some() || input.report.is_none() {
+    } else if input.scanning.is_some() {
         ViewState::Scanning
+    } else if input.report.is_none() {
+        ViewState::Idle
     } else if total == 0 {
         ViewState::Empty
     } else {
@@ -610,6 +643,11 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         }
     } else if let Some(flush) = input.flush {
         flush_status(flush, units, input.scanned_ms)
+    } else if input.report.is_none() {
+        Status {
+            kind: StatusKind::Ready,
+            message: "Ready · not scanned".to_owned(),
+        }
     } else {
         let mut message = format!(
             "Ready · {} files · {} sources",
@@ -654,8 +692,8 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             .map(|(category, selected, available, count)| CategoryView {
                 category: category.as_str().to_owned(),
                 label: category_label(category).to_owned(),
-                selected: Size::new(selected, units),
-                available: Size::new(available, units),
+                selected: measured(selected),
+                available: measured(available),
                 source_count: count,
             })
             .collect(),
@@ -884,6 +922,7 @@ impl Progress {
 
 fn sentence(state: ViewState, sources: u32, files: u64, left_out: u64, units: Units) -> String {
     match state {
+        ViewState::Idle => "Nothing measured yet. Scan to see what can go.".to_owned(),
         ViewState::Scanning => "Measuring what can go…".to_owned(),
         ViewState::Flushing | ViewState::Done | ViewState::Error => String::new(),
         ViewState::Empty => "Nothing to flush. Switch a source on to add it.".to_owned(),
@@ -1064,6 +1103,7 @@ mod tests {
             selections,
             settings,
             report,
+            installed: None,
             scanning: None,
             scanned_ms: Some(812),
             scanned_at: Some(1),
@@ -1141,10 +1181,42 @@ mod tests {
     }
 
     #[test]
+    fn before_a_scan_only_installed_sources_are_listed_without_sizes() {
+        let catalog = catalog();
+        let running = BTreeMap::new();
+        let installed: BTreeSet<CleanerId> = [CleanerId::new("google_chrome")].into();
+        let v = build(&ViewInput {
+            catalog: &catalog,
+            selections: &Selections::new(),
+            settings: &Settings::default(),
+            report: None,
+            installed: Some(&installed),
+            scanning: None,
+            scanned_ms: None,
+            scanned_at: None,
+            elevated: false,
+            running: &running,
+            flush: None,
+            error: None,
+            update: None,
+        });
+        assert_eq!(v.state, ViewState::Idle);
+        let ids: Vec<&str> = v.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["system", "google_chrome"]);
+        assert!(v.sources.iter().all(|s| s.size.text == "—"));
+        assert!(v.categories.iter().all(|c| c.available.text == "—"));
+        let first = v.first_run.unwrap();
+        assert_eq!(first.browsers.len(), 1);
+    }
+
+    #[test]
     fn states_and_units() {
         let v = view(&Selections::new(), &Settings::default(), None);
-        assert_eq!(v.state, ViewState::Scanning);
+        assert_eq!(v.state, ViewState::Idle);
+        // The presence check has not answered yet: nothing is listed.
         assert_eq!(v.sources.len(), 0);
+        assert_eq!(v.status.message, "Ready · not scanned");
+        assert_eq!(v.sentence, "Nothing measured yet. Scan to see what can go.");
 
         let empty = ScanReport {
             options: vec![scan("system", "tmp", 0, 0)],
@@ -1211,6 +1283,7 @@ mod tests {
             selections: &Selections::new(),
             settings: &Settings::default(),
             report: Some(&report()),
+            installed: None,
             scanning: None,
             scanned_ms: Some(812),
             scanned_at: Some(1),
@@ -1332,8 +1405,9 @@ mod tests {
         assert_eq!(first.main_browser, "");
         assert!(!first.expert);
 
-        let scanning = view(&Selections::new(), &settings, None);
-        assert_eq!(scanning.first_run.unwrap().browsers.len(), 0);
+        // The presence check has not answered yet: no browser to offer.
+        let unscanned = view(&Selections::new(), &settings, None);
+        assert_eq!(unscanned.first_run.unwrap().browsers.len(), 0);
 
         settings.general.first_run_done = true;
         assert_eq!(

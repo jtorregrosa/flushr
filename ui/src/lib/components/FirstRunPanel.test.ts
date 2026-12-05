@@ -39,9 +39,11 @@ describe('FirstRunPanel', () => {
     expect(browsers?.[0]?.id).toBe('microsoft_edge');
   });
 
-  it('says it is detecting browsers while the scan runs', async () => {
-    await open({ state: 'scanning' });
-    expect(screen.getByRole('option', { name: 'Detecting browsers…' })).toBeInTheDocument();
+  it('offers every known browser before any scan', async () => {
+    await open({ state: 'idle' });
+    expect(screen.getByRole('option', { name: 'No preference' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Google Chrome' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Microsoft Edge' })).toBeInTheDocument();
   });
 
   it('turns expert mode on at once', async () => {

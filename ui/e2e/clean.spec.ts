@@ -10,10 +10,18 @@ test('Clean view scans, toggles and expands in the demo', async ({ page }) => {
   );
 
   const chrome = page.getByRole('switch', { name: /Google Chrome:/ });
-  await chrome.click();
+  // Only the toggle switches; a click on the rest of the row expands it.
+  const toggle = chrome.locator('.hit');
+  await toggle.click();
   await expect(chrome).toHaveAttribute('aria-checked', 'false');
-  await chrome.click();
+  await toggle.click();
   await expect(chrome).toHaveAttribute('aria-checked', 'true');
+
+  await chrome.getByText('Google Chrome', { exact: true }).click();
+  await expect(page.getByRole('switch', { name: /Cookies/ })).toBeVisible();
+  await expect(chrome).toHaveAttribute('aria-checked', 'true');
+  await chrome.getByText('Google Chrome', { exact: true }).click();
+  await expect(page.getByRole('switch', { name: /Cookies/ })).toHaveCount(0);
 
   await chrome.focus();
   await page.keyboard.press('Enter');
@@ -21,6 +29,21 @@ test('Clean view scans, toggles and expands in the demo', async ({ page }) => {
   await expect(page.getByText('SIGNS OUT')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('switch', { name: /Cookies/ })).toHaveCount(0);
+});
+
+test('the idle view waits for the owner to scan', async ({ page }) => {
+  await page.goto('/?demo=idle');
+
+  await expect(page.getByText('NOT SCANNED', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ready · not scanned')).toBeVisible();
+
+  // Sources and their toggles are there before the first scan, so the owner picks first.
+  const chrome = page.getByRole('switch', { name: /Google Chrome:/ });
+  await expect(chrome).toHaveAttribute('aria-checked', 'true');
+  await chrome.locator('.hit').click();
+  await expect(chrome).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('complementary').getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByText('READY TO FLUSH', { exact: true })).toBeVisible();
 });
 
 test('the theme toggle goes System → Paper → Ink and saves', async ({ page }) => {

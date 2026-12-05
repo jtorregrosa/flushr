@@ -151,7 +151,7 @@ function group(n: number): string {
   return n.toLocaleString('en-US');
 }
 
-export type DemoState = 'ready' | 'empty' | 'scanning';
+export type DemoState = 'ready' | 'empty' | 'scanning' | 'idle';
 
 export interface DemoOptions {
   /** Starting state; `empty` starts with every source off. */
@@ -227,7 +227,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   let updateFound = options.update === true;
   let mainBrowser = '';
   let scanning: Progress | null = null;
-  let scanned = options.state !== 'scanning';
+  let scanned = options.state !== 'scanning' && options.state !== 'idle';
   const progressListeners = new Set<(p: Progress) => void>();
   const viewListeners = new Set<(v: CleanView) => void>();
 
@@ -374,7 +374,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     let contributing = 0;
     let adminFound = false;
 
-    if (scanned) {
+    // Before any scan every source is listed with unknown sizes, so the owner can choose.
+    const measured = (bytes: number): Size =>
+      scanned ? size(bytes, units) : { bytes: 0, text: '—', value: '—', unit: '' };
+    {
       for (const source of DEMO_SOURCES) {
         const selection = entry(source.id).selected;
         const opts = live(source);
@@ -384,7 +387,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           label: o.label,
           on: selection.has(o.id),
           supported: selectable(o),
-          size: size(o.bytes, units),
+          size: measured(o.bytes),
           items: o.items,
           risk: o.risk ?? null,
           admin: o.admin ?? false,
@@ -408,8 +411,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           detail:
             source.options.length > 1
               ? `${chosen.length} of ${source.options.length} on`
-              : `${group(opts[0]?.items ?? 0)} items`,
-          size: size(on ? picked : all, units),
+              : scanned
+                ? `${group(opts[0]?.items ?? 0)} items`
+                : 'not scanned',
+          size: measured(on ? picked : all),
           risk,
           options: optionViews,
         });
@@ -424,18 +429,31 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         if (on && (picked > 0 || files > 0)) contributing += 1;
       }
     }
+    if (!scanned) {
+      // Nothing is measured yet: the demo sizes are not known to the owner.
+      total = 0;
+      totalFiles = 0;
+      available = 0;
+      contributing = 0;
+      adminFound = false;
+    }
 
     const categoryViews: CategoryView[] = [...categories].map(([category, c]) => ({
       category,
       label: CATEGORY_LABELS[category] ?? category,
-      selected: size(c.selected, units),
-      available: size(c.available, units),
+      selected: scanned ? size(c.selected, units) : measured(0),
+      available: scanned ? size(c.available, units) : measured(0),
       sourceCount: c.count,
     }));
     const leftOut = size(available - total, units);
     const flushDone = flush ? flushView(flush) : null;
-    let state: CleanView['state'] =
-      scanning || !scanned ? 'scanning' : total === 0 ? 'empty' : 'ready';
+    let state: CleanView['state'] = scanning
+      ? 'scanning'
+      : !scanned
+        ? 'idle'
+        : total === 0
+          ? 'empty'
+          : 'ready';
     if (flush && flushDone) {
       state = !flush.finished
         ? 'flushing'
@@ -461,11 +479,13 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       });
     }
     const sentence =
-      state === 'scanning'
-        ? 'Measuring what can go…'
-        : state === 'empty'
-          ? 'Nothing to flush. Switch a source on to add it.'
-          : `${contributing} ${contributing === 1 ? 'source' : 'sources'}, ${group(totalFiles)} files. ${leftOut.text} more stays out until you add it.`;
+      state === 'idle'
+        ? 'Nothing measured yet. Scan to see what can go.'
+        : state === 'scanning'
+          ? 'Measuring what can go…'
+          : state === 'empty'
+            ? 'Nothing to flush. Switch a source on to add it.'
+            : `${contributing} ${contributing === 1 ? 'source' : 'sources'}, ${group(totalFiles)} files. ${leftOut.text} more stays out until you add it.`;
     const status =
       flush && flushDone
         ? flushStatus(flush, flushDone)
@@ -474,10 +494,12 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
               kind: 'busy' as const,
               message: `Scanning · ${scanning?.done ?? 0} of ${scanning?.total ?? 0} options · ${group(scanning?.files ?? 0)} files`,
             }
-          : {
-              kind: 'ready' as const,
-              message: `Ready · ${group(totalFiles)} files · ${DEMO_SOURCES.length} sources · 0.8 s`,
-            };
+          : state === 'idle'
+            ? { kind: 'ready' as const, message: 'Ready · not scanned' }
+            : {
+                kind: 'ready' as const,
+                message: `Ready · ${group(totalFiles)} files · ${DEMO_SOURCES.length} sources · 0.8 s`,
+              };
 
     return {
       state,
@@ -500,11 +522,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       firstRun: firstRunDone
         ? null
         : {
-            browsers: scanned
-              ? sources
-                  .filter((s) => s.category === 'browsers')
-                  .map((s) => ({ id: s.id, label: s.label }))
-              : [],
+            // Not scanned yet: every browser the catalog knows.
+            browsers: (scanned ? sources : DEMO_SOURCES)
+              .filter((s) => s.category === 'browsers')
+              .map((s) => ({ id: s.id, label: s.label })),
             mainBrowser,
             expert: preferences.expert,
           },

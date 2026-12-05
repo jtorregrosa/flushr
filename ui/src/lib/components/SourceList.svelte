@@ -151,9 +151,13 @@
   {#if view.sources.length === 0}
     <div class="empty">
       <p class="t-body message">
-        {view.state === 'scanning' ? 'Measuring what can go…' : 'Nothing was found to flush.'}
+        {view.state === 'scanning'
+          ? 'Measuring what can go…'
+          : view.state === 'idle'
+            ? 'Looking for installed apps…'
+            : 'Nothing was found to flush.'}
       </p>
-      {#if view.state !== 'scanning'}
+      {#if view.state !== 'scanning' && view.state !== 'idle'}
         <Button kind="secondary" onclick={onrescan}>Scan again</Button>
       {/if}
     </div>

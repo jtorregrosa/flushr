@@ -8,7 +8,7 @@
 // Tauri commands receive their arguments (state handles, strings) by value.
 #![allow(clippy::needless_pass_by_value)]
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -365,12 +365,42 @@ pub fn spawn_update_check<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// Rescans after the sources were rebuilt and returns the Settings screen.
+/// Rescans after the sources were rebuilt, when a scan already ran, and returns the Settings
+/// screen. Before the first scan nothing starts on its own.
 fn after_settings(app: &AppHandle, rebuilt: bool) -> SettingsView {
     if rebuilt {
-        spawn_scan(app);
+        if app.state::<AppState>().lock().report().is_some() {
+            spawn_scan(app);
+        } else {
+            spawn_detect(app);
+        }
     }
     app.state::<AppState>().lock().settings_view()
+}
+
+/// Finds which sources are installed (first item of each, nothing measured) so the list can
+/// show them before the first scan. The new view is sent as [`ViewChanged`].
+pub fn spawn_detect<R: Runtime>(app: &AppHandle<R>) {
+    let rules = Arc::clone(app.state::<AppState>().lock().rules());
+    let worker = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("detect".to_owned())
+        .spawn(move || {
+            let app = worker;
+            let installed = scan::detect(&rules, Facilities::system());
+            let view = {
+                let shared = app.state::<AppState>();
+                let mut state = shared.lock();
+                state.set_installed(&rules, installed);
+                state.view()
+            };
+            send_view(&app, view);
+        });
+    if let Err(error) = spawned {
+        app.state::<AppState>()
+            .lock()
+            .fail(format!("cannot look for installed apps: {error}"));
+    }
 }
 
 /// Starts a background scan unless one is running. Progress and the final view are sent as

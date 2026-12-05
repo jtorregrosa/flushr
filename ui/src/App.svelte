@@ -175,7 +175,7 @@
     <div class="body">
       <main class="main">
         <p class="starting t-body">
-          {store.error ? `Could not start: ${store.error}` : 'Measuring what can go…'}
+          {store.error ? `Could not start: ${store.error}` : 'Opening…'}
         </p>
       </main>
     </div>

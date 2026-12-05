@@ -646,6 +646,8 @@ export type ViewChanged_Serialize = CleanView_Serialize;
 
 /**  Which layout the Clean view shows. */
 export type ViewState = 
+/**  No scan has run yet and none is running: the owner decides when to measure. */
+"idle" | 
 /**  A scan is running. */
 "scanning" | 
 /**  Nothing is selected or nothing was found. */

@@ -82,7 +82,7 @@ No text is smaller than 12 px.
 - **Spacing (base 4):** `4 · 8 · 12 · 16 · 24 · 32 · 48 · 64`, plus `2` (spill-bar gaps, key hints), `20`, `40` and `56` (option indent). Every padding and gap is bound to a `space/*` variable.
 - **Borders:** 1 px `line/hair`; active becomes `line/strong`. Keyboard focus is a 2 px `state/focus` ring outside the control (not lime: lime is reserved for the action).
 - **Interaction states:** every control has Default, Hover (`state/hover` overlay), Pressed (`state/pressed` overlay), Focus (ring) and Disabled (40% opacity).
-- **Targets:** at least 24×24 px (WCAG 2.2 AA); toggles and chevrons take the whole row as their hit area.
+- **Targets:** at least 24×24 px (WCAG 2.2 AA); toggles get a 24×24 hit area beyond the 28×16 track. A click on a source row expands it; only its toggle switches it (option lines, which have nothing to expand, switch on click).
 - **Shadows:** none. Elevation is `bg/raised` plus a rule.
 - **Density:** standard row 40 px, compact 32 px.
 - **Motion:** 120 ms `cubic-bezier(.2,0,0,1)` for state changes; the byte counter rolls (tabular digits) during a flush. No bounce. Respect `prefers-reduced-motion`.
