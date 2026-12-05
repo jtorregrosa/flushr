@@ -17,11 +17,20 @@
   const eyebrow = $derived(
     flush
       ? flush.eyebrow
-      : view.state === 'scanning'
-        ? 'SCANNING'
-        : view.state === 'empty'
-          ? 'NOTHING TO FLUSH'
-          : 'READY TO FLUSH',
+      : view.firstRun
+        ? 'FIRST RUN'
+        : view.state === 'scanning'
+          ? 'SCANNING'
+          : view.state === 'empty'
+            ? 'NOTHING TO FLUSH'
+            : 'READY TO FLUSH',
+  );
+  const sentence = $derived(
+    flush
+      ? flush.sentence
+      : view.firstRun && view.state === 'scanning'
+        ? 'Answer while the scan runs. You can change every answer later in Settings.'
+        : view.sentence,
   );
   const progress = $derived(
     view.progress && view.progress.total > 0 ? view.progress.done / view.progress.total : 0,
@@ -69,7 +78,7 @@
     <span class="t-figure-m unit">{shown.unit}</span>
   </div>
 
-  <p class="t-body sentence" aria-live="polite">{flush ? flush.sentence : view.sentence}</p>
+  <p class="t-body sentence" aria-live="polite">{sentence}</p>
 
   <SpillBar categories={view.categories} scanning={view.state === 'scanning'} {progress} />
 

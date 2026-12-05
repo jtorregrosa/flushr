@@ -1319,7 +1319,7 @@ mod tests {
         assert!(!first.expert);
 
         let scanning = view(&Selections::new(), &settings, None);
-        assert!(scanning.first_run.unwrap().browsers.is_empty());
+        assert_eq!(scanning.first_run.unwrap().browsers.len(), 0);
 
         settings.general.first_run_done = true;
         assert_eq!(

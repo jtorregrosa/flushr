@@ -164,6 +164,8 @@ export interface DemoOptions {
   confirm?: 'hold' | 'type';
   /** Sources whose application is running, with the reason; a flush skips them. */
   blocked?: Record<string, string>;
+  /** Start with the first-run questions open. */
+  firstRun?: boolean;
 }
 
 interface DemoLine {
@@ -219,6 +221,8 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   let units: Units = options.units ?? 'iec';
   const stepMs = options.stepMs ?? 120;
   let theme: Theme = 'system';
+  let firstRunDone = !options.firstRun;
+  let mainBrowser = '';
   let scanning: Progress | null = null;
   let scanned = options.state !== 'scanning';
   const progressListeners = new Set<(p: Progress) => void>();
@@ -477,14 +481,35 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       leftOut,
       sentence,
       categories: categoryViews,
-      sources,
+      sources: mainFirst(sources),
       notices,
       status,
       scannedMs: scanned ? 812 : null,
       scannedAt: scanned ? Date.UTC(2026, 11, 4, 15, 42) / 1000 : null,
       progress: scanning,
       flush: flushDone,
+      firstRun: firstRunDone
+        ? null
+        : {
+            browsers: scanned
+              ? sources
+                  .filter((s) => s.category === 'browsers')
+                  .map((s) => ({ id: s.id, label: s.label }))
+              : [],
+            mainBrowser,
+            expert: preferences.expert,
+          },
     };
+  }
+
+  function mainFirst(list: SourceView[]): SourceView[] {
+    const from = list.findIndex((s) => s.category === 'browsers' && s.id === mainBrowser);
+    const to = list.findIndex((s) => s.category === 'browsers');
+    if (from < 0 || to < 0) return list;
+    const copy = [...list];
+    const [main] = copy.splice(from, 1);
+    if (main) copy.splice(to, 0, main);
+    return copy;
   }
 
   function publish(): CleanView {
@@ -659,6 +684,12 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         break;
       case 'general.remember_window':
         preferences.rememberWindow = flag(key, value);
+        break;
+      case 'general.first_run_done':
+        firstRunDone = flag(key, value);
+        break;
+      case 'general.main_browser':
+        mainBrowser = value;
         break;
       case 'cleaning.only_installed':
         preferences.onlyInstalled = flag(key, value);

@@ -9,6 +9,7 @@ export function normalize(view: CleanView_Deserialize): CleanView {
     scannedMs: view.scannedMs ?? null,
     scannedAt: view.scannedAt ?? null,
     progress: view.progress ?? null,
+    firstRun: view.firstRun ?? null,
     flush: view.flush
       ? {
           ...view.flush,

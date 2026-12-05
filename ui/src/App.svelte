@@ -6,6 +6,7 @@
   import NoticeRow from './lib/components/NoticeRow.svelte';
   import Receipt from './lib/components/Receipt.svelte';
   import SettingsPage from './lib/components/SettingsPage.svelte';
+  import FirstRunPanel from './lib/components/FirstRunPanel.svelte';
   import SourceList from './lib/components/SourceList.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
   import Topbar from './lib/components/Topbar.svelte';
@@ -120,15 +121,26 @@
           <p class="error t-body" role="alert">{store.error}</p>
         {/if}
 
-        <SourceList
-          {view}
-          expanded={store.expanded}
-          ontoggleSource={(source, on) => void store.setSource(source, on)}
-          ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
-          onexpand={(source) => store.toggleExpanded(source)}
-          onrescan={() => void store.rescan()}
-          locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
-        />
+        {#if view.firstRun}
+          <FirstRunPanel
+            {view}
+            error={store.settingsError}
+            onbrowser={(id) => void store.chooseBrowser(id)}
+            onsessions={() => void store.keepSessions()}
+            onexpert={(on) => void store.setExpert(on)}
+            oncontinue={() => void store.finishFirstRun()}
+          />
+        {:else}
+          <SourceList
+            {view}
+            expanded={store.expanded}
+            ontoggleSource={(source, on) => void store.setSource(source, on)}
+            ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
+            onexpand={(source) => store.toggleExpanded(source)}
+            onrescan={() => void store.rescan()}
+            locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
+          />
+        {/if}
       </main>
 
       <Receipt
