@@ -217,10 +217,7 @@ mod tests {
         };
         let exe = std::env::current_exe().unwrap();
         let name = exe.file_name().unwrap().to_string_lossy().into_owned();
-        let user = UserProfile {
-            sid,
-            ..ana()
-        };
+        let user = UserProfile { sid, ..ana() };
         let list = Session::for_user(user).processes();
         assert!(list.runs_for_test(&name, true));
         let other = Session::for_user(ana()).processes();
