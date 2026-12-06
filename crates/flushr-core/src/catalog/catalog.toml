@@ -391,6 +391,17 @@ options.browsers = { risk = "LOSES DOWNLOADS", level = "caution" }
 category = "dev"
 options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
 
+[projects]
+category = "dev"
+options.node_modules = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.js_build_cache = { risk = "SLOW", level = "caution" }
+options.rust_target = { risk = "SLOW", level = "caution" }
+options.maven_target = { risk = "SLOW", level = "caution" }
+options.gradle_build = { risk = "SLOW", level = "caution" }
+options.dotnet_build = { risk = "SLOW", level = "caution" }
+options.flutter_build = { risk = "SLOW", level = "caution" }
+options.python_venv = { risk = "LOSES DOWNLOADS", level = "caution" }
+
 [puppeteer]
 category = "dev"
 options.browsers = { risk = "LOSES DOWNLOADS", level = "caution" }

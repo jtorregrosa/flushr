@@ -131,6 +131,63 @@ impl Indexes {
     }
 }
 
+/// A folder of an indexed volume: which volume and which record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct IndexedDir {
+    volume: usize,
+    record: u32,
+}
+
+/// One entry of an indexed folder.
+#[derive(Debug, Clone)]
+pub(crate) struct IndexedChild {
+    pub(crate) name: OsString,
+    pub(crate) kind: ItemKind,
+    /// Set for folders, to list them in turn.
+    pub(crate) dir: Option<IndexedDir>,
+}
+
+impl Indexes {
+    /// The folder `dir` in an index, or `None` when no index can place it.
+    pub(crate) fn locate(&self, dir: &Path) -> Option<IndexedDir> {
+        let letter = drive_letter(dir)?;
+        let volume = self
+            .volumes
+            .iter()
+            .position(|index| index.letter == letter)?;
+        let record = self.volumes.get(volume)?.resolve(dir)?;
+        Some(IndexedDir { volume, record })
+    }
+
+    /// The entries of an indexed folder (long names only): files, folders and links.
+    pub(crate) fn children(&self, dir: IndexedDir) -> Vec<IndexedChild> {
+        let Some(index) = self.volumes.get(dir.volume) else {
+            return Vec::new();
+        };
+        index
+            .children(dir.record)
+            .iter()
+            .filter(|name| !name.is_dos())
+            .filter_map(|name| {
+                let kind = match index.node(name.record).kind {
+                    Kind::Dir => ItemKind::Dir,
+                    Kind::File => ItemKind::File,
+                    Kind::Link => ItemKind::Link,
+                    Kind::Unused => return None,
+                };
+                Some(IndexedChild {
+                    name: os_name(index.units(*name)),
+                    kind,
+                    dir: (kind == ItemKind::Dir).then_some(IndexedDir {
+                        volume: dir.volume,
+                        record: name.record,
+                    }),
+                })
+            })
+            .collect()
+    }
+}
+
 /// The drive letter of `path` (`C:\x`, `\\?\C:\x`), upper-case.
 pub(crate) fn drive_letter(path: &Path) -> Option<char> {
     match path.components().next()? {

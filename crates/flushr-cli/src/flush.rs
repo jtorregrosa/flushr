@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Args;
@@ -33,6 +34,9 @@ pub(crate) struct FlushArgs {
     /// Print JSON instead of text.
     #[arg(long)]
     json: bool,
+    /// Search projects only below this folder (repeatable; default: the settings).
+    #[arg(long = "project-root", value_name = "DIR")]
+    project_roots: Vec<PathBuf>,
 }
 
 /// Runs the command. Exits with 2 when neither `--dry-run` nor `--yes` is
@@ -75,6 +79,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let request = ScanRequest {
         selection: selection.clone(),
         deep_roots: context::deep_roots(&settings),
+        projects: context::project_roots(&settings, &args.project_roots),
     };
     let cancel = CancelToken::new();
     let measured = scanner.scan(&request, None, &cancel);

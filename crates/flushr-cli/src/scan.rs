@@ -37,6 +37,9 @@ pub(crate) struct ScanArgs {
     /// Also scan the community sources of this winapp2.ini file.
     #[arg(long, value_name = "FILE")]
     winapp2: Option<PathBuf>,
+    /// Search projects only below this folder (repeatable; default: the settings).
+    #[arg(long = "project-root", value_name = "DIR")]
+    project_roots: Vec<PathBuf>,
 }
 
 /// Runs the command. Exits with status 2 when a `--cleaner` id is unknown or the winapp2 file
@@ -80,6 +83,7 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     let request = ScanRequest {
         selection,
         deep_roots: context::deep_roots(&settings),
+        projects: context::project_roots(&settings, &args.project_roots),
     };
 
     let started = Instant::now();
@@ -216,6 +220,14 @@ fn render_text(report: &ScanReport, rule_issues: &[String], units: Units) -> Str
             option.files,
             option.bytes.display(units)
         );
+        for artifact in &option.artifacts {
+            let _ = writeln!(
+                out,
+                "  {}  {}",
+                artifact.path.display(),
+                artifact.bytes.display(units)
+            );
+        }
     }
     let _ = writeln!(
         out,
@@ -249,14 +261,18 @@ fn render_json(report: &ScanReport, rule_issues: &[String]) -> io::Result<String
                 OptionStatus::Complete => Vec::new(),
                 OptionStatus::Unsupported { commands } => commands.clone(),
             };
-            serde_json::json!({
+            let mut option = serde_json::json!({
                 "cleaner": o.cleaner.as_str(),
                 "option": o.option.as_str(),
                 "items": o.items.len(),
                 "files": o.files,
                 "bytes": o.bytes,
                 "unsupported": unsupported,
-            })
+            });
+            if !o.artifacts.is_empty() {
+                option["artifacts"] = serde_json::json!(o.artifacts);
+            }
+            option
         })
         .collect();
     let issues: Vec<_> = report
@@ -295,6 +311,7 @@ mod tests {
                 cleaner: CleanerId::new("demo"),
                 option: OptionId::new("cache"),
                 status: OptionStatus::Complete,
+                artifacts: Vec::new(),
                 items: Vec::new(),
                 files: 0,
                 bytes: ByteSize(0),
@@ -324,6 +341,38 @@ mod tests {
         assert_eq!(json["options"][0]["option"], "cache");
         assert_eq!(json["total"]["bytes"], 0);
         assert_eq!(json["issues"][0]["path"], r"%Nope%\x");
+    }
+
+    #[test]
+    fn project_artifacts_are_listed() {
+        let mut report = report();
+        report.options[0].items = vec![flushr_scan::Item {
+            target: flushr_scan::Target::Path {
+                path: r"C:\p\node_modules\x.js".into(),
+            },
+            kind: flushr_scan::ItemKind::File,
+            bytes: 2048,
+            operation: flushr_scan::Operation::Delete,
+        }];
+        report.options[0].files = 1;
+        report.options[0].bytes = ByteSize(2048);
+        report.options[0].artifacts = vec![flushr_scan::Artifact {
+            path: r"C:\p\node_modules".into(),
+            project: r"C:\p".into(),
+            files: 1,
+            bytes: ByteSize(2048),
+            last_activity: Some(1),
+        }];
+        let text = render_text(&report, &[], flushr_core::size::Units::Iec);
+        assert!(
+            text.contains("demo/cache  1 files  2.00 KiB\n  C:\\p\\node_modules  2.00 KiB\n"),
+            "{text}"
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&render_json(&report, &[]).unwrap()).unwrap();
+        let artifact = &json["options"][0]["artifacts"][0];
+        assert_eq!(artifact["project"], r"C:\p");
+        assert_eq!(artifact["lastActivity"], 1);
     }
 
     #[test]

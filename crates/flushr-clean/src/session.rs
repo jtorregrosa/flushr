@@ -1,12 +1,14 @@
 //! The user flushr cleans for: the signed-in user of the session, also when another account
 //! approved the elevation prompt (OpenSpec change `interactive-user-profile`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use flushr_scan::{Environment, Registry, UserProfile, system_registry, system_registry_for};
+use flushr_scan::{
+    Environment, ProjectRoots, Registry, UserProfile, system_registry, system_registry_for,
+};
 
-use crate::protect::UserFolders;
+use crate::protect::{PROFILE_ANY, UserFolders};
 use crate::registry::{RegistryEditor, system_registry_editor_for};
 use crate::running::ProcessList;
 
@@ -134,6 +136,69 @@ impl Session {
             None => std::env::var_os("USERPROFILE").map(PathBuf::from),
         }
     }
+    /// Where developer projects are searched: the configured folders, or else every fixed
+    /// drive and the user's profile, skipping system folders, other profiles, app data and the
+    /// folders whose contents are protected (synced and media folders).
+    #[must_use]
+    pub fn project_roots(&self, configured: &[String]) -> ProjectRoots {
+        if !configured.is_empty() {
+            return ProjectRoots {
+                roots: configured.iter().map(PathBuf::from).collect(),
+                skip: Vec::new(),
+            };
+        }
+        automatic_project_roots(
+            &crate::os::drives::fixed_drives(),
+            self.home().as_deref(),
+            &self.user_folders(),
+        )
+    }
+}
+
+/// Drive folders that never hold projects worth searching.
+const DRIVE_SKIP: [&str; 9] = [
+    "Windows",
+    "Program Files",
+    "Program Files (x86)",
+    "ProgramData",
+    "$Recycle.Bin",
+    "System Volume Information",
+    "Recovery",
+    "PerfLogs",
+    "Users",
+];
+
+fn automatic_project_roots(
+    drives: &[char],
+    home: Option<&Path>,
+    folders: &UserFolders,
+) -> ProjectRoots {
+    let mut roots = Vec::new();
+    let mut skip = Vec::new();
+    for drive in drives {
+        let root = PathBuf::from(format!(r"{drive}:\"));
+        skip.extend(DRIVE_SKIP.iter().map(|name| root.join(name)));
+        roots.push(root);
+    }
+    if let Some(home) = home {
+        roots.push(home.to_path_buf());
+        skip.push(home.join("AppData"));
+        // Scoop installs applications under the profile.
+        skip.push(home.join("scoop"));
+        skip.extend(PROFILE_ANY.iter().map(|name| home.join(name)));
+    }
+    skip.extend(
+        [
+            &folders.desktop,
+            &folders.music,
+            &folders.pictures,
+            &folders.videos,
+        ]
+        .into_iter()
+        .flatten()
+        .cloned(),
+    );
+    ProjectRoots { roots, skip }
 }
 
 #[cfg(test)]
@@ -141,6 +206,38 @@ mod tests {
     #![allow(clippy::panic, clippy::unwrap_used)]
 
     use super::*;
+
+    #[test]
+    fn automatic_project_roots_are_the_drives_and_the_profile() {
+        let folders = UserFolders {
+            desktop: Some(PathBuf::from(r"C:\Users\ana\Desktop")),
+            ..UserFolders::default()
+        };
+        let roots =
+            automatic_project_roots(&['C', 'D'], Some(Path::new(r"C:\Users\ana")), &folders);
+        assert_eq!(
+            roots.roots,
+            [r"C:\", r"D:\", r"C:\Users\ana"].map(PathBuf::from)
+        );
+        for skipped in [
+            r"C:\Windows",
+            r"D:\Program Files",
+            r"C:\Users",
+            r"C:\Users\ana\AppData",
+            r"C:\Users\ana\scoop",
+            r"C:\Users\ana\OneDrive",
+            r"C:\Users\ana\Desktop",
+        ] {
+            assert!(roots.skip.contains(&PathBuf::from(skipped)), "{skipped}");
+        }
+    }
+
+    #[test]
+    fn configured_project_roots_replace_the_automatic_ones() {
+        let roots = Session::process().project_roots(&[r"D:\Code".to_owned()]);
+        assert_eq!(roots.roots, [PathBuf::from(r"D:\Code")]);
+        assert_eq!(roots.skip, Vec::<PathBuf>::new());
+    }
 
     fn ana() -> UserProfile {
         UserProfile {

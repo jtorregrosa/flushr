@@ -171,6 +171,7 @@ mod tests {
             files: items.len() as u64,
             bytes: ByteSize(items.iter().map(|item| item.bytes).sum()),
             items,
+            artifacts: Vec::new(),
         }
     }
 

@@ -541,6 +541,7 @@ mod tests {
             cleaner: CleanerId::new(cleaner),
             option: OptionId::new(option),
             status: OptionStatus::Complete,
+            artifacts: Vec::new(),
             files: items.len() as u64,
             bytes: ByteSize(items.iter().map(|item| item.bytes).sum()),
             items,

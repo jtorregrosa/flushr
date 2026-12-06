@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `project-scan`). Build output and dependency folders of
+developer projects, found below the project roots (`cleaning.project_roots`). A folder only
+counts when the file that marks its kind of project sits next to it (`marker`) or the entry
+that marks it sits inside it (`inside`); the outermost match wins.
+Not in BleachBit: it replaces the name-matched part of BleachBit's deep scan with
+marker-checked folders.
+
+-->
+<cleaner id="projects" os="windows">
+  <label>Projects</label>
+  <description>Build output and dependencies of developer projects</description>
+  <option id="node_modules">
+    <label>Node.js dependencies</label>
+    <description>Delete node_modules folders next to a package.json</description>
+    <warning>Dependencies are downloaded again the next time the project is installed.</warning>
+    <action command="delete" search="flushr.project" path="node_modules" marker="package.json"/>
+  </option>
+  <option id="js_build_cache">
+    <label>JavaScript build caches</label>
+    <description>Delete Next.js, Nuxt, SvelteKit, Parcel, Turborepo and Angular build caches</description>
+    <warning>The next build of the project takes longer.</warning>
+    <action command="delete" search="flushr.project" path=".next\cache" marker="package.json"/>
+    <action command="delete" search="flushr.project" path=".nuxt" marker="package.json"/>
+    <action command="delete" search="flushr.project" path=".svelte-kit" marker="package.json"/>
+    <action command="delete" search="flushr.project" path=".parcel-cache" marker="package.json"/>
+    <action command="delete" search="flushr.project" path=".turbo" marker="package.json"/>
+    <action command="delete" search="flushr.project" path=".angular\cache" marker="angular.json"/>
+  </option>
+  <option id="rust_target">
+    <label>Rust build output</label>
+    <description>Delete target folders next to a Cargo.toml</description>
+    <warning>The next build of the project starts from scratch.</warning>
+    <action command="delete" search="flushr.project" path="target" marker="Cargo.toml"/>
+  </option>
+  <option id="maven_target">
+    <label>Maven build output</label>
+    <description>Delete target folders next to a pom.xml</description>
+    <warning>The next build of the project starts from scratch.</warning>
+    <action command="delete" search="flushr.project" path="target" marker="pom.xml"/>
+  </option>
+  <option id="gradle_build">
+    <label>Gradle build output</label>
+    <description>Delete build and .gradle folders of Gradle projects</description>
+    <warning>The next build of the project starts from scratch.</warning>
+    <action command="delete" search="flushr.project" path="build" marker="build.gradle*"/>
+    <action command="delete" search="flushr.project" path="build" marker="settings.gradle*"/>
+    <action command="delete" search="flushr.project" path=".gradle" marker="build.gradle*"/>
+    <action command="delete" search="flushr.project" path=".gradle" marker="settings.gradle*"/>
+  </option>
+  <option id="dotnet_build">
+    <label>.NET build output</label>
+    <description>Delete bin and obj folders next to a C#, F# or Visual Basic project file</description>
+    <warning>The next build of the project starts from scratch.</warning>
+    <action command="delete" search="flushr.project" path="bin" marker="*.csproj"/>
+    <action command="delete" search="flushr.project" path="obj" marker="*.csproj"/>
+    <action command="delete" search="flushr.project" path="bin" marker="*.fsproj"/>
+    <action command="delete" search="flushr.project" path="obj" marker="*.fsproj"/>
+    <action command="delete" search="flushr.project" path="bin" marker="*.vbproj"/>
+    <action command="delete" search="flushr.project" path="obj" marker="*.vbproj"/>
+  </option>
+  <option id="flutter_build">
+    <label>Flutter and Dart build output</label>
+    <description>Delete build and .dart_tool folders next to a pubspec.yaml</description>
+    <warning>The next build of the project starts from scratch and packages are resolved again.</warning>
+    <action command="delete" search="flushr.project" path="build" marker="pubspec.yaml"/>
+    <action command="delete" search="flushr.project" path=".dart_tool" marker="pubspec.yaml"/>
+  </option>
+  <option id="python_venv">
+    <label>Python virtual environments</label>
+    <description>Delete .venv and venv folders that hold a pyvenv.cfg</description>
+    <warning>Packages are installed again when the environment is recreated.</warning>
+    <action command="delete" search="flushr.project" path=".venv" inside="pyvenv.cfg"/>
+    <action command="delete" search="flushr.project" path="venv" inside="pyvenv.cfg"/>
+  </option>
+  <option id="python_cache">
+    <label>Python caches</label>
+    <description>Delete bytecode, pytest, mypy, Ruff and tox caches</description>
+    <action command="delete" search="flushr.project" path="__pycache__"/>
+    <action command="delete" search="flushr.project" path=".pytest_cache"/>
+    <action command="delete" search="flushr.project" path=".mypy_cache"/>
+    <action command="delete" search="flushr.project" path=".ruff_cache"/>
+    <action command="delete" search="flushr.project" path=".tox"/>
+  </option>
+</cleaner>

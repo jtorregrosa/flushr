@@ -249,6 +249,16 @@ playwright
   browsers
 poetry
   cache
+projects
+  node_modules
+  js_build_cache
+  rust_target
+  maven_target
+  gradle_build
+  dotnet_build
+  flutter_build
+  python_venv
+  python_cache
 puppeteer
   browsers
 python

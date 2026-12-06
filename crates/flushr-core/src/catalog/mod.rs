@@ -286,6 +286,7 @@ pub(crate) mod tests {
             search,
             path: None,
             filter: Filter::default(),
+            project: None,
         }
     }
 

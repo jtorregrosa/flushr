@@ -9,8 +9,8 @@ use std::collections::HashSet;
 
 use flushr_core::rules::{
     Action, ActionKind, BUILTIN_VARS, Cleaner, CleanerId, CleanerOption, CommandAttrs,
-    CommandError, EntryKind, Filter, OptionId, PathTemplate, Pattern, RunningDetector, Search, Var,
-    VarValue, os_matches_windows,
+    CommandError, EntryKind, Filter, OptionId, PathTemplate, Pattern, ProjectMatch,
+    RunningDetector, Search, Var, VarValue, os_matches_windows,
 };
 
 use crate::report::{IssueReason, RuleIssue};
@@ -327,6 +327,38 @@ fn option(elem: &Elem, declared: &HashSet<&str>) -> Checked<Option<CleanerOption
     }))
 }
 
+/// The project part of a `flushr.project` action: a plain relative path below the project
+/// folder, and plain names for `marker` (wildcards allowed) and `inside`.
+fn project_match(elem: &Elem, path: Option<&PathTemplate>) -> Checked<ProjectMatch> {
+    let raw = path.map(PathTemplate::raw).unwrap_or_default();
+    let plain_relative = !raw.is_empty()
+        && !raw.starts_with(['\\', '/'])
+        && !raw.contains([':', '%', '*', '?', '[', '$'])
+        && raw
+            .split(['\\', '/'])
+            .all(|part| !part.is_empty() && part != "." && part != "..");
+    if !plain_relative {
+        return Err(invalid_attr(elem, "path", raw));
+    }
+    let name = |attribute: &str, wildcards: bool| -> Checked<Option<String>> {
+        match elem.attr(attribute) {
+            None => Ok(None),
+            Some(value)
+                if value.is_empty()
+                    || value.contains(['\\', '/', ':', '%', '$'])
+                    || (!wildcards && value.contains(['*', '?', '['])) =>
+            {
+                Err(invalid_attr(elem, attribute, value))
+            }
+            Some(value) => Ok(Some(value.to_owned())),
+        }
+    };
+    Ok(ProjectMatch {
+        marker: name("marker", true)?,
+        inside: name("inside", false)?,
+    })
+}
+
 fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
     let command = required_attr(elem, "command")?;
     let attrs = CommandAttrs {
@@ -377,6 +409,12 @@ fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
         None => return Err(missing_attr(elem, "path")),
     };
 
+    let project = if search == Some(Search::Project) {
+        Some(project_match(elem, path.as_ref())?)
+    } else {
+        None
+    };
+
     let pattern = |attribute: &str| -> Checked<Option<Pattern>> {
         elem.attr(attribute)
             .map(|src| {
@@ -410,5 +448,6 @@ fn action(elem: &Elem, declared: &HashSet<&str>) -> Checked<Action> {
         search,
         path,
         filter,
+        project,
     })
 }

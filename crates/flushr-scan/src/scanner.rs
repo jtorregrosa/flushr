@@ -17,10 +17,11 @@ use crate::expand::{VarValues, expand, expand_text, normalize};
 use crate::filter::{Excluded, excluded, keep};
 use crate::index::{Indexes, NtfsVolumes, letters_of};
 use crate::model::{
-    CancelToken, Edit, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent, ScanIssue,
-    ScanReport, ScanRequest, Target,
+    Artifact, CancelToken, Edit, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent,
+    ScanIssue, ScanReport, ScanRequest, Target,
 };
 use crate::native::NativeProbe;
+use crate::projects::{ProjectListing, ProjectSpec, discover};
 use crate::registry::{RegKeyPath, Registry};
 use crate::search::{DeepListing, Found, Searcher, SharedWalks, Walk, is_below, path_key};
 
@@ -104,6 +105,10 @@ impl<'r> Scanner<'r> {
     /// always [`ScanEvent::Finished`]. When `cancel` is triggered the scan returns promptly with
     /// the options finished so far and `cancelled` set.
     #[must_use]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the fork-join phases of one scan read best together"
+    )]
     pub fn scan(
         &self,
         request: &ScanRequest,
@@ -126,6 +131,19 @@ impl<'r> Scanner<'r> {
             .iter()
             .enumerate()
             .partition(|(_, (_, option))| has_deep(option));
+        // Project options share one discovery over the project roots, once the indexes exist.
+        let (projects, plain): (Vec<_>, Vec<_>) = plain
+            .into_iter()
+            .partition(|(_, (_, option))| has_project(option));
+        let specs: Vec<ProjectSpec> = projects
+            .iter()
+            .flat_map(|(_, (_, option))| option.actions.iter().filter_map(ProjectSpec::of))
+            .collect();
+        let project_roots: &[PathBuf] = if specs.is_empty() {
+            &[]
+        } else {
+            &request.projects.roots
+        };
         let vars_of = |cleaner: &Cleaner| vars_in(&resolved, cleaner);
         // The folders walk actions will walk: to claim them and to know which volumes to index.
         let walk_roots: Vec<Vec<PathBuf>> = if deep.is_empty() && self.volumes.is_none() {
@@ -145,8 +163,10 @@ impl<'r> Scanner<'r> {
                 &request.deep_roots[..],
             )
         };
+        let no_projects = ProjectListing::default();
         let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption),
                         listing: &DeepListing,
+                        projects: &ProjectListing,
                         index: Option<&Indexes>| {
             self.scan_option(
                 cleaner,
@@ -156,6 +176,7 @@ impl<'r> Scanner<'r> {
                     deep: listing,
                     shared: &shared,
                     index,
+                    projects,
                 },
                 events,
                 cancel,
@@ -171,43 +192,65 @@ impl<'r> Scanner<'r> {
                 let none = DeepListing::default();
                 early
                     .par_iter()
-                    .map(|(position, entry)| (*position, scan_one(entry, &none, None)))
+                    .map(|(position, entry)| {
+                        (*position, scan_one(entry, &none, &no_projects, None))
+                    })
                     .collect::<Vec<_>>()
             },
             || {
                 self.index(
-                    walk_roots.iter().flatten().chain(deep_roots),
+                    walk_roots
+                        .iter()
+                        .flatten()
+                        .chain(deep_roots)
+                        .chain(project_roots),
                     events,
                     cancel,
                 )
             },
         );
         let index = indexes.as_ref().filter(|indexes| !indexes.is_empty());
-        let (plain, listing) = rayon::join(
+        let (plain, (listing, found)) = rayon::join(
             || {
                 let none = DeepListing::default();
                 plain
                     .par_iter()
-                    .map(|(position, entry)| (*position, scan_one(entry, &none, index)))
+                    .map(|(position, entry)| {
+                        (*position, scan_one(entry, &none, &no_projects, index))
+                    })
                     .collect::<Vec<_>>()
             },
             || {
-                if deep.is_empty() {
-                    DeepListing::default()
-                } else {
-                    DeepListing::walk(&request.deep_roots, &shared, index, cancel)
-                }
+                rayon::join(
+                    || {
+                        if deep.is_empty() {
+                            DeepListing::default()
+                        } else {
+                            DeepListing::walk(&request.deep_roots, &shared, index, cancel)
+                        }
+                    },
+                    || discover(&specs, &request.projects, index, cancel),
+                )
             },
         );
+        let projects = projects
+            .par_iter()
+            .map(|(position, entry)| {
+                let none = DeepListing::default();
+                (*position, scan_one(entry, &none, &found, index))
+            })
+            .collect::<Vec<_>>();
         let deep = if deep.is_empty() {
             Vec::new()
         } else {
             let listing = listing.with(shared.finish(index, cancel));
             deep.par_iter()
-                .map(|(position, entry)| (*position, scan_one(entry, &listing, index)))
+                .map(|(position, entry)| {
+                    (*position, scan_one(entry, &listing, &no_projects, index))
+                })
                 .collect::<Vec<_>>()
         };
-        let results = in_rule_order([early, plain, deep]);
+        let results = in_rule_order([early, plain, deep, projects]);
         let issues = cleaners
             .iter()
             .filter_map(|cleaner| resolved.get(cleaner.id.as_str()))
@@ -435,9 +478,11 @@ impl<'r> Scanner<'r> {
                     return false;
                 }
                 match (&action.kind, action.search) {
-                    // A deep search is as present as its roots (the catalog shows it only in
-                    // Expert mode), and walking them here would cost a whole scan.
-                    (ActionKind::Native(_), _) | (_, Some(Search::Deep)) => return true,
+                    // A deep or project search is as present as its roots, and searching them
+                    // here would cost a whole scan.
+                    (ActionKind::Native(_), _) | (_, Some(Search::Deep | Search::Project)) => {
+                        return true;
+                    }
                     _ => {}
                 }
                 // A token of its own stops the search at the first item.
@@ -448,6 +493,7 @@ impl<'r> Scanner<'r> {
                 };
                 let mut searcher = Searcher::new(&first);
                 let (deep, shared) = (DeepListing::default(), SharedWalks::default());
+                let projects = ProjectListing::default();
                 self.scan_action(
                     action,
                     &vars,
@@ -455,6 +501,7 @@ impl<'r> Scanner<'r> {
                         deep: &deep,
                         shared: &shared,
                         index: None,
+                        projects: &projects,
                     },
                     &mut collector,
                     &mut searcher,
@@ -539,6 +586,7 @@ impl<'r> Scanner<'r> {
 
         let (files, bytes) = (collector.files, ByteSize(collector.bytes));
         let items = collector.items;
+        let artifacts = collector.artifacts;
         if let Some(events) = events {
             events
                 .send(ScanEvent::OptionFinished {
@@ -556,6 +604,7 @@ impl<'r> Scanner<'r> {
             items,
             files,
             bytes,
+            artifacts,
         };
         Some((scan, issues))
     }
@@ -571,6 +620,10 @@ impl<'r> Scanner<'r> {
     ) {
         if let ActionKind::Native(command) = action.kind {
             self.native_item(command, collector, searcher);
+            return;
+        }
+        if action.search == Some(Search::Project) {
+            Self::project_items(action, walks, collector, searcher);
             return;
         }
         let operation = match &action.kind {
@@ -590,7 +643,7 @@ impl<'r> Scanner<'r> {
             },
         };
         let expanded = match (&action.path, action.search) {
-            (_, Some(Search::Deep)) | (None, _) => Vec::new(),
+            (_, Some(Search::Deep | Search::Project)) | (None, _) => Vec::new(),
             // Unix-style paths (`~/…`, `/…`, `$XDG_…`) in actions without an
             // `os` attribute can never exist on Windows: not applicable, not an issue.
             (Some(template), _) if is_unix_style(template.raw()) => return,
@@ -651,8 +704,43 @@ impl<'r> Scanner<'r> {
                 Some(Search::WalkFiles) => searcher.walk(&path.pattern, Walk::Files, &mut emit),
                 Some(Search::WalkAll) => searcher.walk(&path.pattern, Walk::All, &mut emit),
                 Some(Search::WalkTop) => searcher.walk(&path.pattern, Walk::Top, &mut emit),
-                Some(Search::Deep) | None => {}
+                Some(Search::Deep | Search::Project) | None => {}
             }
+        }
+    }
+
+    /// The artifacts discovery found for a `flushr.project` action: each folder with
+    /// everything in it, the folder last, measured on its own.
+    fn project_items(
+        action: &Action,
+        walks: &Walks<'_>,
+        collector: &mut Collector,
+        searcher: &mut Searcher<'_>,
+    ) {
+        searcher.problems.extend(walks.projects.take_problems());
+        let key = ProjectSpec::key(action);
+        for found in walks
+            .projects
+            .found
+            .iter()
+            .filter(|found| found.action == key)
+        {
+            let (files, bytes) = (collector.files, collector.bytes);
+            searcher.walk_dir(&found.target, Walk::Top, &mut |entry| {
+                collector.push(Item {
+                    target: Target::Path { path: entry.path },
+                    kind: entry.kind,
+                    bytes: entry.bytes,
+                    operation: Operation::Delete,
+                });
+            });
+            collector.artifacts.push(Artifact {
+                path: found.target.clone(),
+                project: found.project.clone(),
+                files: collector.files - files,
+                bytes: ByteSize(collector.bytes - bytes),
+                last_activity: walks.projects.last_activity(&found.project),
+            });
         }
     }
 
@@ -746,7 +834,7 @@ impl<'r> Scanner<'r> {
 }
 
 /// Results of the scan phases back in rule order, as before the split.
-fn in_rule_order<T>(phases: [Vec<(usize, T)>; 3]) -> Vec<(usize, T)> {
+fn in_rule_order<T>(phases: [Vec<(usize, T)>; 4]) -> Vec<(usize, T)> {
     let mut results: Vec<(usize, T)> = phases.into_iter().flatten().collect();
     results.sort_by_key(|(index, _)| *index);
     results
@@ -805,6 +893,8 @@ struct Walks<'a> {
     shared: &'a SharedWalks,
     /// NTFS indexes of the scan, when any could be built.
     index: Option<&'a Indexes>,
+    /// What project searches found.
+    projects: &'a ProjectListing,
 }
 
 /// Whether an option has a `search="deep"` action.
@@ -815,9 +905,19 @@ fn has_deep(option: &CleanerOption) -> bool {
         .any(|action| action.search == Some(Search::Deep))
 }
 
+/// Whether an option has a `flushr.project` action.
+fn has_project(option: &CleanerOption) -> bool {
+    option
+        .actions
+        .iter()
+        .any(|action| action.search == Some(Search::Project))
+}
+
 #[derive(Debug, Default)]
 struct Collector {
     items: Vec<Item>,
+    /// Project artifacts, for `flushr.project` options.
+    artifacts: Vec<Artifact>,
     seen: HashSet<String>,
     /// Files among `items`.
     files: u64,

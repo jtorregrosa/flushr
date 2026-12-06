@@ -8,7 +8,7 @@ use flushr_scan::{Environment, RegKeyPath};
 const VERSION_CONTROL: [&str; 4] = [".git", ".hg", ".svn", ".bzr"];
 
 /// Profile entries (relative to `%UserProfile%`) protected with all their contents.
-const PROFILE_ANY: [&str; 21] = [
+pub(crate) const PROFILE_ANY: [&str; 21] = [
     "Box",
     "Creative Cloud Files",
     "Dropbox",
