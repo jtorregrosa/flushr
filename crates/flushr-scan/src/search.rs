@@ -145,6 +145,26 @@ impl<'a> Searcher<'a> {
         }
     }
 
+    /// Walks the folder `root` itself (no pattern), as `walk` does for one matching folder.
+    pub(crate) fn walk_dir(&mut self, root: &Path, walk: Walk, emit: &mut dyn FnMut(Found)) {
+        let metadata = match std::fs::symlink_metadata(root) {
+            Ok(metadata) => metadata,
+            Err(error) if is_missing(&error) => return,
+            Err(error) => {
+                self.problem(root, &error);
+                return;
+            }
+        };
+        let found = Found::from_metadata(root.to_path_buf(), &metadata);
+        if found.kind != ItemKind::Dir {
+            return;
+        }
+        self.walk_below(root, walk == Walk::Files, emit);
+        if walk == Walk::Top && !self.cancel.is_cancelled() {
+            emit(found);
+        }
+    }
+
     /// `search="deep"`: files below the deep roots, from the listing shared by every deep
     /// action of the scan, by reference (the caller copies what it keeps). Problems met
     /// during that walk go to the first caller only.

@@ -39,12 +39,14 @@ pub fn custom_cleaner(locations: &[String]) -> Option<Cleaner> {
             kind: Some(EntryKind::File),
             ..Filter::default()
         },
+        project: None,
     };
     let contents = Action {
         kind: ActionKind::Delete,
         search: Some(Search::WalkAll),
         path: Some(path),
         filter: Filter::default(),
+        project: None,
     };
     Some(Cleaner {
         id: CleanerId::new(CUSTOM),

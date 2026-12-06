@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use flushr_core::rules::{RuleSet, custom_cleaner};
+use flushr_scan::ProjectRoots;
 use flushr_settings::Settings;
 
 /// The message given when an expert-only source is asked for with expert mode off.
@@ -29,6 +30,20 @@ pub(crate) fn deep_roots(settings: &Settings) -> Vec<PathBuf> {
         .home()
         .into_iter()
         .collect()
+}
+
+/// Where projects are searched: the `--project-root` folders when given, else the settings.
+pub(crate) fn project_roots(settings: &Settings, given: &[PathBuf]) -> ProjectRoots {
+    let configured: Vec<String> = if given.is_empty() {
+        settings.cleaning.project_roots.clone()
+    } else {
+        given
+            .iter()
+            .map(|path| std::path::absolute(path).unwrap_or_else(|_| path.clone()))
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect()
+    };
+    flushr_clean::Session::current().project_roots(&configured)
 }
 
 #[cfg(test)]

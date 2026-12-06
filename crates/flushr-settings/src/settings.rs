@@ -94,6 +94,9 @@ pub struct Cleaning {
     pub expert: bool,
     /// Extra folders to clean, absolute paths.
     pub custom_locations: Vec<String>,
+    /// Folders searched for developer projects, absolute paths. Empty means every fixed
+    /// drive, skipping system and app data folders.
+    pub project_roots: Vec<String>,
 }
 
 impl Default for Cleaning {
@@ -104,6 +107,7 @@ impl Default for Cleaning {
             confirm: Confirm::Hold,
             expert: false,
             custom_locations: Vec::new(),
+            project_roots: Vec::new(),
         }
     }
 }
@@ -234,20 +238,28 @@ impl Settings {
 
     /// Normalizes and checks values the type system cannot.
     fn normalize(&mut self) -> Result<(), SetError> {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut locations = Vec::new();
-        for raw in &self.cleaning.custom_locations {
-            let path = normalize_location(raw).ok_or_else(|| SetError::InvalidValue {
-                key: "cleaning.custom_locations".into(),
-                message: format!("`{raw}` is not an absolute path"),
-            })?;
-            if seen.insert(path.to_lowercase()) {
-                locations.push(path);
-            }
-        }
-        self.cleaning.custom_locations = locations;
+        self.cleaning.custom_locations =
+            normalize_locations("cleaning.custom_locations", &self.cleaning.custom_locations)?;
+        self.cleaning.project_roots =
+            normalize_locations("cleaning.project_roots", &self.cleaning.project_roots)?;
         Ok(())
     }
+}
+
+/// Normalizes a list of absolute folders, dropping repeats (case ignored).
+fn normalize_locations(key: &str, raw: &[String]) -> Result<Vec<String>, SetError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut locations = Vec::new();
+    for raw in raw {
+        let path = normalize_location(raw).ok_or_else(|| SetError::InvalidValue {
+            key: key.into(),
+            message: format!("`{raw}` is not an absolute path"),
+        })?;
+        if seen.insert(path.to_lowercase()) {
+            locations.push(path);
+        }
+    }
+    Ok(locations)
 }
 
 fn invalid(key: &str, error: &impl std::fmt::Display) -> SetError {
@@ -464,6 +476,7 @@ mod tests {
                 "cleaning.custom_locations = []",
                 "cleaning.expert = false",
                 "cleaning.only_installed = true",
+                "cleaning.project_roots = []",
                 "updates.beta = false",
                 "updates.check = true",
                 "updates.community_cleaners = false",
@@ -613,6 +626,23 @@ mod tests {
             Ok(())
         );
         assert_eq!(settings.cleaning.custom_locations, [r"D:\Tmp"]);
+    }
+
+    #[test]
+    fn project_roots_are_absolute_and_deduplicated() {
+        let mut settings = Settings::default();
+        assert!(matches!(
+            settings.set("cleaning.project_roots", "src"),
+            Err(SetError::InvalidValue { .. })
+        ));
+        assert_eq!(
+            settings.set(
+                "cleaning.project_roots",
+                r"['D:\Code', 'd:/code', 'C:\Repos']"
+            ),
+            Ok(())
+        );
+        assert_eq!(settings.cleaning.project_roots, [r"D:\Code", r"C:\Repos"]);
     }
 
     #[test]

@@ -110,6 +110,7 @@ impl Parts {
                     search: None,
                     path: Some(template),
                     filter: Filter::default(),
+                    project: None,
                 };
                 self.reg_actions.push((key_path, name, action));
             }
@@ -290,6 +291,7 @@ fn delete(search: Search, path: PathTemplate, filter: Filter) -> Action {
         search: Some(search),
         path: Some(path),
         filter,
+        project: None,
     }
 }
 

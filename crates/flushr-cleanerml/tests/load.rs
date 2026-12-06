@@ -1,7 +1,9 @@
 //! Behaviour of the loader against small inline rule files and the shipped corpus.
 
 use flushr_cleanerml::{IssueReason, load, load_embedded};
-use flushr_core::rules::{ActionKind, NativeCommand, OptionId, RunningDetector, Search};
+use flushr_core::rules::{
+    ActionKind, NativeCommand, OptionId, ProjectMatch, RunningDetector, Search,
+};
 
 /// Lines 1–3 of every fixture; the first option starts on line 4.
 const HEAD: &str = "<cleaner id=\"t\">\n  <label>T</label>\n  <var name=\"base\"><value>%LocalAppData%\\T</value></var>\n";
@@ -75,9 +77,9 @@ fn shipped_rules_load_cleanly() {
     let (rules, report) = load_embedded();
     assert!(report.is_empty(), "{:#?}", report.issues);
     assert!(!rules.cleaners.is_empty());
-    // 64 Windows cleaners from the vendored corpus plus flushr's `system` and 18 developer
+    // 64 Windows cleaners from the vendored corpus plus flushr's `system`, `projects` and 18 developer
     // tool cleaners.
-    assert!(rules.cleaners.len() <= 83, "only Windows cleaners are kept");
+    assert!(rules.cleaners.len() <= 84, "only Windows cleaners are kept");
     assert!(rules.cleaners.windows(2).all(|w| w[0].id < w[1].id));
 }
 
@@ -659,4 +661,75 @@ fn file_level_faults() {
             }
         )
     );
+}
+
+#[test]
+fn shipped_rules_include_the_projects_cleaner() {
+    let (rules, _) = load_embedded();
+    let projects = rules.cleaner("projects").expect("projects ships");
+    let actions: Vec<_> = projects
+        .options
+        .iter()
+        .flat_map(|o| o.actions.iter())
+        .collect();
+    assert!(actions.iter().all(|a| a.search == Some(Search::Project)));
+    let node = projects.option("node_modules").expect("node_modules");
+    assert_eq!(
+        node.actions[0].project,
+        Some(ProjectMatch {
+            marker: Some("package.json".into()),
+            inside: None
+        })
+    );
+    let venv = projects.option("python_venv").expect("python_venv");
+    assert!(venv.actions.iter().all(|a| {
+        a.project
+            .as_ref()
+            .is_some_and(|p| p.inside.as_deref() == Some("pyvenv.cfg"))
+    }));
+}
+
+#[test]
+fn project_actions_need_plain_relative_paths_and_names() {
+    let valid = [
+        r#"<action command="delete" search="flushr.project" path="node_modules" marker="package.json"/>"#,
+        r#"<action command="delete" search="flushr.project" path=".next\cache" marker="*.json"/>"#,
+        r#"<action command="delete" search="flushr.project" path=".venv" inside="pyvenv.cfg"/>"#,
+    ];
+    for action in valid {
+        assert_eq!(action_issue(action), Vec::<String>::new(), "{action}");
+    }
+    let invalid = [
+        (
+            r#"<action command="delete" search="flushr.project" path="%Temp%\x"/>"#,
+            r#"`<action>` has invalid `path="%Temp%\x"`"#,
+        ),
+        (
+            r#"<action command="delete" search="flushr.project" path="..\x"/>"#,
+            r#"`<action>` has invalid `path="..\x"`"#,
+        ),
+        (
+            r#"<action command="delete" search="flushr.project" path="C:\x"/>"#,
+            r#"`<action>` has invalid `path="C:\x"`"#,
+        ),
+        (
+            r#"<action command="delete" search="flushr.project" path="*.tmp"/>"#,
+            r#"`<action>` has invalid `path="*.tmp"`"#,
+        ),
+        (
+            r#"<action command="delete" search="flushr.project" path="x" marker="a\b"/>"#,
+            r#"`<action>` has invalid `marker="a\b"`"#,
+        ),
+        (
+            r#"<action command="delete" search="flushr.project" path="x" inside="*.cfg"/>"#,
+            r#"`<action>` has invalid `inside="*.cfg"`"#,
+        ),
+    ];
+    for (action, message) in invalid {
+        assert_eq!(
+            action_issue(action),
+            [format!("t.xml:7 [t/o]: {message}")],
+            "{action}"
+        );
+    }
 }

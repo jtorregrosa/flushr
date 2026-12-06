@@ -431,6 +431,8 @@ impl State {
             request: ScanRequest {
                 selection,
                 deep_roots: deep_roots(&self.settings),
+                projects: flushr_clean::Session::current()
+                    .project_roots(&self.settings.cleaning.project_roots),
             },
             cancel,
             total,
@@ -966,6 +968,7 @@ mod tests {
             cleaner: CleanerId::new(cleaner),
             option: OptionId::new(option),
             status: flushr_scan::OptionStatus::Complete,
+            artifacts: Vec::new(),
             items: vec![item],
             files: 1,
             bytes: flushr_core::size::ByteSize(10),
@@ -1066,6 +1069,7 @@ mod tests {
                 cleaner: CleanerId::new("google_chrome"),
                 option: OptionId::new("cache"),
                 status: flushr_scan::OptionStatus::Complete,
+                artifacts: Vec::new(),
                 items: Vec::new(),
                 files: 0,
                 bytes: flushr_core::size::ByteSize(0),

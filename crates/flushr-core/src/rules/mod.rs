@@ -179,6 +179,18 @@ pub struct Action {
     pub path: Option<PathTemplate>,
     /// Restrictions on the entries found.
     pub filter: Filter,
+    /// What makes a folder a project, for `flushr.project` searches; `None` otherwise.
+    pub project: Option<ProjectMatch>,
+}
+
+/// How a `flushr.project` action recognises a project and its artifact.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProjectMatch {
+    /// A name pattern (`package.json`, `*.csproj`) one entry of the project folder must match.
+    /// `None` when the artifact is recognised by its name or by `inside` alone.
+    pub marker: Option<String>,
+    /// An entry the artifact folder must contain (`pyvenv.cfg`).
+    pub inside: Option<String>,
 }
 
 /// How an action finds its targets (CleanerML `search` attribute).
@@ -196,6 +208,9 @@ pub enum Search {
     WalkTop,
     /// Deep scan over user folders (expert mode only).
     Deep,
+    /// Project artifacts below the project roots (flushr-only `flushr.project`): the action's
+    /// path is relative to a project folder, which [`Action::project`] identifies.
+    Project,
 }
 
 impl Search {
@@ -209,6 +224,7 @@ impl Search {
             "walk.files" => Self::WalkFiles,
             "walk.top" => Self::WalkTop,
             "deep" => Self::Deep,
+            "flushr.project" => Self::Project,
             _ => return None,
         })
     }

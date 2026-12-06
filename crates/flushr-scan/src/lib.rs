@@ -34,6 +34,7 @@ mod index;
 mod model;
 mod native;
 mod profile;
+mod projects;
 mod registry;
 mod scanner;
 mod search;
@@ -41,8 +42,8 @@ mod search;
 pub use env::Environment;
 pub use index::{NtfsVolume, NtfsVolumes, RecordReader};
 pub use model::{
-    CancelToken, Edit, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus, ScanEvent,
-    ScanIssue, ScanReport, ScanRequest, Selection, Target,
+    Artifact, CancelToken, Edit, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus,
+    ProjectRoots, ScanEvent, ScanIssue, ScanReport, ScanRequest, Selection, Target,
 };
 pub use native::NativeProbe;
 pub use profile::UserProfile;

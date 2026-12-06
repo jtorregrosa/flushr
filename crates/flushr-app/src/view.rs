@@ -1099,6 +1099,7 @@ mod tests {
             cleaner: CleanerId::new(cleaner),
             option: OptionId::new(option),
             status: OptionStatus::Complete,
+            artifacts: Vec::new(),
             items: (0..files)
                 .map(|i| flushr_scan::Item {
                     target: flushr_scan::Target::Path {

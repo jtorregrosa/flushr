@@ -16,6 +16,35 @@ pub struct ScanRequest {
     pub selection: Selection,
     /// Folders `search="deep"` actions walk. Empty means deep actions yield nothing.
     pub deep_roots: Vec<PathBuf>,
+    /// Where `flushr.project` actions look for projects.
+    pub projects: ProjectRoots,
+}
+
+/// Where project artifacts are searched.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectRoots {
+    /// Folders searched, with everything below them. Empty means project actions yield
+    /// nothing.
+    pub roots: Vec<PathBuf>,
+    /// Folders below the roots that are not searched (system and app data folders).
+    pub skip: Vec<PathBuf>,
+}
+
+/// One project artifact folder an option found, measured on its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Artifact {
+    /// The artifact folder (deleted with everything in it).
+    pub path: PathBuf,
+    /// The project it belongs to: the repository holding it, or else the folder with the
+    /// project's marker.
+    pub project: PathBuf,
+    /// Files in it.
+    pub files: u64,
+    /// Bytes freed by deleting it.
+    pub bytes: ByteSize,
+    /// When the project last changed, in seconds since the Unix epoch, when known.
+    pub last_activity: Option<u64>,
 }
 
 /// A subset of the loaded options.
@@ -103,6 +132,9 @@ pub struct OptionScan {
     pub files: u64,
     /// Bytes freed by deleting the files.
     pub bytes: ByteSize,
+    /// The project artifact folders the items belong to, for `flushr.project` options.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<Artifact>,
 }
 
 /// Whether flushr can act on an option.
