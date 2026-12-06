@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+flushr: Docker objects inside Docker Desktop's engine. Not in BleachBit.
+The flushr.docker.* commands talk to the Docker Engine API over its named pipe (ADR 0011):
+they measure with GET /system/df and prune with the engine's own prune endpoints. The engine
+must be running; flushr never starts or stops it. Pruning frees space inside the engine's
+virtual disk; the disk file on Windows does not shrink until it is compacted.
+Named volumes are never pruned: they hold databases. Stopped containers are left alone.
+See docs/spikes/developer-cleaners.md §4 (tier 3).
+
+-->
+<cleaner id="docker_engine">
+  <label>Docker engine</label>
+  <description>Images, build cache and volumes Docker no longer uses</description>
+  <option id="build_cache">
+    <label>Build cache</label>
+    <description>Build cache no running build uses; the next builds are slower</description>
+    <warning>The next image builds start from scratch and take longer.</warning>
+    <action command="flushr.docker.build_cache"/>
+  </option>
+  <option id="dangling_images">
+    <label>Dangling images</label>
+    <description>Untagged images no container uses, left over from rebuilt images</description>
+    <action command="flushr.docker.dangling_images"/>
+  </option>
+  <option id="unused_images">
+    <label>Unused images</label>
+    <description>Tagged images no container uses; they are downloaded again when needed</description>
+    <warning>Images are pulled again the next time a container or build needs them.</warning>
+    <action command="flushr.docker.unused_images"/>
+  </option>
+  <option id="anonymous_volumes">
+    <label>Anonymous volumes</label>
+    <description>Unnamed volumes no container uses; named volumes are kept</description>
+    <warning>Data written to these volumes cannot be recovered.</warning>
+    <action command="flushr.docker.anonymous_volumes"/>
+  </option>
+</cleaner>

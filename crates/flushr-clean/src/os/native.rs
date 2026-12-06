@@ -1,5 +1,6 @@
 //! Native System facilities: the Recycle Bin, the DNS resolver cache, the
-//! clipboard and the Explorer refresh notification. [`SystemNative`] measures them for the scanner and cleans them
+//! clipboard and the Explorer refresh notification, plus Docker objects through the Docker
+//! Engine API ([`super::docker`]). [`SystemNative`] measures them for the scanner and cleans them
 //! for the flusher. Only the command-line and desktop hosts pass it in, so
 //! tests never touch the real facilities.
 
@@ -8,6 +9,7 @@ use std::io;
 use flushr_core::rules::NativeCommand;
 use flushr_scan::NativeProbe;
 
+use super::docker;
 use crate::native::NativeOps;
 
 /// The real Windows implementation of [`NativeProbe`] and [`NativeOps`].
@@ -20,6 +22,12 @@ impl NativeProbe for SystemNative {
             NativeCommand::RecycleBin => imp::recycle_bin_size(),
             NativeCommand::DnsCache | NativeCommand::ShellChangeNotify => Ok(Some(0)),
             NativeCommand::Clipboard => Ok(imp::clipboard_has_content().then_some(0)),
+            NativeCommand::DockerBuildCache
+            | NativeCommand::DockerDanglingImages
+            | NativeCommand::DockerUnusedImages
+            | NativeCommand::DockerAnonymousVolumes => {
+                docker::probe(&docker::Pipe, command, docker::installed())
+            }
         }
     }
 }
@@ -31,6 +39,10 @@ impl NativeOps for SystemNative {
             NativeCommand::DnsCache => imp::flush_dns_cache(),
             NativeCommand::Clipboard => imp::empty_clipboard(),
             NativeCommand::ShellChangeNotify => imp::shell_change_notify(),
+            NativeCommand::DockerBuildCache
+            | NativeCommand::DockerDanglingImages
+            | NativeCommand::DockerUnusedImages
+            | NativeCommand::DockerAnonymousVolumes => docker::prune(&docker::Pipe, command),
         }
     }
 }

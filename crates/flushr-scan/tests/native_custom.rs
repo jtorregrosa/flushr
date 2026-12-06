@@ -40,6 +40,10 @@ impl NativeProbe for FakeProbe {
             },
             NativeCommand::DnsCache | NativeCommand::ShellChangeNotify => Ok(Some(0)),
             NativeCommand::Clipboard => Ok(self.clipboard),
+            NativeCommand::DockerBuildCache
+            | NativeCommand::DockerDanglingImages
+            | NativeCommand::DockerUnusedImages
+            | NativeCommand::DockerAnonymousVolumes => Ok(None),
         }
     }
 }

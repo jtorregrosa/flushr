@@ -196,6 +196,8 @@ List rows (sites, paths) use the receipt grammar: mono value, leader, mono note,
 
 **Inherit** (from BleachBit / the flushr fork): CleanerML definitions (108 cleaners) as the rule base, per-option warnings, cookies to keep (see §6), custom locations, CLI behavior. BleachBit's deep scan is split up: its developer options became the Projects source and its harmless name matches (`Thumbs.db`, `.DS_Store`, Office crash temporaries) the *Leftover files* source in System; name-matched backups stay out (spike `docs/spikes/developer-cleaners.md` §5b).
 
+**Beyond BleachBit** (each said explicitly in its change): developer tool caches, the Projects source, and the *Docker engine* source, which measures and prunes Docker build cache, images and anonymous volumes through the Docker Engine API while Docker Desktop runs (ADR 0011). When Docker Desktop is stopped, its row is skipped with the usual *SKIPPED* notice ("Docker engine is left alone: Docker Desktop is not running.").
+
 **Don't inherit:** Expert mode (risky options rely on risk tags, safe defaults and hold-to-confirm, never on a global mode), file shredding, wipe free space, "overwrite files when cleaning", "Make chaff" (all out of scope: flushr reclaims space, it does not do secure deletion), protected paths (keep list), languages to keep, checkbox tree, separate Preview button, modal warning dialogs, GTK toolbar, plain-text log, tabbed preferences.
 
 ## 8. Figma file

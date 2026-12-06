@@ -73,6 +73,11 @@ docker
   cache
   logs
   session
+docker_engine
+  build_cache
+  dangling_images
+  unused_images
+  anonymous_volumes
 filezilla
   mru
 firefox

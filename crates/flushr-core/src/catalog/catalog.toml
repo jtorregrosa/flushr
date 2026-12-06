@@ -301,6 +301,13 @@ category = "system"
 category = "dev"
 options.session = { risk = "IRREVERSIBLE", level = "caution" }
 
+# flushr-authored, through the Docker Engine API (ADR 0011). Build cache only costs rebuilds.
+[docker_engine]
+category = "dev"
+options.build_cache = { risk = "SLOW", level = "caution", default = true }
+options.unused_images = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.anonymous_volumes = { risk = "IRREVERSIBLE", level = "danger" }
+
 [midnightcommander]
 category = "dev"
 

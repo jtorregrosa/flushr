@@ -116,8 +116,9 @@ mod tests {
     fn embeds_the_pinned_corpus_and_authored_rules_sorted() {
         let files = embedded_files();
         // 107 of the 108 vendored BleachBit files (not the retired `deepscan.xml`) plus
-        // `system.xml`, 18 developer tool cleaners, `projects.xml` and `leftovers.xml`.
-        assert_eq!(files.len(), 128);
+        // `system.xml`, 18 developer tool cleaners, `projects.xml`, `leftovers.xml` and
+        // `docker_engine.xml`.
+        assert_eq!(files.len(), 129);
         assert!(files.iter().any(|(name, _)| *name == "system.xml"));
         assert!(files.iter().any(|(name, _)| *name == "leftovers.xml"));
         assert!(files.iter().all(|(name, _)| *name != "deepscan.xml"));
