@@ -5,9 +5,10 @@
 //! methods below and read it back with [`State::view`]. It holds no Tauri types, so it is
 //! tested with plain folders.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use flushr_clean::Mode;
 use flushr_core::catalog::{Catalog, CatalogData, RiskLevel};
@@ -17,6 +18,7 @@ use flushr_scan::{CancelToken, OptionRef, ScanReport, ScanRequest, Selection};
 use flushr_settings::{Selections, Settings};
 
 use crate::flush::{FlushJob, FlushRecord, Step, line_label};
+use crate::projects::{self, Choice, ProjectsInput, ProjectsView};
 use crate::scan::ScanUpdate;
 use crate::settings_view::{self, HostView, Hosts, SettingsView};
 use crate::update::UpdateInfo;
@@ -147,6 +149,8 @@ pub struct State {
     hosts: Hosts,
     error: Option<String>,
     update: Option<UpdateInfo>,
+    /// Project artifacts switched by hand, by folder; kept until flushr closes.
+    project_overrides: HashMap<PathBuf, bool>,
 }
 
 impl State {
@@ -192,6 +196,7 @@ impl State {
             hosts: Hosts::new(),
             error: problems.into_iter().next(),
             update: None,
+            project_overrides: HashMap::new(),
         }
     }
 
@@ -212,7 +217,113 @@ impl State {
             flush: self.flush.as_ref(),
             error: self.error.as_deref(),
             update: self.update.as_ref().map(|update| update.version.as_str()),
+            choice: self.choice(),
         })
+    }
+
+    /// How project artifacts are chosen as of now.
+    fn choice(&self) -> Choice<'_> {
+        Choice {
+            idle_days: self.settings.cleaning.project_idle_days,
+            now: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+            overrides: &self.project_overrides,
+        }
+    }
+
+    /// The Projects view as of now.
+    #[must_use]
+    pub fn projects_view(&self) -> ProjectsView {
+        let selection = self
+            .catalog
+            .source(projects::SOURCE)
+            .map(|source| view::selection_of(source, &self.selections))
+            .unwrap_or_default();
+        let roots = flushr_clean::Session::current()
+            .project_roots(&self.settings.cleaning.project_roots)
+            .roots;
+        projects::build(&ProjectsInput {
+            catalog: &self.catalog,
+            selection: &selection,
+            report: self.report.as_deref(),
+            choice: self.choice(),
+            search_roots: &roots,
+            configured: &self.settings.cleaning.project_roots,
+            units: self.settings.general.units,
+        })
+    }
+
+    /// Puts every artifact of the project at `path` on the receipt, or takes them off.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when a flush runs or the last scan found no such project.
+    pub fn set_project(&mut self, path: &str, on: bool) -> Result<(), String> {
+        self.leave_flush()?;
+        let report = self
+            .report
+            .as_deref()
+            .ok_or_else(|| "scan first".to_owned())?;
+        let folders: Vec<PathBuf> = projects::artifacts_of(report, Path::new(path))
+            .into_iter()
+            .map(|artifact| artifact.path.clone())
+            .collect();
+        if folders.is_empty() {
+            return Err(format!("no project at `{path}`"));
+        }
+        for folder in folders {
+            self.project_overrides.insert(folder, on);
+        }
+        Ok(())
+    }
+
+    /// Puts one project artifact on the receipt, or takes it off.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when a flush runs or the last scan found no such artifact.
+    pub fn set_artifact(&mut self, path: &str, on: bool) -> Result<(), String> {
+        self.leave_flush()?;
+        let report = self
+            .report
+            .as_deref()
+            .ok_or_else(|| "scan first".to_owned())?;
+        if !projects::is_artifact(report, Path::new(path)) {
+            return Err(format!("no project folder at `{path}`"));
+        }
+        self.project_overrides.insert(PathBuf::from(path), on);
+        Ok(())
+    }
+
+    /// Adds a folder to look for projects in (instead of every fixed drive). Returns
+    /// whether the caller should rescan.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the path is not absolute or a scan runs.
+    pub fn add_project_root(&mut self, path: &str) -> Result<bool, String> {
+        let mut roots = self.settings.cleaning.project_roots.clone();
+        roots.push(path.to_owned());
+        self.set_setting("cleaning.project_roots", &toml_list(&roots))
+    }
+
+    /// Stops looking for projects in a folder; with none left, every fixed drive is searched.
+    /// Returns whether the caller should rescan.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when a scan runs.
+    pub fn remove_project_root(&mut self, path: &str) -> Result<bool, String> {
+        let roots: Vec<String> = self
+            .settings
+            .cleaning
+            .project_roots
+            .iter()
+            .filter(|known| !known.eq_ignore_ascii_case(path))
+            .cloned()
+            .collect();
+        self.set_setting("cleaning.project_roots", &toml_list(&roots))
     }
 
     /// The settings in use.
@@ -305,8 +416,8 @@ impl State {
     }
 
     /// Changes one setting (`general.theme`, `cleaning.expert`, …) and saves it. Returns
-    /// whether the sources were rebuilt, so the caller rescans: that happens when the custom
-    /// locations or the community cleaners change.
+    /// whether the caller should rescan: the custom locations or the community cleaners
+    /// rebuild the sources, and the project folders change what a scan finds.
     ///
     /// # Errors
     ///
@@ -319,7 +430,9 @@ impl State {
             .map_err(|error| error.to_string())?;
         let rebuild = settings.cleaning.custom_locations != self.settings.cleaning.custom_locations
             || settings.updates.community_cleaners != self.settings.updates.community_cleaners;
-        if rebuild {
+        let rescan =
+            rebuild || settings.cleaning.project_roots != self.settings.cleaning.project_roots;
+        if rescan {
             if self.scanning.is_some() {
                 return Err("a scan is running".to_owned());
             }
@@ -336,7 +449,7 @@ impl State {
             self.rules = Arc::new(rules);
             self.catalog = catalog;
         }
-        Ok(rebuild)
+        Ok(rescan)
     }
 
     /// Adds a custom location (file or folder) and rebuilds the sources.
@@ -595,6 +708,16 @@ impl State {
         let Some(report) = &self.report else {
             return Err("scan first".to_owned());
         };
+        // Project artifacts the owner did not choose leave the report, so the flush cannot
+        // reach them.
+        let report = if refs
+            .iter()
+            .any(|item| item.cleaner.as_str() == projects::SOURCE)
+        {
+            Arc::new(projects::effective(report, &self.choice()))
+        } else {
+            Arc::clone(report)
+        };
         let mut chosen = Vec::new();
         let mut risky = false;
         let mut labels = BTreeMap::new();
@@ -640,7 +763,7 @@ impl State {
         self.error = None;
         Ok(FlushJob {
             rules: Arc::clone(&self.rules),
-            report: Arc::clone(report),
+            report,
             selection: Selection::Only(chosen),
             mode: if dry_run { Mode::DryRun } else { Mode::Execute },
             cancel,
@@ -993,6 +1116,107 @@ mod tests {
         state.set_source("system", false).unwrap();
         state.set_option("google_chrome", "cache", true).unwrap();
         state
+    }
+
+    fn artifact_scan(folders: &[(&str, u64)]) -> flushr_scan::OptionScan {
+        let artifacts: Vec<flushr_scan::Artifact> = folders
+            .iter()
+            .map(|(folder, last_activity)| flushr_scan::Artifact {
+                path: format!(r"C:\code\{folder}\node_modules").into(),
+                project: format!(r"C:\code\{folder}").into(),
+                files: 1,
+                bytes: flushr_core::size::ByteSize(10),
+                last_activity: Some(*last_activity),
+            })
+            .collect();
+        flushr_scan::OptionScan {
+            cleaner: CleanerId::new("projects"),
+            option: OptionId::new("node_modules"),
+            status: flushr_scan::OptionStatus::Complete,
+            items: artifacts
+                .iter()
+                .map(|artifact| flushr_scan::Item {
+                    target: flushr_scan::Target::Path {
+                        path: artifact.path.join("index.js"),
+                    },
+                    kind: flushr_scan::ItemKind::File,
+                    bytes: 10,
+                    operation: flushr_scan::Operation::Delete,
+                })
+                .collect(),
+            files: 2,
+            bytes: flushr_core::size::ByteSize(20),
+            artifacts,
+        }
+    }
+
+    #[test]
+    fn only_chosen_project_artifacts_reach_the_flush() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        state.finish_scan(
+            ScanReport {
+                options: vec![artifact_scan(&[("old", 0), ("busy", now)])],
+                ..ScanReport::default()
+            },
+            5,
+            10,
+            BTreeMap::new(),
+        );
+        // The idle project is chosen, the active one is not.
+        let projects = state.projects_view();
+        assert_eq!((projects.project_count, projects.idle_count), (2, 1));
+        assert_eq!(state.view().total.bytes, 10.0);
+        let row = state
+            .view()
+            .sources
+            .into_iter()
+            .find(|s| s.id == "projects");
+        let row = row.unwrap();
+        assert!(row.drill);
+        assert_eq!(row.detail, "1 of 2 projects on");
+
+        assert!(state.set_artifact(r"C:\code\nowhere", true).is_err());
+        state
+            .set_artifact(r"C:\code\busy\node_modules", true)
+            .unwrap();
+        state.set_project(r"C:\code\old", false).unwrap();
+        assert_eq!(state.view().total.bytes, 10.0);
+
+        let job = state.begin_flush(true, false).unwrap();
+        let narrowed = job
+            .report
+            .options
+            .iter()
+            .find(|option| option.cleaner.as_str() == "projects")
+            .unwrap();
+        assert_eq!(narrowed.artifacts.len(), 1);
+        assert_eq!(narrowed.items.len(), 1);
+        assert!(match &narrowed.items[0].target {
+            flushr_scan::Target::Path { path } => path.starts_with(r"C:\code\busy"),
+            _ => false,
+        });
+    }
+
+    #[test]
+    fn project_folders_and_idle_days_are_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        assert!(state.add_project_root(r"D:\src").unwrap());
+        assert_eq!(state.projects_view().roots_label, r"D:\src");
+        assert!(state.remove_project_root(r"d:\SRC").unwrap());
+        assert_eq!(state.projects_view().roots_label, "All fixed drives");
+        assert!(
+            !state
+                .set_setting("cleaning.project_idle_days", "90")
+                .unwrap()
+        );
+        assert_eq!(state.projects_view().idle_days, 90);
+        assert!(state.add_project_root("relative").is_err());
     }
 
     #[test]

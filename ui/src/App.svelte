@@ -5,6 +5,7 @@
   import CommandPalette from './lib/components/CommandPalette.svelte';
   import Hero from './lib/components/Hero.svelte';
   import NoticeRow from './lib/components/NoticeRow.svelte';
+  import ProjectsPage from './lib/components/ProjectsPage.svelte';
   import Receipt from './lib/components/Receipt.svelte';
   import SettingsPage from './lib/components/SettingsPage.svelte';
   import SourceList from './lib/components/SourceList.svelte';
@@ -22,11 +23,20 @@
 
   let held = $state(false);
 
-  const status = $derived(
-    view && store.confirming && view.state === 'ready'
-      ? { kind: 'busy' as const, message: 'Confirming · release to cancel' }
-      : view?.status,
-  );
+  const status = $derived.by(() => {
+    if (view && store.confirming && view.state === 'ready') {
+      return { kind: 'busy' as const, message: 'Confirming · release to cancel' };
+    }
+    const projects = store.screen === 'projects' ? store.projects : null;
+    if (projects?.scanned && view && (view.state === 'ready' || view.state === 'empty')) {
+      const noun = projects.projectCount === 1 ? 'project' : 'projects';
+      return {
+        kind: 'ready' as const,
+        message: `Ready · ${projects.projectCount} ${noun} · ${projects.idleCount} idle · Space toggles · Esc goes back`,
+      };
+    }
+    return view?.status;
+  });
 
   /** Ctrl+Enter flushes a safe receipt at once and holds for a risky one. */
   function requestFlush(dry: boolean): void {
@@ -46,8 +56,12 @@
 
   const inSettings = $derived(store.screen === 'settings' && store.settings !== null);
 
-  function toggleSettings(): void {
+  const inProjects = $derived(store.screen === 'projects' && store.projects !== null);
+
+  /** The top bar action: Settings from the Clean view, Back from Settings and Projects. */
+  function topbarAction(): void {
     if (store.screen === 'settings') store.closeSettings();
+    else if (store.screen === 'projects') void store.closeProjects();
     else void store.openSettings();
   }
 
@@ -60,7 +74,7 @@
     if (store.palette) return;
     if (event.key === ',' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      if (store.screen === 'clean') void store.openSettings();
+      if (store.screen !== 'settings') void store.openSettings();
       return;
     }
     if (store.screen === 'settings') {
@@ -81,6 +95,11 @@
       void store.cancelFlush();
       return;
     }
+    if (event.key === 'Escape' && store.screen === 'projects') {
+      event.preventDefault();
+      void store.closeProjects();
+      return;
+    }
     if (event.key === 'Escape' && store.view?.state === 'scanning') {
       event.preventDefault();
       void store.cancelScan();
@@ -92,9 +111,9 @@
 
 <div class="shell">
   <Topbar
-    back={store.screen === 'settings'}
+    back={store.screen !== 'clean'}
     motion={brandMotion(view?.state, store.progress ?? view?.progress)}
-    onaction={toggleSettings}
+    onaction={topbarAction}
     onsearch={() => store.openPalette()}
   />
 
@@ -112,29 +131,37 @@
   {:else if view}
     <div class="body">
       <main class="main">
-        <Hero {view} />
+        {#if inProjects && store.projects}
+          <ProjectsPage {store} projects={store.projects} {view} />
+          {#if store.error}
+            <p class="error t-body" role="alert">{store.error}</p>
+          {/if}
+        {:else}
+          <Hero {view} />
 
-        {#each view.notices as notice, index (notice.kind + index)}
-          <NoticeRow
-            {notice}
-            onaction={() =>
-              void (notice.kind === 'update' ? store.installUpdate() : store.restartElevated())}
+          {#each view.notices as notice, index (notice.kind + index)}
+            <NoticeRow
+              {notice}
+              onaction={() =>
+                void (notice.kind === 'update' ? store.installUpdate() : store.restartElevated())}
+            />
+          {/each}
+
+          {#if store.error}
+            <p class="error t-body" role="alert">{store.error}</p>
+          {/if}
+
+          <SourceList
+            {view}
+            expanded={store.expanded}
+            ontoggleSource={(source, on) => void store.setSource(source, on)}
+            ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
+            onexpand={(source) => store.toggleExpanded(source)}
+            ondrill={() => void store.openProjects()}
+            onrescan={() => void store.rescan()}
+            locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
           />
-        {/each}
-
-        {#if store.error}
-          <p class="error t-body" role="alert">{store.error}</p>
         {/if}
-
-        <SourceList
-          {view}
-          expanded={store.expanded}
-          ontoggleSource={(source, on) => void store.setSource(source, on)}
-          ontoggleOption={(source, option, on) => void store.setOption(source, option, on)}
-          onexpand={(source) => store.toggleExpanded(source)}
-          onrescan={() => void store.rescan()}
-          locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
-        />
       </main>
 
       <Receipt

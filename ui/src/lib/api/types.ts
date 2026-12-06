@@ -1,24 +1,36 @@
 import type {
+  ArtifactView_Serialize as ArtifactView,
   CleanView_Serialize as CleanView,
   FlushLine_Serialize as FlushLine,
   FlushView_Serialize as FlushView,
   HostView,
+  KindView_Serialize as KindView,
   LocationView,
   OptionView_Serialize as OptionView,
   Progress_Serialize as Progress,
+  ProjectGroup_Serialize as ProjectGroup,
+  ProjectsPage_Serialize as ProjectsPage,
+  ProjectsView_Serialize as ProjectsView,
+  ProjectView_Serialize as ProjectView,
   SettingsView,
   SiteView,
   SourceView_Serialize as SourceView,
 } from '../bindings';
 
 export type {
+  ArtifactView,
   CleanView,
   FlushLine,
   FlushView,
   HostView,
+  KindView,
   LocationView,
   OptionView,
   Progress,
+  ProjectGroup,
+  ProjectsPage,
+  ProjectsView,
+  ProjectView,
   SettingsView,
   SiteView,
   SourceView,
@@ -52,6 +64,20 @@ export interface Api {
   listCookieHosts(): Promise<HostView[]>;
   addLocation(path: string): Promise<SettingsView>;
   removeLocation(path: string): Promise<SettingsView>;
+  /** The Projects view, with the Clean view whose receipt stays beside it. */
+  getProjects(): Promise<ProjectsPage>;
+  /** Puts every artifact of a project on the receipt, or takes them off. */
+  setProject(path: string, on: boolean): Promise<ProjectsPage>;
+  /** Puts one project artifact on the receipt, or takes it off. */
+  setArtifact(path: string, on: boolean): Promise<ProjectsPage>;
+  /** Selects or deselects an artifact kind (an option of the projects source). */
+  setProjectKind(kind: string, on: boolean): Promise<ProjectsPage>;
+  /** Sets after how many days without changes a project counts as idle. */
+  setProjectIdleDays(days: number): Promise<ProjectsPage>;
+  /** Looks for projects in a folder (instead of every fixed drive) and rescans. */
+  addProjectRoot(path: string): Promise<ProjectsPage>;
+  /** Stops looking in a folder and rescans; with none left, every fixed drive is searched. */
+  removeProjectRoot(path: string): Promise<ProjectsPage>;
   /** Opens the native picker; resolves to `null` when it is cancelled. */
   pickLocation(kind: 'folder' | 'file'): Promise<string | null>;
   /** Subscribes to scan progress; returns the unsubscribe function. */

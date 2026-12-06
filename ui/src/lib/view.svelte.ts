@@ -1,5 +1,14 @@
 import { tick } from 'svelte';
-import type { Api, CleanView, HostView, Progress, SettingsView, Theme } from './api';
+import type {
+  Api,
+  CleanView,
+  HostView,
+  Progress,
+  ProjectsPage,
+  ProjectsView,
+  SettingsView,
+  Theme,
+} from './api';
 
 const THEMES: Theme[] = ['system', 'paper', 'ink'];
 
@@ -11,7 +20,11 @@ export class ViewStore {
   error = $state<string | null>(null);
   /** A hold or typed confirmation is in progress (UI only). */
   confirming = $state(false);
-  screen = $state<'clean' | 'settings'>('clean');
+  screen = $state<'clean' | 'settings' | 'projects'>('clean');
+  /** The Projects view while it is open. */
+  projects = $state<ProjectsView | null>(null);
+  /** The project row that is expanded, by folder. */
+  openProject = $state<string | null>(null);
   settings = $state<SettingsView | null>(null);
   settingsError = $state<string | null>(null);
   /** The site picker is open; `hosts` is `null` while it loads. */
@@ -35,6 +48,7 @@ export class ViewStore {
       }),
       await this.#api.onView((view) => {
         this.#set(view);
+        if (this.screen === 'projects') void this.#projects(() => this.#api.getProjects());
       }),
     );
     await this.#run(() => this.#api.getView());
@@ -102,6 +116,55 @@ export class ViewStore {
 
   async cancelFlush(): Promise<void> {
     await this.#api.cancelFlush();
+  }
+
+  /** Shows the Projects view; the receipt stays beside it. */
+  async openProjects(): Promise<void> {
+    this.screen = 'projects';
+    this.palette = false;
+    await this.#projects(() => this.#api.getProjects());
+  }
+
+  /** Returns to the Clean view with the Projects row focused. */
+  async closeProjects(): Promise<void> {
+    this.screen = 'clean';
+    this.openProject = null;
+    await tick();
+    document.getElementById('row-source-projects')?.focus();
+  }
+
+  toggleProject(path: string): void {
+    this.openProject = this.openProject === path ? null : path;
+  }
+
+  setProject(path: string, on: boolean): Promise<void> {
+    return this.#projects(() => this.#api.setProject(path, on));
+  }
+
+  setArtifact(path: string, on: boolean): Promise<void> {
+    return this.#projects(() => this.#api.setArtifact(path, on));
+  }
+
+  setProjectKind(kind: string, on: boolean): Promise<void> {
+    return this.#projects(() => this.#api.setProjectKind(kind, on));
+  }
+
+  setProjectIdleDays(days: number): Promise<void> {
+    return this.#projects(() => this.#api.setProjectIdleDays(days));
+  }
+
+  removeProjectRoot(path: string): Promise<void> {
+    return this.#projects(() => this.#api.removeProjectRoot(path));
+  }
+
+  /** Opens the folder picker and looks for projects there; cancelling changes nothing. */
+  async pickProjectRoot(): Promise<void> {
+    try {
+      const path = await this.#api.pickLocation('folder');
+      if (path) await this.#projects(() => this.#api.addProjectRoot(path));
+    } catch (error) {
+      this.error = String(error);
+    }
   }
 
   /** Shows the Settings screen. A scan or a flush in the background keeps running. */
@@ -184,6 +247,12 @@ export class ViewStore {
   /** Shows a source on the Clean view: its row opens and takes focus. */
   async reveal(sourceId: string): Promise<void> {
     this.closeSettings();
+    this.openProject = null;
+    if (this.view?.sources.some((source) => source.id === sourceId && source.drill)) {
+      await this.openProjects();
+      return;
+    }
+    this.screen = 'clean';
     this.expanded = sourceId;
     await tick();
     const row = document.getElementById(`row-source-${sourceId}`);
@@ -236,6 +305,17 @@ export class ViewStore {
       this.#set(await this.#api.getView());
     } catch (error) {
       this.settingsError = String(error);
+    }
+  }
+
+  async #projects(call: () => Promise<ProjectsPage>): Promise<void> {
+    try {
+      const page = await call();
+      this.projects = page.projects;
+      this.#set(page.view);
+      this.error = null;
+    } catch (error) {
+      this.error = String(error);
     }
   }
 

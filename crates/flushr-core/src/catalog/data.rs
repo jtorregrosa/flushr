@@ -148,6 +148,8 @@ pub struct OptionEntry {
     pub risk: Option<Risk>,
     /// The option needs administrator rights.
     pub admin: bool,
+    /// Whether the option is on by default, when the catalog decides it instead of the tag.
+    pub default: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +159,7 @@ struct RawOption {
     level: Option<RiskLevel>,
     #[serde(default)]
     admin: bool,
+    default: Option<bool>,
 }
 
 impl TryFrom<RawOption> for OptionEntry {
@@ -171,6 +174,7 @@ impl TryFrom<RawOption> for OptionEntry {
         Ok(Self {
             risk,
             admin: raw.admin,
+            default: raw.default,
         })
     }
 }

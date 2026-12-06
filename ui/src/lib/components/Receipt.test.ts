@@ -18,9 +18,9 @@ describe('Receipt', () => {
     const on = handlers();
     render(Receipt, { props: { view: createDemoApi().view, ...on } });
 
-    const flush = screen.getByRole('button', { name: /Flush 5.40 GiB/ });
+    const flush = screen.getByRole('button', { name: /Flush 10.4 GiB/ });
     expect(flush).toBeEnabled();
-    expect(screen.getByText(/84,664 files/)).toBeVisible();
+    expect(screen.getByText(/143,374 files/)).toBeVisible();
 
     await fireEvent.click(flush);
     expect(on.onflush).toHaveBeenCalledOnce();

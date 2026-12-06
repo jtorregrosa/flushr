@@ -19,6 +19,7 @@ use tauri_specta::Event;
 use flushr_clean::Mode;
 
 use crate::flush::{self, FlushJob};
+use crate::projects::{self, ProjectsView};
 use crate::scan::{self, Facilities, ScanUpdate};
 use crate::settings_view::{self, HostView, SettingsView};
 use crate::state::State;
@@ -191,6 +192,129 @@ pub fn set_theme(state: tauri::State<'_, AppState>, theme: String) -> Result<Cle
     let mut state = state.lock();
     state.set_theme(&theme)?;
     Ok(state.view())
+}
+
+/// The Projects view together with the Clean view, whose receipt stays visible beside it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectsPage {
+    /// The Projects view.
+    pub projects: ProjectsView,
+    /// The Clean view (receipt, status, scan state).
+    pub view: CleanView,
+}
+
+fn projects_page(state: &State) -> ProjectsPage {
+    ProjectsPage {
+        projects: state.projects_view(),
+        view: state.view(),
+    }
+}
+
+/// Returns the Projects view as of now.
+#[tauri::command]
+#[specta::specta]
+pub fn get_projects(state: tauri::State<'_, AppState>) -> ProjectsPage {
+    projects_page(&state.lock())
+}
+
+/// Puts every artifact of a project on the receipt, or takes them off.
+///
+/// # Errors
+///
+/// Returns a message when a flush runs or the last scan found no such project.
+#[tauri::command]
+#[specta::specta]
+pub fn set_project(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    on: bool,
+) -> Result<ProjectsPage, String> {
+    let mut state = state.lock();
+    state.set_project(&path, on)?;
+    Ok(projects_page(&state))
+}
+
+/// Puts one project artifact on the receipt, or takes it off.
+///
+/// # Errors
+///
+/// Returns a message when a flush runs or the last scan found no such artifact.
+#[tauri::command]
+#[specta::specta]
+pub fn set_artifact(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    on: bool,
+) -> Result<ProjectsPage, String> {
+    let mut state = state.lock();
+    state.set_artifact(&path, on)?;
+    Ok(projects_page(&state))
+}
+
+/// Selects or deselects an artifact kind (an option of the projects source).
+///
+/// # Errors
+///
+/// Returns a message when the kind is unknown or a flush runs.
+#[tauri::command]
+#[specta::specta]
+pub fn set_project_kind(
+    state: tauri::State<'_, AppState>,
+    kind: String,
+    on: bool,
+) -> Result<ProjectsPage, String> {
+    let mut state = state.lock();
+    state.set_option(projects::SOURCE, &kind, on)?;
+    Ok(projects_page(&state))
+}
+
+/// Sets after how many days without changes a project counts as idle.
+///
+/// # Errors
+///
+/// Returns a message when the value is not between 1 and 3650.
+#[tauri::command]
+#[specta::specta]
+pub fn set_project_idle_days(
+    state: tauri::State<'_, AppState>,
+    days: u32,
+) -> Result<ProjectsPage, String> {
+    let mut state = state.lock();
+    state.set_setting("cleaning.project_idle_days", &days.to_string())?;
+    Ok(projects_page(&state))
+}
+
+/// Adds a folder to look for projects in and rescans.
+///
+/// # Errors
+///
+/// Returns a message when the path is not absolute or a scan runs.
+#[tauri::command]
+#[specta::specta]
+pub fn add_project_root(app: AppHandle, path: String) -> Result<ProjectsPage, String> {
+    let rescan = app.state::<AppState>().lock().add_project_root(&path)?;
+    Ok(after_projects(&app, rescan))
+}
+
+/// Stops looking for projects in a folder and rescans.
+///
+/// # Errors
+///
+/// Returns a message when a scan runs.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_project_root(app: AppHandle, path: String) -> Result<ProjectsPage, String> {
+    let rescan = app.state::<AppState>().lock().remove_project_root(&path)?;
+    Ok(after_projects(&app, rescan))
+}
+
+fn after_projects(app: &AppHandle, rescan: bool) -> ProjectsPage {
+    if rescan && app.state::<AppState>().lock().report().is_some() {
+        app.state::<AppState>().lock().dismiss_flush();
+        spawn_scan(app);
+    }
+    projects_page(&app.state::<AppState>().lock())
 }
 
 /// Returns the Settings screen as of now.
