@@ -54,3 +54,28 @@ run is unattended) and restarts the sandbox. After the restart, as an unelevated
 
 Results, a screenshot per installer page and `uac-prompt.png` land in `target/sandbox-elevation/out`.
 If a sandbox closed abnormally, the next one sometimes fails to start; start the `.wsb` again.
+
+## Developer sources, elevated
+
+The pnpm, Bun, conda and uv sources depend on running elevated: sizes come from the NTFS index,
+and uv is started as the signed-in user, unelevated (ADR 0012). This scenario checks both:
+
+```powershell
+pwsh scripts/sandbox/dev.ps1            # builds flushr in release first
+pwsh scripts/sandbox/dev.ps1 -NoBuild   # reuse target/release/flushr.exe
+```
+
+Like the elevation scenario, `inside-dev.ps1` first turns UAC on and restarts, then, as an
+unelevated user:
+
+1. seeds a pnpm store, a Bun cache and a conda `pkgs` folder whose files are partly hard-linked
+   into a project and an environment, and builds a stand-in `uv.exe` (with the .NET Framework
+   compiler) that records how it was started and deletes one unused cache file;
+2. starts flushr elevated to scan through the NTFS index and by walking, and checks that the
+   index scan counts only what deleting frees while the walk counts logical sizes;
+3. runs a dry run and a real flush of the four options and checks the freed bytes, that the
+   caches are empty, and that the project and the environment keep their linked files;
+4. checks that uv ran unelevated, without a window, with `cache prune`, in the user's profile,
+   and that its gain was measured.
+
+Results land in `target/sandbox-dev/out`.

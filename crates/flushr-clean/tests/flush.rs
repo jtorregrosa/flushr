@@ -126,6 +126,48 @@ fn flush_removes_planned_files_and_folders() {
 }
 
 #[test]
+fn hard_linked_files_free_their_bytes_with_their_last_link() {
+    let dir = TempDir::new().unwrap();
+    let store = dir.path().join(r"Tool\Store");
+    // Also linked from a project, which keeps it: deleting the store's link frees nothing.
+    write(&store.join("shared.js"), 100);
+    let project = dir.path().join(r"Project\node_modules\shared.js");
+    fs::create_dir_all(project.parent().unwrap()).unwrap();
+    fs::hard_link(store.join("shared.js"), &project).unwrap();
+    // Both links in the store: freed once, when the second goes, even when the two are
+    // deleted at the same time.
+    for pair in 0..50 {
+        write(&store.join(format!("a{pair}.js")), 40);
+        fs::hard_link(
+            store.join(format!("a{pair}.js")),
+            store.join(format!("b{pair}.js")),
+        )
+        .unwrap();
+    }
+    write(&store.join("alone.js"), 10);
+    let rules = rules(&walk_all("store", r"Tool\Store"));
+    let plan = plan(&scan(&rules, dir.path()));
+
+    // Without the NTFS index the scan counts logical sizes, and a dry run mirrors the plan.
+    let dry = flush(&plan, Mode::DryRun);
+    assert_eq!(dry.freed().0, plan.bytes().0);
+
+    let report = flush(&plan, Mode::Execute);
+    assert_eq!(report.failures(), 0);
+    assert_eq!(
+        report.freed().0,
+        50 * 40 + 10,
+        "40 per pair, 10 for alone.js"
+    );
+    assert_eq!(
+        fs::read(&project).unwrap().len(),
+        100,
+        "the project keeps its file"
+    );
+    assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+}
+
+#[test]
 fn dry_run_uses_the_same_plan_and_changes_nothing() {
     let dir = cache_tree();
     let rules = rules(&walk_all("cache", r"App\Cache"));

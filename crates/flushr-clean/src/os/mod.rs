@@ -3,6 +3,7 @@
 mod docker;
 pub mod drives;
 pub mod elevation;
+pub(crate) mod links;
 pub mod native;
 pub mod ntfs;
 mod program;
