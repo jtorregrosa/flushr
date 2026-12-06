@@ -78,9 +78,9 @@ fn shipped_rules_load_cleanly() {
     assert!(report.is_empty(), "{:#?}", report.issues);
     assert!(!rules.cleaners.is_empty());
     // 63 Windows cleaners from the vendored corpus (the deep scan is retired) plus flushr's
-    // `system`, `projects`, `leftovers`, `docker_engine`, `virtual_disks` and 18 developer
+    // `system`, `projects`, `leftovers`, `docker_engine`, `virtual_disks` and 19 developer
     // tool cleaners.
-    assert!(rules.cleaners.len() <= 86, "only Windows cleaners are kept");
+    assert!(rules.cleaners.len() <= 87, "only Windows cleaners are kept");
     assert!(rules.cleaners.windows(2).all(|w| w[0].id < w[1].id));
 }
 

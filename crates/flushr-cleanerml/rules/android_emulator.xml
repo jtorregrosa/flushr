@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `android-snapshots`). The Quick Boot snapshot of each Android
+virtual device: the emulator saves the running device to `snapshots\default_boot` on exit and
+restores it on the next start. Without it the device cold-boots once and a new snapshot is saved
+when it closes. Snapshots saved by hand (other folders under `snapshots`) and the device's own
+disks are never touched. Only the default AVD folder is searched (ANDROID_AVD_HOME is not read).
+Not in BleachBit: its `android_studio` cleaner covers IDE caches and Gradle.
+
+-->
+<cleaner id="android_emulator" os="windows">
+  <label>Android Emulator</label>
+  <description>Virtual devices for app testing</description>
+  <running type="exe" same_user="true">emulator.exe</running>
+  <running type="exe" same_user="true">qemu-system-x86_64.exe</running>
+  <running type="exe" same_user="true">qemu-system-x86_64-headless.exe</running>
+  <running type="exe" same_user="true">qemu-system-aarch64.exe</running>
+  <option id="quick_boot">
+    <label>Quick Boot snapshots</label>
+    <description>Delete the state each virtual device saves on exit; snapshots you saved are kept</description>
+    <warning>Each virtual device cold-boots once, which takes longer, and saves a new snapshot when it closes.</warning>
+    <action command="delete" search="walk.top" path="%UserProfile%\.android\avd\*.avd\snapshots\default_boot"/>
+  </option>
+</cleaner>

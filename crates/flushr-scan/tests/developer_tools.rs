@@ -96,3 +96,17 @@ fn dart_keeps_activated_tools() {
     assert!(items.iter().all(|p| !p.starts_with(pub_cache.join("bin"))
         && !p.starts_with(pub_cache.join("global_packages"))));
 }
+
+#[test]
+fn android_emulator_keeps_saved_snapshots_and_disks() {
+    let dir = TempDir::new().unwrap();
+    let avd = dir.path().join(r"profile\.android\avd\Pixel.avd");
+    write(&avd.join(r"snapshots\default_boot\ram.img"));
+    write(&avd.join(r"snapshots\before_login\ram.img"));
+    write(&avd.join("userdata-qemu.img.qcow2"));
+    let items = found(&scan(&shipped(&["android_emulator"]), dir.path()));
+    let quick_boot = avd.join(r"snapshots\default_boot");
+    assert!(items.contains(&quick_boot.join("ram.img")));
+    assert!(items.contains(&quick_boot));
+    assert!(items.iter().all(|p| p.starts_with(&quick_boot)));
+}
