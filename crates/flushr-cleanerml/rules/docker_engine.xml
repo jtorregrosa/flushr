@@ -4,7 +4,7 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 
 flushr: Docker objects inside Docker Desktop's engine. Not in BleachBit.
-The flushr.docker.* commands talk to the Docker Engine API over its named pipe (ADR 0011):
+The flushr.docker.* commands talk to the Docker Engine API over its named pipe (ADR 0012):
 they measure with GET /system/df and prune with the engine's own prune endpoints. The engine
 must be running; flushr never starts or stops it. Pruning frees space inside the engine's
 virtual disk; the disk file on Windows does not shrink until it is compacted.

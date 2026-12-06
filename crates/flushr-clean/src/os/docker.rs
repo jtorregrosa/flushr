@@ -1,4 +1,4 @@
-//! Docker objects, measured and pruned through the Docker Engine API (ADR 0011).
+//! Docker objects, measured and pruned through the Docker Engine API (ADR 0012).
 //!
 //! flushr talks HTTP/1.1 to the engine's named pipe (`\\.\pipe\docker_engine`, Docker
 //! Desktop's default) with no child process, no shell and no `PATH` lookup. Requests use API
