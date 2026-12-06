@@ -34,6 +34,7 @@ impl NativeProbe for FakeProbe {
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
             | NativeCommand::DockerAnonymousVolumes
+            | NativeCommand::DockerStoppedContainers
             | NativeCommand::DockerDisk
             | NativeCommand::WslDisks => 2_000,
         }))
@@ -222,12 +223,13 @@ fn docker_objects_flush_through_their_commands() {
     };
     let ops = FakeOps::default();
     let report = flush(&plan(&scan(&docker)), Some(&ops), Mode::Execute);
-    assert_eq!(report.freed(), ByteSize(8_000));
-    let mut calls = ops.calls.lock().unwrap().clone();
-    calls.sort();
+    assert_eq!(report.freed(), ByteSize(10_000));
+    // Containers go first, so the image prunes can free what they held.
+    let calls = ops.calls.lock().unwrap().clone();
     assert_eq!(
         calls,
         vec![
+            NativeCommand::DockerStoppedContainers,
             NativeCommand::DockerBuildCache,
             NativeCommand::DockerDanglingImages,
             NativeCommand::DockerUnusedImages,

@@ -104,8 +104,10 @@ impl<'a> Flusher<'a> {
     /// Runs the plan. `running` is a fresh running-application check: those
     /// sources are blocked even if they were not when the plan was built.
     ///
-    /// Options run in parallel, items of an option in plan order. Cancellation
-    /// stops at the next item; work already done is reported.
+    /// Options run in parallel, items of an option in plan order. The native-only options of
+    /// one source run one after another in plan order, so one command can prepare the next
+    /// (stopped containers before the images they held) and one tool never gets two requests
+    /// at once. Cancellation stops at the next item; work already done is reported.
     pub fn execute(
         &self,
         plan: &DeletionPlan,
@@ -114,10 +116,13 @@ impl<'a> Flusher<'a> {
         events: Option<&Sender<FlushEvent>>,
         cancel: &CancelToken,
     ) -> FlushReport {
-        let outcomes: Vec<OptionOutcome> = plan
-            .options
+        let outcomes: Vec<OptionOutcome> = lanes(&plan.options)
             .par_iter()
-            .map(|planned| self.run_option(planned, running, mode, events, cancel))
+            .flat_map_iter(|lane| {
+                lane.iter()
+                    .map(|planned| self.run_option(planned, running, mode, events, cancel))
+                    .collect::<Vec<_>>()
+            })
             .collect();
 
         let mut report = FlushReport {
@@ -413,6 +418,31 @@ impl<'a> Flusher<'a> {
             Err(error) => io_outcome(&error),
         }
     }
+}
+
+/// Groups options that must run one after another, keeping plan order: the native-only
+/// options of one source share a group; every other option is alone.
+fn lanes(options: &[PlannedOption]) -> Vec<Vec<&PlannedOption>> {
+    let native_only = |planned: &PlannedOption| {
+        !planned.items.is_empty()
+            && planned
+                .items
+                .iter()
+                .all(|item| item.kind == ItemKind::Native)
+    };
+    let mut lanes: Vec<Vec<&PlannedOption>> = Vec::new();
+    let mut native: HashMap<&CleanerId, usize> = HashMap::new();
+    for planned in options {
+        if native_only(planned) {
+            if let Some(&index) = native.get(&planned.cleaner) {
+                lanes[index].push(planned);
+                continue;
+            }
+            native.insert(&planned.cleaner, lanes.len());
+        }
+        lanes.push(vec![planned]);
+    }
+    lanes
 }
 
 /// How an item is scheduled within its option.

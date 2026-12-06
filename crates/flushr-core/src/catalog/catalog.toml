@@ -301,14 +301,15 @@ category = "system"
 category = "dev"
 options.session = { risk = "IRREVERSIBLE", level = "caution" }
 
-# flushr-authored, through the Docker Engine API (ADR 0011). Build cache only costs rebuilds.
+# flushr-authored, through the Docker Engine API (ADR 0012). Build cache only costs rebuilds.
 [docker_engine]
 category = "dev"
 options.build_cache = { risk = "SLOW", level = "caution", default = true }
 options.unused_images = { risk = "LOSES DOWNLOADS", level = "caution" }
 options.anonymous_volumes = { risk = "IRREVERSIBLE", level = "danger" }
+options.stopped_containers = { risk = "IRREVERSIBLE", level = "danger" }
 
-# flushr-authored, through the Virtual Disk API (ADR 0011). Slow, and the gain is unknown until done.
+# flushr-authored, through the Virtual Disk API (ADR 0012). Slow, and the gain is unknown until done.
 [virtual_disks]
 category = "dev"
 options.docker_disk = { risk = "SLOW", level = "caution" }
