@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::flush::{FlushRecord, Line, LineState};
+use crate::projects::{self, Choice};
 
 /// A size in bytes with its formatted forms.
 ///
@@ -172,6 +173,8 @@ pub struct SourceView {
     pub risk: Option<RiskView>,
     /// Option lines.
     pub options: Vec<OptionView>,
+    /// The row opens its own view (Projects) instead of expanding.
+    pub drill: bool,
 }
 
 /// One category in the spill bar, legend, group headers and receipt.
@@ -380,6 +383,8 @@ pub struct ViewInput<'a> {
     pub error: Option<&'a str>,
     /// A newer version found by the update check.
     pub update: Option<&'a str>,
+    /// How project artifacts are chosen.
+    pub choice: Choice<'a>,
 }
 
 /// The selection of `source`: saved, or its safe defaults.
@@ -454,6 +459,11 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         ),
         None => Vec::new(),
     };
+    // Project artifacts are chosen one by one: a projects option adds only its chosen ones.
+    let chosen = input
+        .report
+        .map(|report| projects::chosen(report, &input.choice))
+        .unwrap_or_default();
     let measured = |bytes: u64| {
         if scanned {
             Size::new(bytes, units)
@@ -493,8 +503,13 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 admin_found = true;
             }
             if option_on {
-                selected_bytes += f.bytes;
-                selected_files += f.files;
+                let (bytes, files) = if source.id.as_str() == projects::SOURCE {
+                    chosen.get(option.id.as_str()).copied().unwrap_or_default()
+                } else {
+                    (f.bytes, f.files)
+                };
+                selected_bytes += bytes;
+                selected_files += files;
                 if let Some(risk) = option.risk
                     && row_risk.is_none_or(|r| risk.level > r.level)
                 {
@@ -518,7 +533,15 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
             });
         }
         let supported = source.options.iter().filter(|o| o.supported).count();
-        let detail = if source.options.len() == 1 && (!scanned || unscanned > 0) {
+        let drill = source.id.as_str() == projects::SOURCE;
+        let project_counts = input
+            .report
+            .filter(|_| drill)
+            .map(|report| projects::counts(report, &selection, &input.choice))
+            .filter(|(_, all)| *all > 0);
+        let detail = if let Some((on_projects, all)) = project_counts {
+            format!("{on_projects} of {all} projects on")
+        } else if source.options.len() == 1 && (!scanned || unscanned > 0) {
             "not scanned".to_owned()
         } else if source.options.len() == 1 {
             format!("{} items", group(items_total))
@@ -566,6 +589,7 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 None
             },
             options,
+            drill,
         });
     }
 
@@ -1035,6 +1059,16 @@ mod tests {
 
     const MIB: u64 = 1024 * 1024;
 
+    fn no_choice() -> Choice<'static> {
+        static NONE: std::sync::LazyLock<HashMap<std::path::PathBuf, bool>> =
+            std::sync::LazyLock::new(HashMap::new);
+        Choice {
+            idle_days: 30,
+            now: 0,
+            overrides: &NONE,
+        }
+    }
+
     fn option(id: &str, risk: Option<Risk>, default_on: bool) -> SourceOption {
         SourceOption {
             id: OptionId::new(id),
@@ -1151,6 +1185,7 @@ mod tests {
             flush: None,
             error: None,
             update: None,
+            choice: no_choice(),
         })
     }
 
@@ -1238,6 +1273,7 @@ mod tests {
             flush: None,
             error: None,
             update: None,
+            choice: no_choice(),
         });
         assert_eq!(v.state, ViewState::Idle);
         let ids: Vec<&str> = v.sources.iter().map(|s| s.id.as_str()).collect();
@@ -1329,6 +1365,7 @@ mod tests {
             flush: Some(record),
             error: None,
             update: None,
+            choice: no_choice(),
         })
     }
 

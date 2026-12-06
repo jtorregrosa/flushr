@@ -97,6 +97,8 @@ pub struct Cleaning {
     /// Folders searched for developer projects, absolute paths. Empty means every fixed
     /// drive, skipping system and app data folders.
     pub project_roots: Vec<String>,
+    /// Projects unchanged for more than this many days are selected by default.
+    pub project_idle_days: u32,
 }
 
 impl Default for Cleaning {
@@ -108,6 +110,7 @@ impl Default for Cleaning {
             expert: false,
             custom_locations: Vec::new(),
             project_roots: Vec::new(),
+            project_idle_days: 30,
         }
     }
 }
@@ -242,6 +245,12 @@ impl Settings {
             normalize_locations("cleaning.custom_locations", &self.cleaning.custom_locations)?;
         self.cleaning.project_roots =
             normalize_locations("cleaning.project_roots", &self.cleaning.project_roots)?;
+        if !(1..=3650).contains(&self.cleaning.project_idle_days) {
+            return Err(SetError::InvalidValue {
+                key: "cleaning.project_idle_days".into(),
+                message: "must be between 1 and 3650 days".into(),
+            });
+        }
         Ok(())
     }
 }
@@ -476,6 +485,7 @@ mod tests {
                 "cleaning.custom_locations = []",
                 "cleaning.expert = false",
                 "cleaning.only_installed = true",
+                "cleaning.project_idle_days = 30",
                 "cleaning.project_roots = []",
                 "updates.beta = false",
                 "updates.check = true",
@@ -643,6 +653,18 @@ mod tests {
             Ok(())
         );
         assert_eq!(settings.cleaning.project_roots, [r"D:\Code", r"C:\Repos"]);
+    }
+
+    #[test]
+    fn project_idle_days_stay_in_range() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.set("cleaning.project_idle_days", "90"), Ok(()));
+        assert_eq!(settings.cleaning.project_idle_days, 90);
+        assert!(matches!(
+            settings.set("cleaning.project_idle_days", "0"),
+            Err(SetError::InvalidValue { .. })
+        ));
+        assert_eq!(settings.cleaning.project_idle_days, 90);
     }
 
     #[test]

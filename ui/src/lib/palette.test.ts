@@ -8,6 +8,7 @@ function actions(): PaletteActions {
     flush: vi.fn(async () => undefined),
     openSettings: vi.fn(async () => undefined),
     closeSettings: vi.fn(),
+    closeProjects: vi.fn(async () => undefined),
     cycleTheme: vi.fn(async () => undefined),
     reveal: vi.fn(async () => undefined),
   };

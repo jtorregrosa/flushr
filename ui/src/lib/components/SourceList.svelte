@@ -13,6 +13,7 @@
     ontoggleSource,
     ontoggleOption,
     onexpand,
+    ondrill = () => {},
     onrescan,
     locked = false,
   }: {
@@ -21,6 +22,8 @@
     ontoggleSource: (source: string, on: boolean) => void;
     ontoggleOption: (source: string, option: string, on: boolean) => void;
     onexpand: (source: string) => void;
+    /** Opens the view of a drill-down row (Projects). */
+    ondrill?: (source: string) => void;
     onrescan: () => void;
     locked?: boolean;
   } = $props();
@@ -57,7 +60,7 @@
           kind: 'source',
           source,
         });
-        if (expanded === source.id) {
+        if (expanded === source.id && !source.drill) {
           for (const option of source.options) {
             list.push({
               key: `option:${source.id}:${option.id}`,
@@ -127,7 +130,8 @@
       case 'Enter':
         if (current?.kind === 'source') {
           event.preventDefault();
-          onexpand(current.source.id);
+          if (current.source.drill) ondrill(current.source.id);
+          else onexpand(current.source.id);
         }
         break;
       case 'Escape':
@@ -169,7 +173,7 @@
           <SourceLine
             {source}
             reading={view.state === 'scanning' && view.progress?.source === source.id}
-            expanded={expanded === source.id}
+            expanded={expanded === source.id && !source.drill}
             tabIndex={activeKey === `source:${source.id}` ? 0 : -1}
             domId={`row-source-${source.id}`}
             {onkeydown}
@@ -177,9 +181,9 @@
               active = `source:${source.id}`;
             }}
             ontoggle={() => ontoggleSource(source.id, !source.on)}
-            onexpand={() => onexpand(source.id)}
+            onexpand={() => (source.drill ? ondrill(source.id) : onexpand(source.id))}
           />
-          {#if expanded === source.id}
+          {#if expanded === source.id && !source.drill}
             {#each source.options as option (option.id)}
               <OptionLine
                 {option}

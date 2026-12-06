@@ -119,7 +119,8 @@ flushr has one main view, **Clean**, plus Settings. There is no tab bar: Setting
 2. **Expanded row** — options of one app inline (see Option line). Only one row is expanded at a time. A side panel (not modal) opens from an option for what needs more room: sample files, or the cookie site picker.
 3. **Flushing** — the source list is locked (dimmed, not interactive) and the status bar says so; the receipt prints line by line; rolling counter; cancellable with `Esc`.
 4. **Done** — flushr rescans: flushed rows read `0 B`, group subtotals and the spill bar show only what is left. Sealed receipt, time, file count, what was left out. No scheduling: BleachBit has none, and flushr runs when you open it.
-5. **Settings** — one scrolling page with a section index on the left. Changes apply at once (no Save button); `Esc` or the *Back* ghost button returns. Lime does not appear. See *Settings content* below.
+5. **Projects** — a second working view, entered from the *Projects* row in Developer tools (the row has a chevron but opens a view instead of expanding; its detail reads `3 of 5 projects on`). It replaces the hero and the source list; the receipt, Flush and the status bar stay, so whatever is chosen here is on the receipt at once. *Back* in the top bar or `Esc` returns (an open project closes first). See *Projects view* below.
+6. **Settings** — one scrolling page with a section index on the left. Changes apply at once (no Save button); `Esc` or the *Back* ghost button returns. Lime does not appear. See *Settings content* below.
 
 There is no first-run screen: the first launch opens the Clean view with its toggles, like every other launch (owner's decision, 2026-12-05). Expert mode and cookies to keep are set in Settings.
 
@@ -140,6 +141,17 @@ Designed in Figma (page Screens, one section per state, Paper and Ink); the tran
 The status bar has three variants (`Ready` = `state/ok` dot, `Busy` = `risk/caution`, `Error` = `risk/danger`).
 
 **Unselected rows are not disabled.** An unselected row keeps full-contrast text; only its size is secondary (it is not counted). The toggle and the hatched spill-bar segment carry the state.
+
+### Projects view
+
+Designed in Figma (page Screens, section *Projects*, Paper and Ink). Build output and dependency folders inside the owner's projects (`node_modules`, `target`, `bin`/`obj`, `.venv`, …) are found by the project scan and chosen one by one:
+
+- **Header** like the hero: eyebrow `PROJECTS` with `5 projects · Esc goes back`, the figure is what the receipt takes from projects, and the sentence says how many projects are idle and how much stays out (`3 of 5 projects are idle for more than 30 days. 11.0 GiB more stays out until you add it.`).
+- **Controls**: `LOOK IN` with `All fixed drives` (or the chosen folders, each removable), a secondary *Add folder* button, and *Idle for more than* with a select (7 to 365 days, default 30; setting `cleaning.project_idle_days`).
+- **Kind chips**: one per artifact kind (an option of the Projects source), pressed when selected, with the size found. They are the source's option toggles, saved like any other selection.
+- **List**: projects grouped by folder (the search root, or a drive's top-level folder such as `C:\Repositories`), largest first. A project row has the receipt toggle, name, detail (`Java · JavaScript · idle 94 days` or `changed today`), consequence tag and size; `Enter` or a click opens its artifact lines (path relative to the project, tag, size). An artifact whose kind is off is dimmed.
+- **What is chosen**: an artifact is on the receipt when its kind is selected and, unless switched by hand, its project has not changed for more than the idle days. Hand switches last until flushr closes. A project's toggle switches all its artifacts.
+- **Status bar**: `Ready · 5 projects · 3 idle · Space toggles · Esc goes back`.
 
 ### Cookies to keep
 

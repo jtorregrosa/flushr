@@ -71,6 +71,14 @@ fn chrome_is_a_browser_with_risky_options_off() {
         option(&json, "windows_explorer", "thumbnails")["supported"],
         false
     );
+
+    // The project kinds are tagged but on by default (the idle rule guards them),
+    // except Python virtual environments.
+    let modules = option(&json, "projects", "node_modules");
+    assert_eq!(modules["risk"]["tag"], "LOSES DOWNLOADS");
+    assert_eq!(modules["defaultOn"], true);
+    assert_eq!(option(&json, "projects", "rust_target")["defaultOn"], true);
+    assert_eq!(option(&json, "projects", "python_venv")["defaultOn"], false);
 }
 
 #[test]

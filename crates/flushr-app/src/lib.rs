@@ -7,6 +7,7 @@
 
 pub mod commands;
 pub mod flush;
+pub mod projects;
 pub mod scan;
 pub mod settings_view;
 pub mod state;
@@ -44,6 +45,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::add_location,
             commands::remove_location,
             commands::pick_location,
+            commands::get_projects,
+            commands::set_project,
+            commands::set_artifact,
+            commands::set_project_kind,
+            commands::set_project_idle_days,
+            commands::add_project_root,
+            commands::remove_project_root,
             commands::install_update,
         ])
         .events(collect_events![

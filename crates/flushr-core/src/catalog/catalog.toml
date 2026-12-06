@@ -3,7 +3,8 @@
 #   category = "system" | "browsers" | "apps" | "dev" | "media" | "other"   (required)
 #   admin    = true    every option needs administrator rights (ADR 0008)
 #   expert   = true    the source is only shown in Expert mode
-#   options.<id> = { risk = "<TAG>", level = "caution" | "danger", admin = true }
+#   options.<id> = { risk = "<TAG>", level = "caution" | "danger", admin = true, default = true }
+#   (`default` overrides "untagged options are on": `projects` relies on its idle rule instead)
 #
 # Tags (DESIGN.md, Risk tags): SIGNS OUT, LOSES TABS, LOSES DOWNLOADS, SLOW, IRREVERSIBLE.
 # `danger` is for passwords, chat logs, recordings, backups and quarantine; `caution` otherwise.
@@ -393,13 +394,13 @@ options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
 
 [projects]
 category = "dev"
-options.node_modules = { risk = "LOSES DOWNLOADS", level = "caution" }
-options.js_build_cache = { risk = "SLOW", level = "caution" }
-options.rust_target = { risk = "SLOW", level = "caution" }
-options.maven_target = { risk = "SLOW", level = "caution" }
-options.gradle_build = { risk = "SLOW", level = "caution" }
-options.dotnet_build = { risk = "SLOW", level = "caution" }
-options.flutter_build = { risk = "SLOW", level = "caution" }
+options.node_modules = { default = true, risk = "LOSES DOWNLOADS", level = "caution" }
+options.js_build_cache = { default = true, risk = "SLOW", level = "caution" }
+options.rust_target = { default = true, risk = "SLOW", level = "caution" }
+options.maven_target = { default = true, risk = "SLOW", level = "caution" }
+options.gradle_build = { default = true, risk = "SLOW", level = "caution" }
+options.dotnet_build = { default = true, risk = "SLOW", level = "caution" }
+options.flutter_build = { default = true, risk = "SLOW", level = "caution" }
 options.python_venv = { risk = "LOSES DOWNLOADS", level = "caution" }
 
 [puppeteer]

@@ -45,10 +45,14 @@
   class="row source"
   role="switch"
   aria-checked={source.on}
-  aria-expanded={expanded}
+  aria-expanded={source.drill ? undefined : expanded}
   aria-label={`${source.label}: ${source.detail}, ${source.size.text}`}
   tabindex={tabIndex}
-  title={expanded ? `Collapse ${source.label}` : `Expand ${source.label}`}
+  title={source.drill
+    ? `Open ${source.label}`
+    : expanded
+      ? `Collapse ${source.label}`
+      : `Expand ${source.label}`}
   onclick={expand}
   {onkeydown}
   onfocus={onactivate}
@@ -75,8 +79,12 @@
     type="button"
     class="chevron"
     tabindex="-1"
-    aria-label={expanded ? `Collapse ${source.label}` : `Expand ${source.label}`}
-    aria-expanded={expanded}
+    aria-label={source.drill
+      ? `Open ${source.label}`
+      : expanded
+        ? `Collapse ${source.label}`
+        : `Expand ${source.label}`}
+    aria-expanded={source.drill ? undefined : expanded}
     onmousedown={(event) => event.preventDefault()}
     onclick={expand}
   >

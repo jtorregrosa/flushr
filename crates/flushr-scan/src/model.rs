@@ -1,7 +1,7 @@
 //! Scan requests, results and progress events.
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::collections::{BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -45,6 +45,16 @@ pub struct Artifact {
     pub bytes: ByteSize,
     /// When the project last changed, in seconds since the Unix epoch, when known.
     pub last_activity: Option<u64>,
+}
+
+impl Artifact {
+    /// Whether its project has not changed for more than `days` days as of `now`, in
+    /// seconds since the Unix epoch. A project whose activity is unknown counts as active.
+    #[must_use]
+    pub fn idle(&self, days: u32, now: u64) -> bool {
+        self.last_activity
+            .is_some_and(|at| now.saturating_sub(at) > u64::from(days) * 86_400)
+    }
 }
 
 /// A subset of the loaded options.
@@ -113,6 +123,29 @@ impl ScanReport {
             .filter(|option| !option.items.is_empty())
             .map(|option| option.cleaner.clone())
             .collect()
+    }
+
+    /// Keeps only the project artifacts `keep` accepts. The items inside the others leave
+    /// the report too, so a plan built from it cannot reach them; files and bytes follow.
+    /// Options without artifacts are left as they are.
+    pub fn retain_artifacts(&mut self, mut keep: impl FnMut(&Artifact) -> bool) {
+        for option in &mut self.options {
+            if option.artifacts.is_empty() {
+                continue;
+            }
+            option.artifacts.retain(|artifact| keep(artifact));
+            let kept: HashSet<&Path> = option
+                .artifacts
+                .iter()
+                .map(|artifact| artifact.path.as_path())
+                .collect();
+            option.items.retain(|item| match &item.target {
+                Target::Path { path } => path.ancestors().any(|folder| kept.contains(folder)),
+                _ => false,
+            });
+            option.files = option.artifacts.iter().map(|artifact| artifact.files).sum();
+            option.bytes = option.artifacts.iter().map(|artifact| artifact.bytes).sum();
+        }
     }
 }
 

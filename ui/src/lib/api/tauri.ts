@@ -69,6 +69,13 @@ export const tauriApi: Api = {
   addLocation: (path) => commands.addLocation(path),
   removeLocation: (path) => commands.removeLocation(path),
   pickLocation: (kind) => commands.pickLocation(kind),
+  getProjects: () => commands.getProjects(),
+  setProject: (path, on) => commands.setProject(path, on),
+  setArtifact: (path, on) => commands.setArtifact(path, on),
+  setProjectKind: (kind, on) => commands.setProjectKind(kind, on),
+  setProjectIdleDays: (days) => commands.setProjectIdleDays(days),
+  addProjectRoot: (path) => commands.addProjectRoot(path),
+  removeProjectRoot: (path) => commands.removeProjectRoot(path),
   onProgress: (callback) =>
     events.scanProgress.listen((event) => callback(normalizeProgress(event.payload))),
   onView: (callback) => events.viewChanged.listen((event) => callback(normalize(event.payload))),

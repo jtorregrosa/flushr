@@ -129,6 +129,56 @@ export const commands = {
 	 *  Returns a message when `kind` is neither `folder` nor `file`.
 	 */
 	pickLocation: (kind: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_location", { kind }, options),
+	/**  Returns the Projects view as of now. */
+	getProjects: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("get_projects", undefined, options),
+	/**
+	 *  Puts every artifact of a project on the receipt, or takes them off.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when a flush runs or the last scan found no such project.
+	 */
+	setProject: (path: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("set_project", { path, on }, options),
+	/**
+	 *  Puts one project artifact on the receipt, or takes it off.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when a flush runs or the last scan found no such artifact.
+	 */
+	setArtifact: (path: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("set_artifact", { path, on }, options),
+	/**
+	 *  Selects or deselects an artifact kind (an option of the projects source).
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the kind is unknown or a flush runs.
+	 */
+	setProjectKind: (kind: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("set_project_kind", { kind, on }, options),
+	/**
+	 *  Sets after how many days without changes a project counts as idle.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the value is not between 1 and 3650.
+	 */
+	setProjectIdleDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("set_project_idle_days", { days }, options),
+	/**
+	 *  Adds a folder to look for projects in and rescans.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when the path is not absolute or a scan runs.
+	 */
+	addProjectRoot: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("add_project_root", { path }, options),
+	/**
+	 *  Stops looking for projects in a folder and rescans.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns a message when a scan runs.
+	 */
+	removeProjectRoot: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectsPage_Serialize>("remove_project_root", { path }, options),
 	/**
 	 *  Downloads and installs the newer version found at start, then restarts the app.
 	 * 
@@ -158,6 +208,45 @@ export type AppInfo = {
 	name: string,
 	/**  Semantic version from Cargo. */
 	version: string,
+};
+
+/**  One artifact line inside an expanded project. */
+export type ArtifactView = ArtifactView_Serialize | ArtifactView_Deserialize;
+
+/**  One artifact line inside an expanded project. */
+export type ArtifactView_Deserialize = {
+	/**  Full folder path: the key for switching it. */
+	path: string,
+	/**  Folder relative to the project, e.g. `android\app\build`. */
+	name: string,
+	/**  Option id of its kind. */
+	kind: string,
+	/**  On the receipt. */
+	on: boolean,
+	/**  Its kind is selected; when not, switching the artifact changes nothing yet. */
+	kindOn: boolean,
+	/**  Bytes freed by deleting it. */
+	size: Size,
+	/**  Consequence tag of its kind. */
+	risk?: RiskView | null,
+};
+
+/**  One artifact line inside an expanded project. */
+export type ArtifactView_Serialize = {
+	/**  Full folder path: the key for switching it. */
+	path: string,
+	/**  Folder relative to the project, e.g. `android\app\build`. */
+	name: string,
+	/**  Option id of its kind. */
+	kind: string,
+	/**  On the receipt. */
+	on: boolean,
+	/**  Its kind is selected; when not, switching the artifact changes nothing yet. */
+	kindOn: boolean,
+	/**  Bytes freed by deleting it. */
+	size: Size,
+	/**  Consequence tag of its kind. */
+	risk: RiskView | null,
 };
 
 /**  One category in the spill bar, legend, group headers and receipt. */
@@ -389,6 +478,45 @@ export type HostView = {
 	kept: boolean,
 };
 
+/**  One kind chip: an option of the projects source. */
+export type KindView = KindView_Serialize | KindView_Deserialize;
+
+/**  One kind chip: an option of the projects source. */
+export type KindView_Deserialize = {
+	/**  Option id. */
+	id: string,
+	/**  Short chip text, e.g. `node_modules`. */
+	label: string,
+	/**  Full option label. */
+	title: string,
+	/**  The kind is selected. */
+	on: boolean,
+	/**  Everything of this kind the scan found. */
+	size: Size,
+	/**  Artifacts of this kind. */
+	count: number,
+	/**  Consequence tag. */
+	risk?: RiskView | null,
+};
+
+/**  One kind chip: an option of the projects source. */
+export type KindView_Serialize = {
+	/**  Option id. */
+	id: string,
+	/**  Short chip text, e.g. `node_modules`. */
+	label: string,
+	/**  Full option label. */
+	title: string,
+	/**  The kind is selected. */
+	on: boolean,
+	/**  Everything of this kind the scan found. */
+	size: Size,
+	/**  Artifacts of this kind. */
+	count: number,
+	/**  Consequence tag. */
+	risk: RiskView | null,
+};
+
 /**  A folder or file flushr may delete. */
 export type LocationView = {
 	/**  The absolute path. */
@@ -531,6 +659,154 @@ export type Progress_Serialize = {
 	indexing: string | null,
 };
 
+/**  Projects under one folder. */
+export type ProjectGroup = ProjectGroup_Serialize | ProjectGroup_Deserialize;
+
+/**  Projects under one folder. */
+export type ProjectGroup_Deserialize = {
+	/**  Folder shown in the group header, e.g. `C:\Repositories`. */
+	label: string,
+	/**  Selected bytes. */
+	selected: Size,
+	/**  Everything found. */
+	available: Size,
+	/**  Project rows, largest first. */
+	projects: ProjectView_Deserialize[],
+};
+
+/**  Projects under one folder. */
+export type ProjectGroup_Serialize = {
+	/**  Folder shown in the group header, e.g. `C:\Repositories`. */
+	label: string,
+	/**  Selected bytes. */
+	selected: Size,
+	/**  Everything found. */
+	available: Size,
+	/**  Project rows, largest first. */
+	projects: ProjectView_Serialize[],
+};
+
+/**  One project row. */
+export type ProjectView = ProjectView_Serialize | ProjectView_Deserialize;
+
+/**  One project row. */
+export type ProjectView_Deserialize = {
+	/**  Project folder: the key for switching it. */
+	path: string,
+	/**  Folder name. */
+	name: string,
+	/**  Where it sits in its group, its kinds and when it last changed. */
+	detail: string,
+	/**  Any of its artifacts is on the receipt. */
+	on: boolean,
+	/**  It has been idle for more than the configured days. */
+	idle: boolean,
+	/**  Selected size when on, everything found when off. */
+	size: Size,
+	/**  Most severe tag among its chosen artifacts. */
+	risk?: RiskView | null,
+	/**  Artifact lines, largest first. */
+	artifacts: ArtifactView_Deserialize[],
+};
+
+/**  One project row. */
+export type ProjectView_Serialize = {
+	/**  Project folder: the key for switching it. */
+	path: string,
+	/**  Folder name. */
+	name: string,
+	/**  Where it sits in its group, its kinds and when it last changed. */
+	detail: string,
+	/**  Any of its artifacts is on the receipt. */
+	on: boolean,
+	/**  It has been idle for more than the configured days. */
+	idle: boolean,
+	/**  Selected size when on, everything found when off. */
+	size: Size,
+	/**  Most severe tag among its chosen artifacts. */
+	risk: RiskView | null,
+	/**  Artifact lines, largest first. */
+	artifacts: ArtifactView_Serialize[],
+};
+
+/**  The Projects view together with the Clean view, whose receipt stays visible beside it. */
+export type ProjectsPage = ProjectsPage_Serialize | ProjectsPage_Deserialize;
+
+/**  The Projects view together with the Clean view, whose receipt stays visible beside it. */
+export type ProjectsPage_Deserialize = {
+	/**  The Projects view. */
+	projects: ProjectsView_Deserialize,
+	/**  The Clean view (receipt, status, scan state). */
+	view: CleanView_Deserialize,
+};
+
+/**  The Projects view together with the Clean view, whose receipt stays visible beside it. */
+export type ProjectsPage_Serialize = {
+	/**  The Projects view. */
+	projects: ProjectsView_Serialize,
+	/**  The Clean view (receipt, status, scan state). */
+	view: CleanView_Serialize,
+};
+
+/**  Everything the Projects view draws. */
+export type ProjectsView = ProjectsView_Serialize | ProjectsView_Deserialize;
+
+/**  Everything the Projects view draws. */
+export type ProjectsView_Deserialize = {
+	/**  A scan has run. */
+	scanned: boolean,
+	/**  Selected total. */
+	total: Size,
+	/**  Everything found. */
+	available: Size,
+	/**  Projects found. */
+	projectCount: number,
+	/**  Projects idle for more than `idle_days`. */
+	idleCount: number,
+	/**  Projects with something on the receipt. */
+	onCount: number,
+	/**  The idle threshold in days. */
+	idleDays: number,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  The folders the owner chose to look in; empty means every fixed drive. */
+	roots: string[],
+	/**  `All fixed drives`, or the chosen folders. */
+	rootsLabel: string,
+	/**  Kind chips in rule order. */
+	kinds: KindView_Deserialize[],
+	/**  Projects grouped by folder, largest group first. */
+	groups: ProjectGroup_Deserialize[],
+};
+
+/**  Everything the Projects view draws. */
+export type ProjectsView_Serialize = {
+	/**  A scan has run. */
+	scanned: boolean,
+	/**  Selected total. */
+	total: Size,
+	/**  Everything found. */
+	available: Size,
+	/**  Projects found. */
+	projectCount: number,
+	/**  Projects idle for more than `idle_days`. */
+	idleCount: number,
+	/**  Projects with something on the receipt. */
+	onCount: number,
+	/**  The idle threshold in days. */
+	idleDays: number,
+	/**  Hero sentence. */
+	sentence: string,
+	/**  The folders the owner chose to look in; empty means every fixed drive. */
+	roots: string[],
+	/**  `All fixed drives`, or the chosen folders. */
+	rootsLabel: string,
+	/**  Kind chips in rule order. */
+	kinds: KindView_Serialize[],
+	/**  Projects grouped by folder, largest group first. */
+	groups: ProjectGroup_Serialize[],
+};
+
 /**  A risk tag as drawn. */
 export type RiskView = {
 	/**  Tag text, e.g. `SIGNS OUT`. */
@@ -609,6 +885,8 @@ export type SourceView_Deserialize = {
 	risk?: RiskView | null,
 	/**  Option lines. */
 	options: OptionView_Deserialize[],
+	/**  The row opens its own view (Projects) instead of expanding. */
+	drill: boolean,
 };
 
 /**  One source row. */
@@ -629,6 +907,8 @@ export type SourceView_Serialize = {
 	risk: RiskView | null,
 	/**  Option lines. */
 	options: OptionView_Serialize[],
+	/**  The row opens its own view (Projects) instead of expanding. */
+	drill: boolean,
 };
 
 /**  The status bar line. */

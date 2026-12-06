@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Args;
 use flushr_clean::os::native::SystemNative;
@@ -34,7 +35,8 @@ pub(crate) struct FlushArgs {
     /// Print JSON instead of text.
     #[arg(long)]
     json: bool,
-    /// Search projects only below this folder (repeatable; default: the settings).
+    /// Search projects only below this folder (repeatable; default: the settings). Only
+    /// the artifacts of projects idle for more than `cleaning.project_idle_days` are flushed.
     #[arg(long = "project-root", value_name = "DIR")]
     project_roots: Vec<PathBuf>,
 }
@@ -82,7 +84,13 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         projects: context::project_roots(&settings, &args.project_roots),
     };
     let cancel = CancelToken::new();
-    let measured = scanner.scan(&request, None, &cancel);
+    let mut measured = scanner.scan(&request, None, &cancel);
+    // Like the Projects view by default: active projects keep their build output.
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let idle_days = settings.cleaning.project_idle_days;
+    measured.retain_artifacts(|artifact| artifact.idle(idle_days, now));
     let plan = DeletionPlan::build(&measured, &selection, &protected, running.reasons());
 
     // Check again right before acting: an application may have started since.

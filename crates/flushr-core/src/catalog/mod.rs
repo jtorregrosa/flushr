@@ -156,7 +156,12 @@ impl Catalog {
                         admin,
                         expert,
                         supported,
-                        default_on: risk.is_none() && supported && !admin && !expert,
+                        default_on: option_entry
+                            .and_then(|o| o.default)
+                            .unwrap_or(risk.is_none())
+                            && supported
+                            && !admin
+                            && !expert,
                     }
                 })
                 .collect();

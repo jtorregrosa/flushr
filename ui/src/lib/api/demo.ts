@@ -1,4 +1,14 @@
-import type { CategoryView, Notice_Serialize, RiskView, Size } from '../bindings';
+import type {
+  ArtifactView_Serialize as ArtifactView,
+  CategoryView,
+  KindView_Serialize as KindView,
+  Notice_Serialize,
+  ProjectGroup_Serialize as ProjectGroup,
+  ProjectView_Serialize as ProjectView,
+  ProjectsView_Serialize as ProjectsView,
+  RiskView,
+  Size,
+} from '../bindings';
 import { formatBytes, type Units } from '../format';
 import type {
   Api,
@@ -8,6 +18,7 @@ import type {
   LocationView,
   OptionView,
   Progress,
+  ProjectsPage,
   SettingsView,
   SourceView,
   Theme,
@@ -28,6 +39,8 @@ interface DemoOption {
   admin?: boolean;
   supported?: boolean;
   warning?: string;
+  /** Selected by default although it carries a tag (the project kinds). */
+  defaultOn?: boolean;
 }
 
 interface DemoSource {
@@ -40,7 +53,85 @@ interface DemoSource {
 const SIGNS_OUT: RiskView = { tag: 'SIGNS OUT', level: 'caution' };
 const IRREVERSIBLE: RiskView = { tag: 'IRREVERSIBLE', level: 'danger' };
 const SLOW: RiskView = { tag: 'SLOW', level: 'caution' };
+const LOSES_DOWNLOADS: RiskView = { tag: 'LOSES DOWNLOADS', level: 'caution' };
 const MiB = 1024 * 1024;
+
+/** The developer projects source: its options are artifact kinds, chosen artifact by artifact. */
+const PROJECTS = 'projects';
+
+interface DemoArtifact {
+  path: string;
+  project: string;
+  group: string;
+  kind: string;
+  bytes: number;
+  files: number;
+  /** Days since the project last changed. */
+  idle: number;
+}
+
+/** Fixture project artifacts, as the project scan finds them. */
+export const DEMO_ARTIFACTS: DemoArtifact[] = [
+  ['C:\\Repositories', 'nutria', 'node_modules', 'node_modules', 1884, 41_200, 94],
+  ['C:\\Repositories', 'nutria', 'android\\app\\build', 'gradle_build', 640, 5_210, 94],
+  ['C:\\Repositories', 'nutria', 'api\\.venv', 'python_venv', 410, 9_800, 94],
+  [
+    'C:\\Repositories',
+    'dbeaver-unleashed-edition-bak1',
+    'target',
+    'maven_target',
+    2350,
+    3_400,
+    212,
+  ],
+  ['C:\\Repositories', 'flushr', 'target', 'rust_target', 9310, 18_020, 0],
+  ['C:\\Repositories', 'flushr', 'ui\\node_modules', 'node_modules', 480, 22_300, 0],
+  ['C:\\Users\\ana', 'img_to_swipes', '.venv', 'python_venv', 820, 14_100, 45],
+  ['C:\\Users\\ana', 'img_to_swipes', 'node_modules', 'node_modules', 300, 8_900, 45],
+  ['C:\\Users\\ana', 'BioHorn', 'bin', 'dotnet_build', 260, 1_120, 3],
+].map(([group, name, folder, kind, mib, files, idle]) => ({
+  group: group as string,
+  project: `${group}\\${name}`,
+  path: `${group}\\${name}\\${folder}`,
+  kind: kind as string,
+  bytes: (mib as number) * MiB,
+  files: files as number,
+  idle: idle as number,
+}));
+
+const PROJECT_KINDS: DemoOption[] = [
+  { id: 'node_modules', label: 'Node.js dependencies', risk: LOSES_DOWNLOADS, defaultOn: true },
+  { id: 'rust_target', label: 'Rust build output', risk: SLOW, defaultOn: true },
+  { id: 'maven_target', label: 'Maven build output', risk: SLOW, defaultOn: true },
+  { id: 'gradle_build', label: 'Gradle build output', risk: SLOW, defaultOn: true },
+  { id: 'dotnet_build', label: '.NET build output', risk: SLOW, defaultOn: true },
+  { id: 'python_venv', label: 'Python virtual environments', risk: LOSES_DOWNLOADS },
+].map((kind) => {
+  const found = DEMO_ARTIFACTS.filter((artifact) => artifact.kind === kind.id);
+  return {
+    ...kind,
+    bytes: found.reduce((sum, artifact) => sum + artifact.bytes, 0),
+    items: found.reduce((sum, artifact) => sum + artifact.files, 0),
+  };
+});
+
+const CHIP_LABELS: Record<string, string> = {
+  node_modules: 'node_modules',
+  rust_target: 'Rust target',
+  maven_target: 'Maven target',
+  gradle_build: 'Gradle build',
+  dotnet_build: 'bin · obj',
+  python_venv: '.venv',
+};
+
+const ECOSYSTEMS: Record<string, string> = {
+  node_modules: 'JavaScript',
+  rust_target: 'Rust',
+  maven_target: 'Java',
+  gradle_build: 'Java',
+  dotnet_build: '.NET',
+  python_venv: 'Python',
+};
 
 const CATEGORY_LABELS: Record<string, string> = {
   system: 'System',
@@ -134,12 +225,19 @@ export const DEMO_SOURCES: DemoSource[] = [
     category: 'media',
     options: [{ id: 'mru', label: 'Recently played', bytes: 1024, items: 1 }],
   },
+  {
+    id: PROJECTS,
+    label: 'Projects',
+    category: 'dev',
+    options: PROJECT_KINDS,
+  },
 ];
 
 type Selections = Record<string, { selected: Set<string>; remembered?: Set<string> }>;
 
 const selectable = (option: DemoOption) => option.supported !== false;
-const isDefault = (option: DemoOption) => selectable(option) && !option.risk && !option.admin;
+const isDefault = (option: DemoOption) =>
+  selectable(option) && (option.defaultOn ?? (!option.risk && !option.admin));
 
 function size(bytes: number, units: Units): Size {
   const text = formatBytes(bytes, units);
@@ -176,6 +274,8 @@ interface DemoLine {
   items: number;
   state: FlushLine['state'];
   reason: string | null;
+  /** The project artifact folders the line deletes. */
+  artifacts?: string[];
 }
 
 interface DemoFlush {
@@ -248,8 +348,30 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
   let flush: DemoFlush | null = null;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // Project artifacts: switched by hand (kept until the app closes), idle threshold, folders.
+  const projectOverrides = new Map<string, boolean>();
+  let idleDays = 30;
+  let projectRoots: string[] = [];
+  const gone = new Set<string>();
+  const liveArtifacts = () => DEMO_ARTIFACTS.filter((artifact) => !gone.has(artifact.path));
+  const kindOn = (kind: string) => entry(PROJECTS).selected.has(kind);
+  const isIdle = (artifact: DemoArtifact) => artifact.idle > idleDays;
+  const artifactOn = (artifact: DemoArtifact) =>
+    kindOn(artifact.kind) && (projectOverrides.get(artifact.path) ?? isIdle(artifact));
+  /** The chosen artifacts of one kind. */
+  const chosenOf = (kind: string) =>
+    liveArtifacts().filter((artifact) => artifact.kind === kind && artifactOn(artifact));
+  const sumBytes = (list: DemoArtifact[]) => list.reduce((sum, a) => sum + a.bytes, 0);
+  const sumFiles = (list: DemoArtifact[]) => list.reduce((sum, a) => sum + a.files, 0);
+
   /** The options as a rescan after real flushes would find them. */
   function live(source: DemoSource): DemoOption[] {
+    if (source.id === PROJECTS) {
+      return source.options.map((o) => {
+        const found = liveArtifacts().filter((artifact) => artifact.kind === o.id);
+        return { ...o, bytes: sumBytes(found), items: sumFiles(found) };
+      });
+    }
     return source.options.map((o) =>
       flushed.has(`${source.id}/${o.id}`) ? { ...o, bytes: 0, items: 0 } : o,
     );
@@ -391,8 +513,18 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         }));
         const chosen = opts.filter((o) => selection.has(o.id));
         const all = opts.reduce((sum, o) => sum + o.bytes, 0);
-        const picked = chosen.reduce((sum, o) => sum + o.bytes, 0);
-        const files = chosen.reduce((sum, o) => sum + o.items, 0);
+        // A projects kind adds only its chosen artifacts.
+        const drill = source.id === PROJECTS;
+        const pickedOf = (o: DemoOption) => (drill ? sumBytes(chosenOf(o.id)) : o.bytes);
+        const filesOf = (o: DemoOption) => (drill ? sumFiles(chosenOf(o.id)) : o.items);
+        const picked = chosen.reduce((sum, o) => sum + pickedOf(o), 0);
+        const files = chosen.reduce((sum, o) => sum + filesOf(o), 0);
+        const projectNames = new Set(liveArtifacts().map((a) => a.project));
+        const projectsOn = new Set(
+          liveArtifacts()
+            .filter(artifactOn)
+            .map((a) => a.project),
+        );
         const severity = (r?: RiskView) => (!r ? 0 : r.level === 'danger' ? 2 : 1);
         const risk = chosen.reduce<RiskView | null>(
           (best, o) => (severity(o.risk) > severity(best ?? undefined) ? (o.risk ?? best) : best),
@@ -405,14 +537,17 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
           category: source.category,
           on,
           detail:
-            source.options.length > 1
-              ? `${chosen.length} of ${source.options.length} on`
-              : scanned
-                ? `${group(opts[0]?.items ?? 0)} items`
-                : 'not scanned',
+            drill && scanned
+              ? `${projectsOn.size} of ${projectNames.size} projects on`
+              : source.options.length > 1
+                ? `${chosen.length} of ${source.options.length} on`
+                : scanned
+                  ? `${group(opts[0]?.items ?? 0)} items`
+                  : 'not scanned',
           size: measured(on ? picked : all),
           risk,
           options: optionViews,
+          drill,
         });
         const bucket = categories.get(source.category) ?? { selected: 0, available: 0, count: 0 };
         bucket.selected += picked;
@@ -594,7 +729,9 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     current.finishedAt = Math.floor(Date.now() / 1000);
     if (!current.dryRun) {
       for (const line of current.lines) {
-        if (line.state === 'done') flushed.add(`${line.cleaner}/${line.option}`);
+        if (line.state !== 'done') continue;
+        if (line.artifacts) for (const path of line.artifacts) gone.add(path);
+        else flushed.add(`${line.cleaner}/${line.option}`);
       }
     }
     current.left = DEMO_SOURCES.flatMap(live).reduce((sum, o) => sum + o.bytes, 0);
@@ -768,6 +905,138 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     return /\.[a-z0-9]+$/i.test(path) ? 'file' : 'folder';
   }
 
+  /** Drops the sort key the demo keeps next to a row. */
+  function withoutFound<T extends { found: number }>(entry: T): Omit<T, 'found'> {
+    const copy: Partial<T> = { ...entry };
+    delete copy.found;
+    return copy as Omit<T, 'found'>;
+  }
+
+  const severity = (risk: RiskView | null | undefined) =>
+    !risk ? 0 : risk.level === 'danger' ? 2 : 1;
+
+  function activity(idle: number, isIdleNow: boolean): string {
+    if (isIdleNow) return `idle ${idle} days`;
+    if (idle === 0) return 'changed today';
+    return idle === 1 ? 'changed yesterday' : `changed ${idle} days ago`;
+  }
+
+  /** The Projects view, by the same rules as the Rust view model. */
+  function projectsView(): ProjectsView {
+    const source = find(PROJECTS);
+    const artifacts = scanned ? liveArtifacts() : [];
+    const kinds: KindView[] = source.options.map((option) => {
+      const found = artifacts.filter((a) => a.kind === option.id);
+      return {
+        id: option.id,
+        label: CHIP_LABELS[option.id] ?? option.label,
+        title: option.label,
+        on: kindOn(option.id),
+        size: size(sumBytes(found), units),
+        count: found.length,
+        risk: option.risk ?? null,
+      };
+    });
+    const riskOf = (kind: string) => source.options.find((o) => o.id === kind)?.risk ?? null;
+    const byGroup = new Map<string, Map<string, DemoArtifact[]>>();
+    for (const artifact of artifacts) {
+      const projects = byGroup.get(artifact.group) ?? new Map<string, DemoArtifact[]>();
+      projects.set(artifact.project, [...(projects.get(artifact.project) ?? []), artifact]);
+      byGroup.set(artifact.group, projects);
+    }
+    let total = 0;
+    let available = 0;
+    let idleCount = 0;
+    let onCount = 0;
+    const groups: (ProjectGroup & { found: number })[] = [];
+    for (const [label, projects] of byGroup) {
+      const rows: (ProjectView & { found: number })[] = [];
+      let groupSelected = 0;
+      let groupFound = 0;
+      for (const [path, list] of projects) {
+        const sorted = [...list].sort((a, b) => b.bytes - a.bytes);
+        const idle = Math.max(0, ...sorted.map((a) => a.idle));
+        const idleNow = sorted.some(isIdle);
+        const lines: ArtifactView[] = sorted.map((a) => ({
+          path: a.path,
+          name: a.path.slice(path.length + 1),
+          kind: a.kind,
+          on: artifactOn(a),
+          kindOn: kindOn(a.kind),
+          size: size(a.bytes, units),
+          risk: riskOf(a.kind),
+        }));
+        const selected = sumBytes(sorted.filter(artifactOn));
+        const found = sumBytes(sorted);
+        const on = lines.some((line) => line.on);
+        const risk = lines
+          .filter((line) => line.on)
+          .reduce<RiskView | null>(
+            (best, line) => (severity(line.risk) > severity(best) ? line.risk : best),
+            null,
+          );
+        const ecosystems = [...new Set(sorted.map((a) => ECOSYSTEMS[a.kind] ?? 'Other'))].sort();
+        rows.push({
+          path,
+          name: path.slice(label.length + 1),
+          detail: [ecosystems.join(' · '), activity(idle, idleNow)].join(' · '),
+          on,
+          idle: idleNow,
+          size: size(on ? selected : found, units),
+          risk,
+          artifacts: lines,
+          found,
+        });
+        groupSelected += selected;
+        groupFound += found;
+        idleCount += idleNow ? 1 : 0;
+        onCount += on ? 1 : 0;
+      }
+      rows.sort((a, b) => b.found - a.found);
+      total += groupSelected;
+      available += groupFound;
+      groups.push({
+        label,
+        selected: size(groupSelected, units),
+        available: size(groupFound, units),
+        projects: rows.map((row) => withoutFound(row)),
+        found: groupFound,
+      });
+    }
+    groups.sort((a, b) => b.found - a.found);
+    const projectCount = groups.reduce((sum, g) => sum + g.projects.length, 0);
+    const leftOut = available - total;
+    let sentence: string;
+    if (!scanned) sentence = 'Nothing measured yet. Scan to find your projects.';
+    else if (projectCount === 0) sentence = 'No projects found. Add a folder to look in.';
+    else {
+      const verb = projectCount === 1 ? 'project is' : 'projects are';
+      sentence = `${idleCount} of ${group(projectCount)} ${verb} idle for more than ${idleDays} days.`;
+      if (leftOut > 0) sentence += ` ${size(leftOut, units).text} more stays out until you add it.`;
+    }
+    return {
+      scanned,
+      total: size(total, units),
+      available: size(available, units),
+      projectCount,
+      idleCount,
+      onCount,
+      idleDays,
+      sentence,
+      roots: [...projectRoots],
+      rootsLabel: projectRoots.length === 0 ? 'All fixed drives' : projectRoots.join(' · '),
+      kinds,
+      groups: groups.map((entry) => withoutFound(entry)),
+    };
+  }
+
+  const projectsPage = (): ProjectsPage => ({ projects: projectsView(), view: build() });
+
+  function projectArtifacts(path: string): DemoArtifact[] {
+    if (!scanned) throw new Error('scan first');
+    return liveArtifacts().filter((artifact) => artifact.project === path);
+  }
+
   if (options.state === 'scanning') runScan();
 
   return {
@@ -786,8 +1055,13 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       const lines: DemoLine[] = [];
       for (const source of DEMO_SOURCES) {
         const picked = entry(source.id).selected;
-        for (const option of live(source)) {
-          if (!picked.has(option.id) || !selectable(option)) continue;
+        for (const found of live(source)) {
+          if (!picked.has(found.id) || !selectable(found)) continue;
+          // Only the chosen project artifacts reach a flush.
+          const artifacts = source.id === PROJECTS ? chosenOf(found.id) : null;
+          const option = artifacts
+            ? { ...found, bytes: sumBytes(artifacts), items: sumFiles(artifacts) }
+            : found;
           if (option.bytes === 0 && option.items === 0) continue;
           const reason = blocked.get(source.id) ?? null;
           lines.push({
@@ -798,6 +1072,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
             items: option.items,
             state: reason ? 'skipped' : 'pending',
             reason,
+            ...(artifacts ? { artifacts: artifacts.map((a) => a.path) } : {}),
           });
         }
       }
@@ -915,6 +1190,55 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     removeLocation: async (path) => {
       locations = locations.filter((l) => l.path.toLowerCase() !== path.trim().toLowerCase());
       return settingsView();
+    },
+    getProjects: async () => projectsPage(),
+    setProject: async (path, on) => {
+      leaveFlush();
+      const found = projectArtifacts(path);
+      if (found.length === 0) throw new Error(`no project at \`${path}\``);
+      for (const artifact of found) projectOverrides.set(artifact.path, on);
+      return projectsPage();
+    },
+    setArtifact: async (path, on) => {
+      leaveFlush();
+      if (!scanned) throw new Error('scan first');
+      if (!liveArtifacts().some((artifact) => artifact.path === path)) {
+        throw new Error(`no project folder at \`${path}\``);
+      }
+      projectOverrides.set(path, on);
+      return projectsPage();
+    },
+    setProjectKind: async (kind, on) => {
+      leaveFlush();
+      if (!PROJECT_KINDS.some((option) => option.id === kind)) {
+        throw new Error(`unknown option \`${PROJECTS}/${kind}\``);
+      }
+      if (on) entry(PROJECTS).selected.add(kind);
+      else entry(PROJECTS).selected.delete(kind);
+      return projectsPage();
+    },
+    setProjectIdleDays: async (days) => {
+      if (!Number.isInteger(days) || days < 1 || days > 3650) {
+        throw new Error(`\`${days}\` is not valid for cleaning.project_idle_days: use 1 to 3650`);
+      }
+      idleDays = days;
+      return projectsPage();
+    },
+    addProjectRoot: async (path) => {
+      const clean = path.trim().replace(/[\\/]+$/, '');
+      if (!/^([a-z]:|\\\\)/i.test(clean)) {
+        throw new Error(`\`${path.trim()}\` is not an absolute path`);
+      }
+      if (!projectRoots.some((root) => root.toLowerCase() === clean.toLowerCase())) {
+        projectRoots = [...projectRoots, clean];
+        if (scanned && !scanning && !flush) runScan();
+      }
+      return projectsPage();
+    },
+    removeProjectRoot: async (path) => {
+      projectRoots = projectRoots.filter((root) => root.toLowerCase() !== path.toLowerCase());
+      if (scanned && !scanning && !flush) runScan();
+      return projectsPage();
     },
     pickLocation: async (kind) =>
       kind === 'folder' ? 'D:\\Projects\\cache' : 'D:\\Projects\\notes.log',

@@ -6,13 +6,14 @@ export interface PaletteActions {
   flush(dryRun: boolean): Promise<void>;
   openSettings(): Promise<void>;
   closeSettings(): void;
+  closeProjects(): Promise<void>;
   cycleTheme(): Promise<void>;
   reveal(sourceId: string): Promise<void>;
 }
 
 export interface PaletteContext {
   view: CleanView;
-  screen: 'clean' | 'settings';
+  screen: 'clean' | 'settings' | 'projects';
   /** The receipt holds an irreversible item. */
   risky: boolean;
   actions: PaletteActions;
@@ -148,14 +149,15 @@ function actionEntries(query: string, context: PaletteContext): Entry[] {
           run: onClean(() => actions.flush(true)),
         }
       : null,
-    screen === 'settings'
+    screen !== 'clean'
       ? {
           id: 'action:back',
           section: 'actions',
           label: 'Back to the Clean view',
           detail: '',
           meta: 'Esc',
-          run: () => actions.closeSettings(),
+          run: () =>
+            screen === 'settings' ? actions.closeSettings() : void actions.closeProjects(),
         }
       : {
           id: 'action:settings',

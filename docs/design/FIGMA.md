@@ -89,6 +89,9 @@ Each section holds the Paper frame (left) and the Ink frame (right, Theme mode I
 | Error | `12:7072` | `12:5396` | `12:6730` |
 | Settings | `12:7073` | `7:2120` | `8:2572` |
 | Not scanned (idle, startup) | `30:3688` | `30:3689` | `31:4297` |
+| Projects (drill-down from Developer tools) | `44:5023` | `44:5024` | `45:5553` |
+
+Projects reuses the hero text styles, `Select`, `Button` (secondary), `Segment` (kind chips), `GroupHeader` (with the `cat/dev` swatch) and `SourceLine`/option lines for projects and their artifacts; the receipt adds a `cat/dev` line. Lime appears only on Flush.
 
 Not scanned is the Clean frame with installed sources only, sizes `—`, the hero `0 B` in `text/secondary`, an empty spill bar, no legend or category meters, and a full-width secondary **Scan** button (no lime) in the receipt.
 
