@@ -8,6 +8,7 @@ use flushr_scan::{Environment, Registry, UserProfile, system_registry, system_re
 
 use crate::protect::UserFolders;
 use crate::registry::{RegistryEditor, system_registry_editor_for};
+use crate::running::ProcessList;
 
 /// Resolved once per process: whose environment, registry hive and folders rules use.
 #[derive(Debug, Clone, Default)]
@@ -103,6 +104,12 @@ impl Session {
         system_registry_editor_for(self.sid())
     }
 
+    /// The running processes, "mine" meaning this user's (for `same_user` detectors).
+    #[must_use]
+    pub fn processes(&self) -> ProcessList {
+        ProcessList::from_system_for(self.sid())
+    }
+
     /// The user folders that are protected from deletion.
     #[must_use]
     pub fn user_folders(&self) -> UserFolders {
@@ -131,7 +138,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::panic)]
+    #![allow(clippy::panic, clippy::unwrap_used)]
 
     use super::*;
 
@@ -199,6 +206,26 @@ mod tests {
         same("USERPROFILE", &user.home);
         same("APPDATA", &user.app_data);
         same("LOCALAPPDATA", &user.local_app_data);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn processes_of_the_session_user_count_as_mine() {
+        // This test process belongs to the signed-in user, so it is "mine" for that SID.
+        let Ok(sid) = crate::os::session::process_user_sid() else {
+            return;
+        };
+        let exe = std::env::current_exe().unwrap();
+        let name = exe.file_name().unwrap().to_string_lossy().into_owned();
+        let user = UserProfile {
+            sid,
+            ..ana()
+        };
+        let list = Session::for_user(user).processes();
+        assert!(list.runs_for_test(&name, true));
+        let other = Session::for_user(ana()).processes();
+        assert!(!other.runs_for_test(&name, true));
+        assert!(other.runs_for_test(&name, false));
     }
 
     #[test]

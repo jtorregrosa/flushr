@@ -64,7 +64,7 @@ impl Facilities {
         Self {
             protected: ProtectedPaths::for_windows(&env, &session.user_folders()),
             env,
-            processes: Box::new(ProcessList::from_system),
+            processes: Box::new(|| flushr_clean::Session::current().processes()),
             registry: session.registry_editor(),
             native: Some(Box::new(flushr_clean::os::native::SystemNative)),
         }
