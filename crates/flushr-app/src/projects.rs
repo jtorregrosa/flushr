@@ -674,7 +674,6 @@ mod tests {
                 level: RiskLevel::Caution,
             }),
             admin: false,
-            expert: false,
             supported: true,
             default_on,
         };
@@ -683,7 +682,6 @@ mod tests {
                 id: CleanerId::new(SOURCE),
                 label: "Projects".to_owned(),
                 category: Category::Dev,
-                expert: false,
                 community: false,
                 options: vec![opt("node_modules", true), opt("python_venv", false)],
             }],

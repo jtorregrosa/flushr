@@ -29,10 +29,11 @@ test('settings apply at once: theme, units and toggles', async ({ page }) => {
   await expect(page.getByText(/\bGB\b|\bMB\b/).first()).toBeVisible();
 
   await page.keyboard.press('Control+,');
-  const expert = page.getByRole('switch', { name: /Expert mode/ });
-  await expect(expert).toHaveAttribute('aria-checked', 'false');
-  await expert.click();
-  await expect(expert).toHaveAttribute('aria-checked', 'true');
+  const close = page.getByRole('switch', { name: /Close after flushing/ });
+  await expect(close).toHaveAttribute('aria-checked', 'false');
+  await close.click();
+  await expect(close).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: /Expert mode/ })).toHaveCount(0);
 });
 
 test('cookies to keep: pick a site, reject a bad domain, remove a site', async ({ page }) => {

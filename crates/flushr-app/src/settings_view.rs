@@ -44,8 +44,6 @@ pub struct CleaningView {
     pub close_after_flush: bool,
     /// `hold` or `type`.
     pub confirm: String,
-    /// Expert mode.
-    pub expert: bool,
 }
 
 /// Update settings as drawn.
@@ -157,7 +155,6 @@ pub fn build(
                 Confirm::Type => "type",
             }
             .to_owned(),
-            expert: settings.cleaning.expert,
         },
         sites: keep
             .iter()

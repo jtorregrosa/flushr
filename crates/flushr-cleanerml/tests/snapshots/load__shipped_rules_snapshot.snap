@@ -62,16 +62,6 @@ coursier
   cache
 dart
   pub_cache
-deepscan
-  angular
-  backup
-  ds_store
-  node_modules
-  venv
-  pycache
-  thumbs_db
-  tmp
-  vim_swap_user
 deno
   cache
 discord
@@ -165,6 +155,10 @@ java
 jetbrains
   caches
   logs
+leftovers
+  thumbs_db
+  ds_store
+  office_tmp
 libreoffice
   history
 librewolf

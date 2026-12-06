@@ -455,7 +455,6 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         Some(present) => input.catalog.visible(
             |id| present.contains(id) || left_out(id),
             input.settings.cleaning.only_installed,
-            input.settings.cleaning.expert,
         ),
         None => Vec::new(),
     };
@@ -1076,7 +1075,6 @@ mod tests {
             warning: None,
             risk,
             admin: false,
-            expert: false,
             supported: true,
             default_on,
         }
@@ -1087,7 +1085,6 @@ mod tests {
             id: CleanerId::new(id),
             label: id.to_owned(),
             category,
-            expert: false,
             community: false,
             options,
         }

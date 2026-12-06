@@ -324,7 +324,7 @@ pub fn get_settings(state: tauri::State<'_, AppState>) -> SettingsView {
     state.lock().settings_view()
 }
 
-/// Changes one setting by key (for example `cleaning.expert`) and returns the new Settings
+/// Changes one setting by key (for example `cleaning.confirm`) and returns the new Settings
 /// screen. Changing the custom locations or the community cleaners rebuilds the sources and
 /// rescans.
 ///

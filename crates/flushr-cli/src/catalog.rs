@@ -84,9 +84,6 @@ fn render_text(catalog: &Catalog, skipped: Option<&[Skipped]>, issues: &[String]
             category = Some(source.category);
         }
         let _ = write!(out, "  {}  {}", source.id, source.label);
-        if source.expert {
-            out.push_str("  [expert]");
-        }
         if source.community {
             out.push_str("  [community]");
         }
@@ -131,9 +128,6 @@ fn markers(option: &SourceOption) -> String {
     }
     if option.admin {
         out.push_str("  [admin]");
-    }
-    if option.expert {
-        out.push_str("  [expert]");
     }
     if !option.supported {
         out.push_str("  [unsupported]");

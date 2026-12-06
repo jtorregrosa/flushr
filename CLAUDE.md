@@ -56,8 +56,8 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 |---|---|
 | Deletion | Permanent delete (like BleachBit), not the Recycle Bin. Safety comes from dry run, the reviewable plan and hold-to-confirm. |
 | App running | Skip the source and show a notice (`Close Chrome to flush`). flushr never kills processes. |
-| Deep scan | Retired (2026-12-06, [spike](docs/spikes/developer-cleaners.md) §5b): BleachBit's catch-all `deepscan` is split into marker-checked Projects and a *Leftover files* source; name-matched backups stay out. Until then it stays as it is. |
-| Expert mode | Removed with the deep scan, its only tenant. Risky options rely on risk tags, safe defaults and hold-to-confirm, never on a global mode. |
+| Deep scan | Retired (2026-12-06, [spike](docs/spikes/developer-cleaners.md) §5b): BleachBit's `deepscan.xml` stays vendored but is not embedded; its developer options are the marker-checked Projects source, `Thumbs.db`, `.DS_Store` and Office crash temps are the *Leftover files* source (System, on by default, searched across the profile). Name-matched backups stay out; Vim swap files wait for `skip_open`. |
+| Expert mode | Removed with the deep scan, its only tenant (no setting, catalog flag or CLI gate). Risky options rely on risk tags, safe defaults and hold-to-confirm, never on a global mode. |
 | Developer projects | A Projects view entered from one row in Developer tools (drill-down like Settings, receipt and Flush stay visible), not a separate developer mode or tab. Other developer cleaners (tool caches, Docker, virtual disks) are ordinary source rows. |
 | Unsupported CleanerML commands (`json`, `ini`, `office_registrymodifications`, …) | Implemented in `flush-engine`; until then those options show as unavailable. |
 | Risk table and defaults | Built from CleanerML warnings and DESIGN.md §5; reviewed in the PR. |

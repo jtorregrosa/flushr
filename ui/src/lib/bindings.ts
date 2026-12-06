@@ -77,7 +77,7 @@ export const commands = {
 	/**  Returns the Settings screen as of now. */
 	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("get_settings", undefined, options),
 	/**
-	 *  Changes one setting by key (for example `cleaning.expert`) and returns the new Settings
+	 *  Changes one setting by key (for example `cleaning.confirm`) and returns the new Settings
 	 *  screen. Changing the custom locations or the community cleaners rebuilds the sources and
 	 *  rescans.
 	 * 
@@ -350,8 +350,6 @@ export type CleaningView = {
 	closeAfterFlush: boolean,
 	/**  `hold` or `type`. */
 	confirm: string,
-	/**  Expert mode. */
-	expert: boolean,
 };
 
 /**  One receipt line of a flush. */

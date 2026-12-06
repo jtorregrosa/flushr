@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+flushr: files that apps leave scattered across the user profile, matched by name.
+The patterns come from BleachBit's deep scan (cleaners/deepscan.xml, Copyright (c) 2008-2026
+Andrew Ziem), which flushr no longer ships: its developer options became the Projects source,
+and its name-matched backups stay out because they can be the user's own files. Vim swap files
+come back once `skip_open` is honoured. See docs/spikes/developer-cleaners.md §5b.
+
+-->
+<cleaner id="leftovers">
+  <label>Leftover files</label>
+  <description>Files that apps leave scattered across your user folders</description>
+  <option id="thumbs_db">
+    <label>Thumbs.db thumbnail caches</label>
+    <description>Thumbnail caches older Windows versions left in picture folders</description>
+    <action command="delete" search="deep" regex="^Thumbs\.db$"/>
+    <action command="delete" search="deep" regex="^Thumbs\.db:encryptable$"/>
+  </option>
+  <option id="ds_store">
+    <label>.DS_Store files</label>
+    <description>Folder settings that macOS leaves on shared drives and in archives</description>
+    <action command="delete" search="deep" regex="^\.DS_Store$"/>
+  </option>
+  <option id="office_tmp">
+    <label>Office crash temporary files</label>
+    <description>Temporary files Word and PowerPoint leave after a crash</description>
+    <!-- https://web.archive.org/web/20210503033432/https://support.microsoft.com/en-us/topic/description-of-how-word-creates-temporary-files-66b112fb-d2c0-8f40-a0be-70a367cc4c85 -->
+    <action command="delete" search="deep" regex="^~wr[a-z][0-9]{4}\.tmp$"/>
+    <!-- https://web.archive.org/web/20150228161650/http://support.microsoft.com/kb/826810 -->
+    <action command="delete" search="deep" regex="^ppt[0-9]{4}\.tmp$"/>
+  </option>
+</cleaner>

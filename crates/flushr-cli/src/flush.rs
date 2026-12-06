@@ -59,10 +59,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         catalog.add_community(&community.rules, &community.categories);
         rules.merge(community.rules);
     }
-    let picked = selection(&catalog, &args.cleaners, &args.options).and_then(|refs| {
-        require_expert(&catalog, &args.cleaners, &refs, settings.cleaning.expert).map(|()| refs)
-    });
-    let refs = match picked {
+    let refs = match selection(&catalog, &args.cleaners, &args.options) {
         Ok(refs) => refs,
         Err(message) => {
             writeln!(io::stderr().lock(), "{message}")?;
@@ -80,7 +77,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
         .with_volumes(Box::new(SystemVolumes));
     let request = ScanRequest {
         selection: selection.clone(),
-        deep_roots: context::deep_roots(&settings),
+        deep_roots: context::deep_roots(),
         projects: context::project_roots(&settings, &args.project_roots),
     };
     let cancel = CancelToken::new();
@@ -179,47 +176,6 @@ fn selection(
     Ok(refs)
 }
 
-/// Refuses expert-only sources and options unless expert mode is on.
-fn require_expert(
-    catalog: &Catalog,
-    cleaners: &[String],
-    refs: &[OptionRef],
-    expert: bool,
-) -> Result<(), String> {
-    if expert {
-        return Ok(());
-    }
-    if let Some(source) = cleaners
-        .iter()
-        .filter_map(|id| catalog.source(id))
-        .find(|source| source.expert)
-    {
-        return Err(format!(
-            "`{}` needs expert mode: {}",
-            source.id,
-            context::EXPERT_HINT
-        ));
-    }
-    for item in refs {
-        let Some(source) = catalog.source(item.cleaner.as_str()) else {
-            continue;
-        };
-        let option_expert = item
-            .option
-            .as_ref()
-            .and_then(|id| source.option(id.as_str()))
-            .is_some_and(|option| option.expert);
-        if source.expert || option_expert {
-            return Err(format!(
-                "`{}` needs expert mode: {}",
-                source.id,
-                context::EXPERT_HINT
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn render_text(report: &FlushReport, units: Units) -> String {
     let mut out = String::new();
     if report.dry_run {
@@ -262,7 +218,7 @@ fn render_text(report: &FlushReport, units: Units) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{render_text, require_expert, selection};
+    use super::{render_text, selection};
     use flushr_clean::{Blocked, FlushReport};
     use flushr_core::catalog::{Catalog, CatalogData};
     use flushr_core::rules::CleanerId;
@@ -291,22 +247,11 @@ mod tests {
     }
 
     #[test]
-    fn expert_only_sources_need_expert_mode() {
-        let catalog = catalog();
-        let cleaners = ["deepscan".to_owned()];
-        let refs = selection(&catalog, &[], &["deepscan/tmp".to_owned()]).unwrap();
-        let error = require_expert(&catalog, &cleaners, &[], false).unwrap_err();
-        assert!(error.contains("needs expert mode"), "{error}");
-        assert!(require_expert(&catalog, &[], &refs, false).is_err());
-        assert!(require_expert(&catalog, &cleaners, &refs, true).is_ok());
-        let chrome = selection(&catalog, &["google_chrome".to_owned()], &[]).unwrap();
-        assert!(require_expert(&catalog, &[], &chrome, false).is_ok());
-    }
-
-    #[test]
     fn unknown_and_unsupported_options_are_rejected() {
         let catalog = catalog();
         assert!(selection(&catalog, &["nope".to_owned()], &[]).is_err());
+        // The retired deep scan is no longer a source.
+        assert!(selection(&catalog, &["deepscan".to_owned()], &[]).is_err());
         assert!(selection(&catalog, &[], &["google_chrome/nope".to_owned()]).is_err());
         assert!(selection(&catalog, &[], &["windows_explorer/thumbnails".to_owned()]).is_err());
         assert!(selection(&catalog, &[], &["google_chrome".to_owned()]).is_err());

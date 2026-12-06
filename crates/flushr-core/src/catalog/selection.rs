@@ -173,9 +173,9 @@ mod tests {
     #[test]
     fn row_without_defaults_selects_every_supported_option() {
         let (catalog, _) = sample();
-        let deep = catalog.source("deepscan").unwrap();
+        let leftovers = catalog.source("leftovers").unwrap();
         let mut selection = SourceSelection::default();
-        deep.set_row(&mut selection, true);
+        leftovers.set_row(&mut selection, true);
         assert_eq!(ids(&selection), ["tmp"]);
     }
 }

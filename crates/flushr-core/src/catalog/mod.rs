@@ -2,11 +2,10 @@
 //!
 //! Each loaded cleaner becomes one [`Source`]. The curated [`CatalogData`] adds what
 //! CleanerML does not say: the category the source is grouped under, a [`Risk`] tag for
-//! options with a real side effect, and which options need administrator rights or Expert
-//! mode. From that the catalog derives each option's safe default.
+//! options with a real side effect, and which options need administrator rights. From that the catalog derives each option's safe default.
 //!
 //! [`SourceSelection`] keeps what the user switched on per source and implements the derived
-//! row toggle; [`Catalog::visible`] applies *Show only installed apps* and Expert mode.
+//! row toggle; [`Catalog::visible`] applies *Show only installed apps*.
 
 mod data;
 mod selection;
@@ -40,8 +39,6 @@ pub struct SourceOption {
     pub risk: Option<Risk>,
     /// Needs administrator rights.
     pub admin: bool,
-    /// Only offered in Expert mode.
-    pub expert: bool,
     /// flushr can run every action of the option.
     pub supported: bool,
     /// Selected the first time the source is switched on.
@@ -58,8 +55,6 @@ pub struct Source {
     pub label: String,
     /// Group in the Clean view.
     pub category: Category,
-    /// The whole source is only shown in Expert mode.
-    pub expert: bool,
     /// Comes from community winapp2.ini rules rather than the shipped rules.
     pub community: bool,
     /// Options in rule order.
@@ -132,7 +127,6 @@ impl Catalog {
                 });
             }
             let cleaner_admin = entry.is_some_and(|e| e.admin);
-            let expert = entry.is_some_and(|e| e.expert);
 
             let options = cleaner
                 .options
@@ -154,14 +148,12 @@ impl Catalog {
                         warning: option.warning.clone(),
                         risk,
                         admin,
-                        expert,
                         supported,
                         default_on: option_entry
                             .and_then(|o| o.default)
                             .unwrap_or(risk.is_none())
                             && supported
-                            && !admin
-                            && !expert,
+                            && !admin,
                     }
                 })
                 .collect();
@@ -181,7 +173,6 @@ impl Catalog {
                 id: cleaner.id.clone(),
                 label: cleaner.label.clone(),
                 category: entry.map_or(Category::Other, |e| e.category),
-                expert,
                 community: false,
                 options,
             });
@@ -223,7 +214,6 @@ impl Catalog {
                         level: RiskLevel::Caution,
                     }),
                     admin: false,
-                    expert: false,
                     supported: option.unsupported_commands().is_empty(),
                     default_on: false,
                 })
@@ -235,7 +225,6 @@ impl Catalog {
                     .get(&cleaner.id)
                     .copied()
                     .unwrap_or(Category::Other),
-                expert: false,
                 community: true,
                 options,
             });
@@ -244,8 +233,15 @@ impl Catalog {
     }
 
     fn sort(&mut self) {
-        self.sources
-            .sort_by_cached_key(|s| (s.category, s.label.to_lowercase(), s.id.clone()));
+        // *System* (Windows itself) heads its group; the rest go by label.
+        self.sources.sort_by_cached_key(|s| {
+            (
+                s.category,
+                s.id.as_str() != SYSTEM,
+                s.label.to_lowercase(),
+                s.id.clone(),
+            )
+        });
     }
 
     /// Finds a source by cleaner id.
@@ -258,17 +254,14 @@ impl Catalog {
     ///
     /// `present` tells whether a scan found anything for a cleaner (see
     /// `ScanReport::present_cleaners` in `flushr-scan`). With `only_installed`, absent sources
-    /// are hidden, except *System*, which is always listed. Expert-only sources are hidden
-    /// unless `expert` is set.
+    /// are hidden, except *System*, which is always listed.
     pub fn visible(
         &self,
         present: impl Fn(&CleanerId) -> bool,
         only_installed: bool,
-        expert: bool,
     ) -> Vec<&Source> {
         self.sources
             .iter()
-            .filter(|s| expert || !s.expert)
             .filter(|s| !only_installed || s.id.as_str() == SYSTEM || present(&s.id))
             .collect()
     }
@@ -356,9 +349,9 @@ pub(crate) mod tests {
         category = "system"
         options.logs = { admin = true }
 
-        [deepscan]
+        [leftovers]
         category = "dev"
-        expert = true
+        options.tmp = { risk = "SLOW", level = "caution" }
 
         [opera]
         category = "browsers"
@@ -376,8 +369,8 @@ pub(crate) mod tests {
                 ],
             ),
             cleaner(
-                "deepscan",
-                "Deep scan",
+                "leftovers",
+                "Leftover files",
                 vec![option("tmp", None, ActionKind::Delete)],
             ),
             cleaner(
@@ -394,7 +387,7 @@ pub(crate) mod tests {
         let (catalog, issues) = sample();
         assert_eq!(issues, []);
         let ids: Vec<&str> = catalog.sources.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["system", "google_chrome", "opera", "deepscan"]);
+        assert_eq!(ids, ["system", "google_chrome", "opera", "leftovers"]);
         assert_eq!(
             catalog.source("google_chrome").unwrap().category,
             Category::Browsers
@@ -430,9 +423,7 @@ pub(crate) mod tests {
         assert!(system.option("logs").unwrap().admin);
         assert!(!system.option("logs").unwrap().default_on);
         assert!(system.option("tmp").unwrap().default_on);
-
-        let deep = catalog.source("deepscan").unwrap();
-        assert!(deep.expert && deep.options[0].expert && !deep.options[0].default_on);
+        assert!(!catalog.source("leftovers").unwrap().options[0].default_on);
     }
 
     #[test]
@@ -474,20 +465,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn hides_absent_and_expert_sources() {
+    fn hides_absent_sources() {
         let (catalog, _) = sample();
         let present = BTreeSet::from([CleanerId::new("google_chrome")]);
         let ids = |v: Vec<&Source>| v.iter().map(|s| s.id.to_string()).collect::<Vec<_>>();
 
         assert_eq!(
-            ids(catalog.visible(|id| present.contains(id), true, false)),
+            ids(catalog.visible(|id| present.contains(id), true)),
             ["system", "google_chrome"]
         );
         assert_eq!(
-            ids(catalog.visible(|id| present.contains(id), false, false)),
-            ["system", "google_chrome", "opera"]
+            ids(catalog.visible(|id| present.contains(id), false)),
+            ["system", "google_chrome", "opera", "leftovers"]
         );
-        assert_eq!(ids(catalog.visible(|_| true, true, true)).len(), 4);
+        assert_eq!(ids(catalog.visible(|_| true, true)).len(), 4);
     }
 
     #[test]
@@ -520,7 +511,7 @@ pub(crate) mod tests {
                 "google_chrome",
                 "opera",
                 "winapp2_thorium",
-                "deepscan",
+                "leftovers",
                 "winapp2_misc"
             ]
         );

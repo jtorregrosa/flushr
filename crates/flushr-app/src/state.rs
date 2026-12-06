@@ -415,7 +415,7 @@ impl State {
         )
     }
 
-    /// Changes one setting (`general.theme`, `cleaning.expert`, …) and saves it. Returns
+    /// Changes one setting (`general.theme`, `cleaning.confirm`, …) and saves it. Returns
     /// whether the caller should rescan: the custom locations or the community cleaners
     /// rebuild the sources, and the project folders change what a scan finds.
     ///
@@ -543,7 +543,7 @@ impl State {
             rules: Arc::clone(&self.rules),
             request: ScanRequest {
                 selection,
-                deep_roots: deep_roots(&self.settings),
+                deep_roots: deep_roots(),
                 projects: flushr_clean::Session::current()
                     .project_roots(&self.settings.cleaning.project_roots),
             },
@@ -661,7 +661,6 @@ impl State {
         for source in self.catalog.visible(
             |id| present.contains(id),
             self.settings.cleaning.only_installed,
-            self.settings.cleaning.expert,
         ) {
             let selection = view::selection_of(source, &self.selections);
             if !source.is_on(&selection) {
@@ -915,11 +914,8 @@ fn community(
     Some(community)
 }
 
-/// Deep scan roots: the user profile in expert mode, none otherwise.
-fn deep_roots(settings: &Settings) -> Vec<PathBuf> {
-    if !settings.cleaning.expert {
-        return Vec::new();
-    }
+/// Deep scan roots: the user profile.
+fn deep_roots() -> Vec<PathBuf> {
     flushr_clean::Session::current()
         .home()
         .into_iter()
@@ -991,11 +987,15 @@ mod tests {
     fn settings_apply_save_and_reject_bad_values() {
         let dir = tempfile::tempdir().unwrap();
         let mut first = state(dir.path());
-        assert!(!first.set_setting("cleaning.expert", "true").unwrap());
+        assert!(
+            !first
+                .set_setting("cleaning.close_after_flush", "true")
+                .unwrap()
+        );
         assert!(first.set_setting("cleaning.confirm", "maybe").is_err());
         assert!(first.set_setting("nope.key", "1").is_err());
         let again = state(dir.path());
-        assert!(again.settings_view().cleaning.expert);
+        assert!(again.settings_view().cleaning.close_after_flush);
         assert_eq!(again.settings_view().cleaning.confirm, "hold");
     }
 
@@ -1021,7 +1021,11 @@ mod tests {
         state.begin_scan().unwrap();
         let path = dir.path().join("obj").display().to_string();
         assert!(state.add_location(&path).is_err());
-        assert!(state.set_setting("cleaning.expert", "true").is_ok());
+        assert!(
+            state
+                .set_setting("cleaning.close_after_flush", "true")
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1267,28 +1271,18 @@ mod tests {
     fn deep_options_that_are_off_are_not_scanned() {
         let dir = tempfile::tempdir().unwrap();
         let mut state = state(dir.path());
-        state.set_setting("cleaning.expert", "true").unwrap();
-        let deepscan = CleanerId::new("deepscan");
+        let leftovers = CleanerId::new("leftovers");
         let deep_in = |state: &State, selection: &Selection| {
             state
                 .rules()
-                .cleaner("deepscan")
+                .cleaner("leftovers")
                 .unwrap()
                 .options
                 .iter()
-                .filter(|option| selection.includes(&deepscan, &option.id))
+                .filter(|option| selection.includes(&leftovers, &option.id))
                 .count()
         };
-
-        // Deep scan is off by default: the scan leaves it out and measures the rest.
-        let job = state.begin_scan().unwrap();
-        assert_eq!(deep_in(&state, &job.request.selection), 0);
-        assert!(
-            job.request
-                .selection
-                .includes(&CleanerId::new("google_chrome"), &OptionId::new("cache"))
-        );
-        let chrome = ScanReport {
+        let chrome = || ScanReport {
             options: vec![flushr_scan::OptionScan {
                 cleaner: CleanerId::new("google_chrome"),
                 option: OptionId::new("cache"),
@@ -1300,24 +1294,34 @@ mod tests {
             }],
             ..ScanReport::default()
         };
-        state.finish_scan(chrome, 5, 10, BTreeMap::new());
 
-        // Its row stays listed, unmeasured.
-        let view = state.view();
-        let row = view.sources.iter().find(|s| s.id == "deepscan").unwrap();
-        assert_eq!(row.detail, "0 of 9 on · not scanned");
-        assert_eq!(row.size.text, "—");
-        assert!(row.options.iter().all(|option| option.size.text == "—"));
-
-        // Turned on, the next scan measures it.
-        state.set_source("deepscan", true).unwrap();
+        // Leftover files are on by default, with no Expert mode in the way.
         let job = state.begin_scan().unwrap();
-        assert!(deep_in(&state, &job.request.selection) > 0);
+        assert_eq!(deep_in(&state, &job.request.selection), 3);
+        state.finish_scan(chrome(), 5, 10, BTreeMap::new());
+
+        // Turned off, the scan leaves the deep walk out and measures the rest.
+        state.set_source("leftovers", false).unwrap();
+        let job = state.begin_scan().unwrap();
+        assert_eq!(deep_in(&state, &job.request.selection), 0);
         assert!(
             job.request
                 .selection
                 .includes(&CleanerId::new("google_chrome"), &OptionId::new("cache"))
         );
+        state.finish_scan(chrome(), 5, 10, BTreeMap::new());
+
+        // Its row stays listed, unmeasured.
+        let view = state.view();
+        let row = view.sources.iter().find(|s| s.id == "leftovers").unwrap();
+        assert!(row.detail.ends_with("not scanned"), "{}", row.detail);
+        assert_eq!(row.size.text, "—");
+        assert!(row.options.iter().all(|option| option.size.text == "—"));
+
+        // Turned on again, the next scan measures it.
+        state.set_source("leftovers", true).unwrap();
+        let job = state.begin_scan().unwrap();
+        assert_eq!(deep_in(&state, &job.request.selection), 3);
     }
 
     #[test]
