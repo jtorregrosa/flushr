@@ -14,7 +14,7 @@ The system SHALL provide the settings of DESIGN.md §6 under dotted keys in four
 
 #### Scenario: Default values
 - **WHEN** the defaults are listed
-- **THEN** they are `general.theme` = `system` (`system`, `paper`, `ink`), `general.units` = `iec` (`iec`, `si`), `general.language` = `auto` (`auto`, `en`), `general.remember_window` = true, `cleaning.only_installed` = true, `cleaning.close_after_flush` = false, `cleaning.confirm` = `hold` (`hold`, `type`), `cleaning.expert` = false, `cleaning.custom_locations` = empty, `updates.check` = true, `updates.beta` = false, `updates.community_cleaners` = false, `advanced.debug_log` = false
+- **THEN** they are `general.theme` = `system` (`system`, `paper`, `ink`), `general.units` = `iec` (`iec`, `si`), `general.language` = `auto` (`auto`, `en`), `general.remember_window` = true, `cleaning.only_installed` = true, `cleaning.close_after_flush` = false, `cleaning.confirm` = `hold` (`hold`, `type`), `cleaning.expert` = false, `cleaning.custom_locations` = empty, `cleaning.project_roots` = empty, `updates.check` = true, `updates.beta` = false, `updates.community_cleaners` = false, `advanced.debug_log` = false
 
 ### Requirement: Settings are stored as versioned TOML
 The system SHALL store settings as `settings.toml` in the config folder, with a top-level `version` = 1 and one table per section, written atomically. A missing key SHALL take its default, a missing `version` SHALL be read as the current version, and unknown keys SHALL be ignored.
@@ -85,3 +85,14 @@ The system SHALL provide `flushr settings [--json]` to print every setting with 
 #### Scenario: Unknown key
 - **WHEN** the user runs `flushr settings set general.colour red`
 - **THEN** the command exits with code 2 and nothing is saved
+
+### Requirement: Project roots are absolute paths
+`cleaning.project_roots` SHALL accept only absolute Windows paths, stored like custom locations (backslashes, no trailing separator, repeats ignored case-insensitively). An empty list means the automatic roots of the scan engine.
+
+#### Scenario: Relative path
+- **WHEN** `cleaning.project_roots` is set to `src`
+- **THEN** the update is rejected and the list is unchanged
+
+#### Scenario: Duplicates
+- **WHEN** `cleaning.project_roots` is set to `D:\Code\`, `d:/code` and `C:\Repos`
+- **THEN** the list holds `D:\Code` and `C:\Repos`
