@@ -6,7 +6,7 @@ The Clean view is the main screen of the desktop app: it measures what can be re
 ## Requirements
 
 ### Requirement: The view model is built from the catalog and the scan
-The app SHALL build the Clean view from the catalog, the latest scan report and the remembered selections. Sources SHALL be grouped by category in catalog order; each source SHALL carry its options with their sizes, risk tags and selection, its derived row state and its detail text. Absent sources SHALL be hidden when *Show only installed apps* is on, except the System source.
+The app SHALL build the Clean view from the catalog, the latest scan report and the remembered selections. Sources SHALL be grouped by category in catalog order; each source SHALL carry its options with their sizes, risk tags and selection, its derived row state and its detail text. A shared link group SHALL add its bytes to the selected total, to its first holder's source row and to that row's category when every holder is on: its option selected and, for a project artifact, the artifact chosen. Option sizes and available sizes SHALL NOT include shared groups. Absent sources SHALL be hidden when *Show only installed apps* is on, except the System source.
 
 #### Scenario: Selected total
 - **WHEN** Chrome has `cache` (300 MiB) selected and `cookies` (2 MiB) not selected
@@ -19,6 +19,11 @@ The app SHALL build the Clean view from the catalog, the latest scan report and 
 #### Scenario: Absent source hidden
 - **WHEN** the scan found nothing for Opera and *Show only installed apps* is on
 - **THEN** Opera is not listed
+
+#### Scenario: Store and projects together
+- **GIVEN** a shared group of 40 MiB held by `pnpm/store` and a chosen `node_modules` artifact, with the store alone counting 60 MiB
+- **WHEN** both are on
+- **THEN** the pnpm row shows 100 MiB and the total includes it, and with the artifact off the row shows 60 MiB
 
 ### Requirement: Selections follow the derived row toggle and are remembered
 Turning a row on or off and toggling an option SHALL follow the catalog selection rules, return the updated view and save the selections to `selections.json`. Remembered selections SHALL be applied at the next start; sources without a remembered selection SHALL use the safe defaults. Unsupported options SHALL not be selectable.

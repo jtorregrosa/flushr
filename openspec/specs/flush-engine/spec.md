@@ -129,11 +129,16 @@ A source SHALL be blocked when any of its running detectors matches: a process w
 - **THEN** the `google_chrome` source is blocked with `chrome.exe is running` and none of its items is deleted
 
 ### Requirement: Dry run uses the same plan
-A dry run SHALL execute the same plan with the same checks and SHALL report what would be freed, deleted, skipped and refused, without changing the file system or the registry. A file with several hard links SHALL count, in a dry run, what the plan's estimate gives it.
+A dry run SHALL execute the same plan with the same checks and SHALL report what would be freed, deleted, skipped and refused, without changing the file system or the registry. A file with several hard links SHALL count, in a dry run, as it would in the flush: once, when the plan reaches its last link.
 
 #### Scenario: Preview
 - **WHEN** a plan is executed as a dry run
 - **THEN** every planned file still exists afterwards and the reported bytes equal the bytes of the files that passed the checks
+
+#### Scenario: Links over two options
+- **GIVEN** `store\a` and `project\a` are the only links of a 40-byte file, in two selected options
+- **WHEN** the plan is executed as a dry run
+- **THEN** 40 bytes are reported once and both links still exist
 
 ### Requirement: Results feed the receipt
 A flush SHALL report, per option, the bytes freed, the number of items deleted, and the skipped and failed items with their reasons, together with blocked sources, refused items, whether it was a dry run and whether it was cancelled.
