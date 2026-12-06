@@ -1106,6 +1106,7 @@ mod tests {
             option: option.clone(),
         });
         let reading = state.scan_progress().unwrap();
+        assert_eq!(reading.indexing.as_deref(), Some("C:"));
         assert!(
             reading.sentence.starts_with("Reading "),
             "{}",
@@ -1128,6 +1129,7 @@ mod tests {
         );
         state.scan_update(&ScanUpdate::Indexed);
         let done = state.scan_progress().unwrap();
+        assert_eq!(done.indexing, None);
         assert_eq!(done.sentence, "Measuring what can go…");
         assert!(
             done.status.starts_with("Scanning · 1 of "),

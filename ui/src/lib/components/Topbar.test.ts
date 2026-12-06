@@ -62,4 +62,18 @@ describe('Topbar', () => {
       .filter((fill) => fill !== null);
     expect(fills).toEqual(['currentColor']);
   });
+
+  it('hands the motion to the lockup', async () => {
+    vi.useFakeTimers();
+    try {
+      render(Topbar, {
+        props: { onaction: vi.fn(), onsearch: vi.fn(), controls: null, motion: 'scan' },
+      });
+      vi.advanceTimersByTime(1350);
+      await tick();
+      expect(screen.getByRole('img', { name: 'flushr' })).toHaveAttribute('data-motion', 'scan');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -223,6 +223,19 @@ The mark is 16.5 × 12 units. **Icon:** the mark at 72% of the plate width, cent
 | [`brand/lockup-mono.svg`](brand/lockup-mono.svg) | One colour (`currentColor`), for print or a single-ink surface |
 | [`brand/lockup-topbar.svg`](brand/lockup-topbar.svg) | The top bar: one colour, pixel-fitted (19 px tall), inlined by `BrandLockup.svelte` in `text/primary` |
 
+**Motion.** The top-bar lockup follows what the app is doing (`BrandLockup.svelte`, chosen by `brandMotion` in `ui/src/lib/brand.ts`). CSS keyframes on the inline SVG, `--motion-ease`, transforms and opacity only, one colour. The step and the three squares are **the four pixels**: in every motion they move with one pattern, staggered in that order, so the step never moves on its own.
+
+| Motion | When | What moves |
+|---|---|---|
+| Boot | Once, when the window opens (1.35 s); a state that arrives meanwhile waits | The outer bars draw, the middle bar slides out, the four pixels break off in order, the name fades in |
+| Index | While a scan indexes a volume (`Progress.indexing`) | Bars, then pixels, dim in a slow wave, top to bottom (1.8 s loop) |
+| Scan | While any other part of a scan runs | The four pixels leave the stack one after another in pixel steps and come back (1.6 s loop, 0.4 s apart) |
+| Flush | While a flush runs | The pixels (outside in), then the middle bar in whole-pixel blocks (right to left), break off and shrink away; the bar regrows in one piece and the pixels return (2.6 s loop) |
+| Done | Once, when a flush finishes | The pixels go, the middle bar steps back into three equal bars, then the mark returns to rest |
+| Rest | Otherwise | Nothing: the static lockup |
+
+The Flush blocks never sit side by side on their own (two anti-aliased edges leave a hairline): the solid bar stays under them and drops one block as that block leaves. There is no progress motion in the top bar; the hero and the status bar show progress. With `prefers-reduced-motion`, nothing moves: Boot and Done are skipped, and Index, Scan and Flush only fade the four pixels in turn.
+
 **No lime inside the app.** The lime mark is for surfaces outside the window. In the top bar the lockup is one colour, so the lime rule (§2) keeps its meaning: lime means the action.
 
 **Don't:** round the corners, recolour the lime bar, add gradients or shadows, stretch the mark, or set the name in live text as a logo.

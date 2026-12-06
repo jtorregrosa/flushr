@@ -9,6 +9,7 @@ export function normalizeProgress(progress: Progress_Deserialize): Progress {
     source: progress.source ?? null,
     sourceLabel: progress.sourceLabel ?? null,
     option: progress.option ?? null,
+    indexing: progress.indexing ?? null,
   };
 }
 

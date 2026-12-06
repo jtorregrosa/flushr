@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { defaultApi } from './lib/api';
+  import { brandMotion } from './lib/brand';
   import CommandPalette from './lib/components/CommandPalette.svelte';
   import Hero from './lib/components/Hero.svelte';
   import NoticeRow from './lib/components/NoticeRow.svelte';
@@ -92,6 +93,7 @@
 <div class="shell">
   <Topbar
     back={store.screen === 'settings'}
+    motion={brandMotion(view?.state, store.progress ?? view?.progress)}
     onaction={toggleSettings}
     onsearch={() => store.openPalette()}
   />

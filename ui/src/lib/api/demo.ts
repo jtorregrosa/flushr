@@ -537,8 +537,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     files: number,
     bytes: number,
     current: { source: DemoSource; option: DemoOption } | null,
+    indexing: string | null = null,
   ): Progress {
     const found = files === 1 ? '1 file' : `${group(files)} files`;
+    const indexed = indexing ? ` · indexing ${indexing}` : '';
     return {
       done,
       total,
@@ -550,7 +552,8 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       sentence: current
         ? `Reading ${current.source.label} · ${current.option.label} — ${found} so far.`
         : 'Measuring what can go…',
-      status: `Scanning · ${done} of ${total} options · ${group(files)} files`,
+      status: `Scanning${indexed} · ${done} of ${total} options · ${group(files)} files`,
+      indexing,
     };
   }
 
@@ -562,7 +565,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     let done = 0;
     let files = 0;
     let bytes = 0;
-    scanning = progressOf(0, total, 0, 0, optionsList[0] ?? null);
+    // Like the elevated app, the first options run while C: is indexed.
+    const indexedAfter = Math.ceil(total / 3);
+    const volume = (count: number) => (count < indexedAfter ? 'C:' : null);
+    scanning = progressOf(0, total, 0, 0, optionsList[0] ?? null, volume(0));
     const step = () => {
       if (!scanning) return;
       const current = optionsList[done];
@@ -575,7 +581,7 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       done += 1;
       files += current.option.items;
       bytes += current.option.bytes;
-      scanning = progressOf(done, total, files, bytes, optionsList[done] ?? null);
+      scanning = progressOf(done, total, files, bytes, optionsList[done] ?? null, volume(done));
       for (const listener of progressListeners) listener(scanning);
       setTimeout(step, stepMs);
     };

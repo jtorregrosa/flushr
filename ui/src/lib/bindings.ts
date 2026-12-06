@@ -503,6 +503,8 @@ export type Progress_Deserialize = {
 	sentence: string,
 	/**  Status bar message. */
 	status: string,
+	/**  The volume being indexed, such as `C:`, while the scan builds its index. */
+	indexing?: string | null,
 };
 
 /**  Progress of a running scan. */
@@ -525,6 +527,8 @@ export type Progress_Serialize = {
 	sentence: string,
 	/**  Status bar message. */
 	status: string,
+	/**  The volume being indexed, such as `C:`, while the scan builds its index. */
+	indexing: string | null,
 };
 
 /**  A risk tag as drawn. */
