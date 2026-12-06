@@ -5,5 +5,7 @@ pub mod drives;
 pub mod elevation;
 pub mod native;
 pub mod ntfs;
+mod program;
 pub mod session;
+mod uv;
 mod vhdx;

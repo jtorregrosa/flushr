@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `tool-cache-prune`). uv's cache, pruned by uv itself with
+`uv cache prune` (ADR 0012): it removes entries nothing can reach any more and keeps what
+environments use. uv hard-links its cache into environments, so deleting the folder would
+overstate the gain; the gain is measured when pruning. uv runs as the signed-in user, never
+elevated, from where its installers put it (`.local\bin` or `.cargo\bin`); PATH is never
+searched. The default cache folder only (UV_CACHE_DIR is not read).
+Not in BleachBit.
+
+-->
+<cleaner id="uv" os="windows">
+  <label>uv</label>
+  <description>Python package manager</description>
+  <running type="exe" same_user="true">uv.exe</running>
+  <option id="cache_prune">
+    <label>Unused cache entries</label>
+    <description>Lets uv remove what no environment uses; measured when done</description>
+    <action command="flushr.uv.cache_prune"/>
+  </option>
+</cleaner>

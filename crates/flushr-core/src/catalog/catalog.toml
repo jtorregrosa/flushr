@@ -415,6 +415,12 @@ options.python_venv = { risk = "LOSES DOWNLOADS", level = "caution" }
 category = "dev"
 options.browsers = { risk = "LOSES DOWNLOADS", level = "caution" }
 
+# flushr-authored: uv prunes its own cache (ADR 0012). Nothing environments use is removed, but
+# it runs another tool's program, so the owner turns it on.
+[uv]
+category = "dev"
+options.cache_prune = { default = false }
+
 [vcpkg]
 category = "dev"
 options.binary_cache = { risk = "SLOW", level = "caution" }

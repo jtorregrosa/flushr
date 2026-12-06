@@ -305,6 +305,8 @@ pub enum NativeCommand {
     DockerAnonymousVolumes,
     /// Docker containers that are not running (`flushr.docker.stopped_containers`).
     DockerStoppedContainers,
+    /// uv's cache entries nothing reaches, pruned by uv (`flushr.uv.cache_prune`).
+    UvCachePrune,
     /// Compact Docker Desktop's data disk (`flushr.vhdx.docker`).
     DockerDisk,
     /// Compact the disks of the WSL 2 distributions (`flushr.vhdx.wsl`).
@@ -313,7 +315,7 @@ pub enum NativeCommand {
 
 impl NativeCommand {
     /// Every native command.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::RecycleBin,
         Self::DnsCache,
         Self::Clipboard,
@@ -323,6 +325,7 @@ impl NativeCommand {
         Self::DockerUnusedImages,
         Self::DockerAnonymousVolumes,
         Self::DockerStoppedContainers,
+        Self::UvCachePrune,
         Self::DockerDisk,
         Self::WslDisks,
     ];
@@ -340,6 +343,7 @@ impl NativeCommand {
             Self::DockerUnusedImages => "flushr.docker.unused_images",
             Self::DockerAnonymousVolumes => "flushr.docker.anonymous_volumes",
             Self::DockerStoppedContainers => "flushr.docker.stopped_containers",
+            Self::UvCachePrune => "flushr.uv.cache_prune",
             Self::DockerDisk => "flushr.vhdx.docker",
             Self::WslDisks => "flushr.vhdx.wsl",
         }

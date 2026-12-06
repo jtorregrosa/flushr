@@ -9,7 +9,7 @@ use std::io;
 use flushr_core::rules::NativeCommand;
 use flushr_scan::NativeProbe;
 
-use super::{docker, vhdx};
+use super::{docker, uv, vhdx};
 use crate::native::{NativeOps, NativeRun};
 
 /// The real Windows implementation of [`NativeProbe`] and [`NativeOps`].
@@ -30,6 +30,7 @@ impl NativeProbe for SystemNative {
                 docker::probe(&docker::Pipe, command, docker::installed())
             }
             NativeCommand::DockerDisk | NativeCommand::WslDisks => Ok(vhdx::probe(command)),
+            NativeCommand::UvCachePrune => Ok(uv::probe()),
         }
     }
 }
@@ -51,6 +52,7 @@ impl NativeOps for SystemNative {
                 docker::prune(&docker::Pipe, command).map(NativeRun::done)
             }
             NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::compact(command),
+            NativeCommand::UvCachePrune => uv::prune(),
         }
     }
 
