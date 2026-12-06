@@ -4,13 +4,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use flushr_core::rules::{CleanerId, OptionId, RuleSet};
 use flushr_scan::{
-    CancelToken, Environment, ItemKind, MemoryRegistry, Operation, OptionRef, OptionStatus,
-    ScanEvent, ScanReport, ScanRequest, Scanner, Selection, Target,
+    CancelToken, Environment, ItemKind, MemoryRegistry, NtfsVolume, NtfsVolumes, Operation,
+    OptionRef, OptionStatus, ScanEvent, ScanReport, ScanRequest, Scanner, Selection, Target,
 };
 use tempfile::TempDir;
 
@@ -584,5 +586,83 @@ fn deep_searches_count_as_present_without_walking() {
         scanner
             .present(&CancelToken::new())
             .contains(&CleanerId::new("demo"))
+    );
+}
+
+/// Volumes that open nothing, but only once the gate opens (or after ten seconds).
+#[derive(Debug, Default)]
+struct GatedVolumes(Arc<(Mutex<bool>, Condvar)>);
+
+impl NtfsVolumes for GatedVolumes {
+    fn open(&self, _letter: char) -> io::Result<Option<Box<dyn NtfsVolume>>> {
+        let (open, changed) = &*self.0;
+        let guard = open.lock().unwrap();
+        drop(
+            changed
+                .wait_timeout_while(guard, Duration::from_secs(10), |open| !*open)
+                .unwrap(),
+        );
+        Ok(None)
+    }
+}
+
+#[test]
+fn options_that_walk_nothing_scan_while_the_volume_is_indexed() {
+    let dir = TempDir::new().unwrap();
+    write(&dir.path().join("Glob").join("a.tmp"), 3);
+    write(&dir.path().join("Walk").join("b.tmp"), 5);
+    let rules = rules(&format!(
+        "{}{}",
+        option(
+            "glob",
+            r#"<action command="delete" search="glob" path="%LocalAppData%\Glob\*.tmp"/>"#
+        ),
+        option(
+            "walk",
+            r#"<action command="delete" search="walk.all" path="%LocalAppData%\Walk"/>"#
+        ),
+    ));
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let scanner = Scanner::new(&rules, env(dir.path()), Box::new(MemoryRegistry::default()))
+        .with_volumes(Box::new(GatedVolumes(Arc::clone(&gate))));
+    let (sender, receiver) = crossbeam_channel::unbounded();
+    let events: Vec<ScanEvent> = std::thread::scope(|scope| {
+        let worker = scope
+            .spawn(|| scanner.scan(&ScanRequest::default(), Some(&sender), &CancelToken::new()));
+        let mut events = Vec::new();
+        for event in &receiver {
+            if matches!(&event, ScanEvent::OptionStarted { option, .. } if option.as_str() == "glob")
+            {
+                *gate.0.lock().unwrap() = true;
+                gate.1.notify_all();
+            }
+            let last = matches!(event, ScanEvent::Finished { .. });
+            events.push(event);
+            if last {
+                break;
+            }
+        }
+        worker.join().unwrap();
+        events
+    });
+    let position = |wanted: &dyn Fn(&ScanEvent) -> bool| {
+        events
+            .iter()
+            .position(wanted)
+            .unwrap_or_else(|| panic!("missing event in {events:?}"))
+    };
+    let started = |id: &'static str| move |event: &ScanEvent| matches!(event, ScanEvent::OptionStarted { option, .. } if option.as_str() == id);
+    let indexing = position(&|event| matches!(event, ScanEvent::VolumeIndexing { .. }));
+    let indexed = position(&|event| matches!(event, ScanEvent::VolumeIndexed { .. }));
+    let glob = position(&started("glob"));
+    let walk = position(&started("walk"));
+    assert!(indexing < indexed);
+    assert!(
+        glob < indexed,
+        "the glob option starts while indexing: {events:?}"
+    );
+    assert!(
+        walk > indexed,
+        "the walk option waits for the index: {events:?}"
     );
 }

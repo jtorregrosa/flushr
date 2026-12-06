@@ -279,8 +279,13 @@ pub enum ScanEvent {
         /// Reclaimable bytes.
         bytes: ByteSize,
     },
+    /// The scan started indexing a volume. Options that walk no folder may already be running.
+    VolumeIndexing {
+        /// Drive, such as `C:`.
+        volume: String,
+    },
     /// A volume the scan walks was indexed, or is walked folder by folder instead. Sent before
-    /// any option starts.
+    /// any option that walks folders starts.
     VolumeIndexed {
         /// Drive, such as `C:`.
         volume: String,

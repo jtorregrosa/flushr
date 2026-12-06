@@ -109,6 +109,8 @@ impl LiveScan {
                 self.finished.1 = self.finished.1.saturating_add(*bytes);
                 self.counts.done = self.counts.done.saturating_add(1).min(self.counts.total);
             }
+            ScanUpdate::Indexing { volume } => self.counts.indexing = Some(volume.clone()),
+            ScanUpdate::Indexed => self.counts.indexing = None,
             ScanUpdate::Quiet => return,
         }
         let (files, bytes) = self
@@ -1087,6 +1089,50 @@ mod tests {
             job.request
                 .selection
                 .includes(&CleanerId::new("google_chrome"), &OptionId::new("cache"))
+        );
+    }
+
+    #[test]
+    fn progress_names_the_volume_being_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        let _job = state.begin_scan().unwrap();
+        state.scan_update(&ScanUpdate::Indexing {
+            volume: "C:".to_owned(),
+        });
+        let (cleaner, option) = (CleanerId::new("google_chrome"), OptionId::new("cache"));
+        state.scan_update(&ScanUpdate::Started {
+            cleaner: cleaner.clone(),
+            option: option.clone(),
+        });
+        let reading = state.scan_progress().unwrap();
+        assert!(
+            reading.sentence.starts_with("Reading "),
+            "{}",
+            reading.sentence
+        );
+        state.scan_update(&ScanUpdate::Finished {
+            cleaner,
+            option,
+            files: 312,
+            bytes: 100,
+        });
+        let indexing = state.scan_progress().unwrap();
+        assert_eq!(indexing.sentence, "Indexing C: so folders read faster…");
+        assert_eq!(
+            indexing.status,
+            format!(
+                "Scanning · indexing C: · 1 of {} options · 312 files",
+                indexing.total
+            )
+        );
+        state.scan_update(&ScanUpdate::Indexed);
+        let done = state.scan_progress().unwrap();
+        assert_eq!(done.sentence, "Measuring what can go…");
+        assert!(
+            done.status.starts_with("Scanning · 1 of "),
+            "{}",
+            done.status
         );
     }
 

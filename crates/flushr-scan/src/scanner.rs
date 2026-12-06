@@ -110,14 +110,7 @@ impl<'r> Scanner<'r> {
         events: Option<&Sender<ScanEvent>>,
         cancel: &CancelToken,
     ) -> ScanReport {
-        let selected: Vec<(&Cleaner, &CleanerOption)> = self
-            .rules
-            .cleaners
-            .iter()
-            .flat_map(|cleaner| cleaner.options.iter().map(move |option| (cleaner, option)))
-            .filter(|(cleaner, option)| request.selection.includes(&cleaner.id, &option.id))
-            .collect();
-
+        let selected = self.selected(request);
         let mut cleaners: Vec<&Cleaner> = selected.iter().map(|(cleaner, _)| *cleaner).collect();
         cleaners.dedup_by(|a, b| a.id == b.id);
         let resolved: HashMap<&str, Resolved> = cleaners
@@ -143,29 +136,18 @@ impl<'r> Scanner<'r> {
                 .map(|(cleaner, option)| self.walk_roots(option, vars_of(cleaner), cancel))
                 .collect()
         };
-        let shared = if deep.is_empty() {
-            SharedWalks::default()
+        let (shared, deep_roots) = if deep.is_empty() {
+            (SharedWalks::default(), &[][..])
         } else {
-            Self::claims(
-                plain
-                    .iter()
-                    .filter_map(|(index, _)| walk_roots.get(*index))
-                    .flatten(),
-                &request.deep_roots,
+            let walked = plain.iter().filter_map(|(index, _)| walk_roots.get(*index));
+            (
+                Self::claims(walked.flatten(), &request.deep_roots),
+                &request.deep_roots[..],
             )
         };
-        let deep_roots = if deep.is_empty() {
-            &[][..]
-        } else {
-            &request.deep_roots[..]
-        };
-        let indexes = self.index(
-            walk_roots.iter().flatten().chain(deep_roots),
-            events,
-            cancel,
-        );
-        let index = indexes.as_ref().filter(|indexes| !indexes.is_empty());
-        let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption), listing: &DeepListing| {
+        let scan_one = |(cleaner, option): &(&Cleaner, &CleanerOption),
+                        listing: &DeepListing,
+                        index: Option<&Indexes>| {
             self.scan_option(
                 cleaner,
                 option,
@@ -179,12 +161,34 @@ impl<'r> Scanner<'r> {
                 cancel,
             )
         };
+        // Plain options that walk no folder cannot use the index: they scan while it builds,
+        // so progress starts at once.
+        let (early, plain): (Vec<_>, Vec<_>) = plain
+            .into_iter()
+            .partition(|(index, _)| walk_roots.get(*index).is_none_or(Vec::is_empty));
+        let (early, indexes) = rayon::join(
+            || {
+                let none = DeepListing::default();
+                early
+                    .par_iter()
+                    .map(|(position, entry)| (*position, scan_one(entry, &none, None)))
+                    .collect::<Vec<_>>()
+            },
+            || {
+                self.index(
+                    walk_roots.iter().flatten().chain(deep_roots),
+                    events,
+                    cancel,
+                )
+            },
+        );
+        let index = indexes.as_ref().filter(|indexes| !indexes.is_empty());
         let (plain, listing) = rayon::join(
             || {
                 let none = DeepListing::default();
                 plain
                     .par_iter()
-                    .map(|(index, entry)| (*index, scan_one(entry, &none)))
+                    .map(|(position, entry)| (*position, scan_one(entry, &none, index)))
                     .collect::<Vec<_>>()
             },
             || {
@@ -200,13 +204,10 @@ impl<'r> Scanner<'r> {
         } else {
             let listing = listing.with(shared.finish(index, cancel));
             deep.par_iter()
-                .map(|(index, entry)| (*index, scan_one(entry, &listing)))
+                .map(|(position, entry)| (*position, scan_one(entry, &listing, index)))
                 .collect::<Vec<_>>()
         };
-        let mut results = plain;
-        results.extend(deep);
-        // Rule order, as before the split.
-        results.sort_by_key(|(index, _)| *index);
+        let results = in_rule_order([early, plain, deep]);
         let issues = cleaners
             .iter()
             .filter_map(|cleaner| resolved.get(cleaner.id.as_str()))
@@ -219,6 +220,16 @@ impl<'r> Scanner<'r> {
         )
     }
 
+    /// The options `request` selects, in rule order.
+    fn selected(&self, request: &ScanRequest) -> Vec<(&Cleaner, &CleanerOption)> {
+        self.rules
+            .cleaners
+            .iter()
+            .flat_map(|cleaner| cleaner.options.iter().map(move |option| (cleaner, option)))
+            .filter(|(cleaner, option)| request.selection.includes(&cleaner.id, &option.id))
+            .collect()
+    }
+
     /// Indexes the NTFS volumes holding `roots`, when the scanner can read volumes.
     fn index<'a>(
         &self,
@@ -227,7 +238,20 @@ impl<'r> Scanner<'r> {
         cancel: &CancelToken,
     ) -> Option<Indexes> {
         let volumes = self.volumes.as_deref()?;
-        let (indexes, outcomes) = Indexes::build(volumes, letters_of(roots), cancel);
+        let (indexes, outcomes) = Indexes::build(
+            volumes,
+            letters_of(roots),
+            &mut |letter| {
+                if let Some(events) = events {
+                    events
+                        .send(ScanEvent::VolumeIndexing {
+                            volume: format!("{letter}:"),
+                        })
+                        .ok();
+                }
+            },
+            cancel,
+        );
         if let Some(events) = events {
             for outcome in outcomes {
                 events
@@ -721,7 +745,13 @@ impl<'r> Scanner<'r> {
     }
 }
 
-/// The resolved variables of `cleaner` (none when it has no entry).
+/// Results of the scan phases back in rule order, as before the split.
+fn in_rule_order<T>(phases: [Vec<(usize, T)>; 3]) -> Vec<(usize, T)> {
+    let mut results: Vec<(usize, T)> = phases.into_iter().flatten().collect();
+    results.sort_by_key(|(index, _)| *index);
+    results
+}
+
 /// The report of a scan from its variable issues and option results; sends `Finished`.
 fn report(
     issues: impl Iterator<Item = ScanIssue>,
@@ -746,6 +776,7 @@ fn report(
     report
 }
 
+/// The resolved variables of `cleaner` (none when it has no entry).
 fn vars_in<'a>(resolved: &'a HashMap<&str, Resolved>, cleaner: &Cleaner) -> &'a VarValues {
     match resolved.get(cleaner.id.as_str()) {
         Some(r) => &r.vars,

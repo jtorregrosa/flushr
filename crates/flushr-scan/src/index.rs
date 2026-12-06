@@ -75,6 +75,7 @@ impl Indexes {
     pub(crate) fn build(
         source: &dyn NtfsVolumes,
         letters: impl IntoIterator<Item = char>,
+        started: &mut dyn FnMut(char),
         cancel: &CancelToken,
     ) -> (Self, Vec<VolumeOutcome>) {
         let mut letters: Vec<char> = letters
@@ -89,7 +90,8 @@ impl Indexes {
             if cancel.is_cancelled() {
                 break;
             }
-            let started = Instant::now();
+            started(letter);
+            let clock = Instant::now();
             let result = match source.open(letter) {
                 Ok(Some(volume)) => VolumeIndex::build(letter, volume.as_ref(), cancel)
                     .map_err(|error| error.to_string()),
@@ -103,7 +105,7 @@ impl Indexes {
             });
             outcomes.push(VolumeOutcome {
                 letter,
-                elapsed: started.elapsed(),
+                elapsed: clock.elapsed(),
                 result,
             });
         }
@@ -1067,8 +1069,14 @@ mod tests {
             map.insert('C', (records(&tree()), false));
             map.insert('E', (records(&tree()), true));
         }
-        let (indexes, outcomes) =
-            Indexes::build(&volumes, ['c', 'D', 'E', 'C'], &CancelToken::new());
+        let mut started = Vec::new();
+        let (indexes, outcomes) = Indexes::build(
+            &volumes,
+            ['c', 'D', 'E', 'C'],
+            &mut |letter| started.push(letter),
+            &CancelToken::new(),
+        );
+        assert_eq!(started, ['C', 'D', 'E']);
         let results: Vec<(char, bool)> = outcomes
             .iter()
             .map(|o| (o.letter, o.result.is_ok()))
