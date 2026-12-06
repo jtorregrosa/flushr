@@ -129,7 +129,7 @@ impl Facilities {
             registry: flushr_clean::Session::current().registry(),
             native: Some(Box::new(flushr_clean::os::native::SystemNative)),
             volumes: Some(Box::new(flushr_clean::os::ntfs::SystemVolumes)),
-            processes: ProcessList::from_system(),
+            processes: flushr_clean::Session::current().processes(),
         }
     }
 }

@@ -29,11 +29,19 @@ impl ProcessList {
         }
     }
 
-    /// Reads the processes of this machine. An unreadable process table yields an
-    /// empty list.
+    /// Reads the processes of this machine, "mine" meaning owned by the process account. An
+    /// unreadable process table yields an empty list.
     #[must_use]
     pub fn from_system() -> Self {
-        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+        Self::from_system_for(None)
+    }
+
+    /// Reads the processes of this machine, "mine" meaning owned by the user with SID `user`,
+    /// or by the process account when `None`.
+    #[must_use]
+    pub fn from_system_for(user: Option<&str>) -> Self {
+        use std::str::FromStr as _;
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, Uid, UpdateKind};
 
         let Ok(mut system) = System::new() else {
             return Self::default();
@@ -43,10 +51,13 @@ impl ProcessList {
             true,
             ProcessRefreshKind::nothing().with_user(UpdateKind::OnlyIfNotSet),
         );
-        let me = sysinfo::get_current_pid()
-            .ok()
-            .and_then(|pid| system.process(pid))
-            .and_then(|process| process.user_id().cloned());
+        let me = match user {
+            Some(sid) => Uid::from_str(sid).ok(),
+            None => sysinfo::get_current_pid()
+                .ok()
+                .and_then(|pid| system.process(pid))
+                .and_then(|process| process.user_id().cloned()),
+        };
         Self {
             entries: system
                 .processes()
@@ -57,6 +68,11 @@ impl ProcessList {
                 })
                 .collect(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn runs_for_test(&self, name: &str, same_user: bool) -> bool {
+        self.runs(name, same_user)
     }
 
     fn runs(&self, name: &str, same_user: bool) -> bool {

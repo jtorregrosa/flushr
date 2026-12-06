@@ -7,9 +7,7 @@ use std::process::ExitCode;
 use clap::Args;
 use flushr_clean::os::native::SystemNative;
 use flushr_clean::os::ntfs::SystemVolumes;
-use flushr_clean::{
-    DeletionPlan, FlushReport, Flusher, Mode, ProcessList, ProtectedPaths, RunningApps,
-};
+use flushr_clean::{DeletionPlan, FlushReport, Flusher, Mode, ProtectedPaths, RunningApps};
 use flushr_core::catalog::{Catalog, CatalogData};
 use flushr_core::rules::{CleanerId, OptionId};
 use flushr_core::size::Units;
@@ -70,7 +68,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let session = flushr_clean::Session::current();
     let env = session.environment();
     let protected = ProtectedPaths::for_windows(&env, &session.user_folders());
-    let running = RunningApps::detect(&rules, &env, &ProcessList::from_system());
+    let running = RunningApps::detect(&rules, &env, &session.processes());
     let scanner = Scanner::new(&rules, env, session.registry())
         .with_native(Box::new(SystemNative))
         .with_volumes(Box::new(SystemVolumes));
@@ -83,7 +81,7 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let plan = DeletionPlan::build(&measured, &selection, &protected, running.reasons());
 
     // Check again right before acting: an application may have started since.
-    let fresh = RunningApps::detect(&rules, &session.environment(), &ProcessList::from_system());
+    let fresh = RunningApps::detect(&rules, &session.environment(), &session.processes());
     let registry = session.registry_editor();
     let mode = if args.dry_run {
         Mode::DryRun

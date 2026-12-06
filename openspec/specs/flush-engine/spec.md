@@ -204,7 +204,7 @@ A flush SHALL delete the files and links of one option in parallel. Edit and row
 - **THEN** the folder is skipped as not empty, whatever order its planned files were removed in
 
 ### Requirement: Flushes act on the signed-in user
-A flush SHALL use the same user resolution as the scan: paths, `HKCU` registry deletions, running-application lock files and the protected user folders (Documents, Desktop, Music, Pictures, Videos) SHALL belong to the signed-in user when another account elevated the app.
+A flush SHALL use the same user resolution as the scan: paths, `HKCU` registry deletions, running-application lock files, which processes count as the user's own for running detectors, and the protected user folders (Documents, Desktop, Music, Pictures, Videos) SHALL belong to the signed-in user when another account elevated the app.
 
 #### Scenario: Protected folders of the signed-in user
 - **GIVEN** user `ana` is signed in and the process runs as `admin`
