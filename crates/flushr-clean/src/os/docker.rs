@@ -342,14 +342,24 @@ pub(crate) fn probe(
     }
 }
 
-/// Prunes a Docker command's objects.
-pub(crate) fn prune(engine: &dyn Engine, command: NativeCommand) -> io::Result<()> {
+/// Prunes a Docker command's objects and returns the bytes the engine says it reclaimed, or
+/// `None` when its answer does not say.
+pub(crate) fn prune(engine: &dyn Engine, command: NativeCommand) -> io::Result<Option<u64>> {
+    #[derive(Deserialize)]
+    struct Pruned {
+        #[serde(rename = "SpaceReclaimed")]
+        space_reclaimed: Option<u64>,
+    }
     let path = prune_path(command)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a Docker command"))?;
     let result = engine
         .request("POST", &path, PRUNE_TIMEOUT)
         .and_then(ok)
-        .map(drop);
+        .map(|body| {
+            serde_json::from_slice::<Pruned>(&body)
+                .ok()
+                .and_then(|pruned| pruned.space_reclaimed)
+        });
     *LAST.lock().unwrap_or_else(PoisonError::into_inner) = None;
     match result {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -521,9 +531,31 @@ mod tests {
             ["GET /v1.44/system/df"]
         );
 
-        prune(&engine, NativeCommand::DockerDanglingImages).unwrap();
+        // The df answer carries no `SpaceReclaimed`, so the planned bytes stand.
+        assert_eq!(
+            prune(&engine, NativeCommand::DockerDanglingImages).unwrap(),
+            None
+        );
         assert!(LAST.lock().unwrap().is_none());
         assert!(engine.calls.lock().unwrap()[1].starts_with("POST /v1.44/images/prune"));
+    }
+
+    #[test]
+    fn a_prune_reports_what_the_engine_reclaimed() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        let engine = answer(
+            200,
+            r#"{"ImagesDeleted":[{"Deleted":"sha256:1"}],"SpaceReclaimed":123456}"#,
+        );
+        assert_eq!(
+            prune(&engine, NativeCommand::DockerUnusedImages).unwrap(),
+            Some(123_456)
+        );
+        let empty = answer(200, r#"{"CachesDeleted":null,"SpaceReclaimed":0}"#);
+        assert_eq!(
+            prune(&empty, NativeCommand::DockerBuildCache).unwrap(),
+            Some(0)
+        );
     }
 
     #[test]
