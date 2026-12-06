@@ -58,6 +58,13 @@ pub enum ScanUpdate {
         /// Reclaimable bytes.
         bytes: u64,
     },
+    /// A volume is being indexed (ADR 0010).
+    Indexing {
+        /// Drive, such as `C:`.
+        volume: String,
+    },
+    /// The volume being indexed is done.
+    Indexed,
     /// Nothing happened for a while (50 ms); a chance to send what is pending.
     Quiet,
 }
@@ -91,7 +98,8 @@ impl ScanUpdate {
                 files,
                 bytes: bytes.0,
             }),
-            ScanEvent::VolumeIndexed { .. } => Some(ScanUpdate::Quiet),
+            ScanEvent::VolumeIndexing { volume } => Some(ScanUpdate::Indexing { volume }),
+            ScanEvent::VolumeIndexed { .. } => Some(ScanUpdate::Indexed),
             ScanEvent::Finished { .. } => None,
         }
     }

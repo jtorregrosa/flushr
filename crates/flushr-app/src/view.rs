@@ -345,6 +345,8 @@ pub struct ScanCounts {
     pub bytes: u64,
     /// The option being read (the most recently started one still running).
     pub current: Option<(CleanerId, OptionId)>,
+    /// The volume being indexed, such as `C:`.
+    pub indexing: Option<String>,
 }
 
 /// What [`build`] reads.
@@ -906,7 +908,10 @@ impl Progress {
                 "Reading {source} · {option} — {} so far.",
                 files_phrase(counts.files)
             ),
-            None => "Measuring what can go…".to_owned(),
+            None => match &counts.indexing {
+                Some(volume) => format!("Indexing {volume} so folders read faster…"),
+                None => "Measuring what can go…".to_owned(),
+            },
         };
         let (source, source_label, option) = match current {
             Some((id, source, option)) => (Some(id), Some(source), Some(option)),
@@ -937,8 +942,13 @@ fn files_phrase(files: u64) -> String {
 
 /// The status bar while a scan runs.
 fn scan_status(counts: &ScanCounts) -> String {
+    let indexing = counts
+        .indexing
+        .as_ref()
+        .map(|volume| format!(" · indexing {volume}"))
+        .unwrap_or_default();
     format!(
-        "Scanning · {} of {} options · {} files",
+        "Scanning{indexing} · {} of {} options · {} files",
         counts.done,
         counts.total,
         group(counts.files)
