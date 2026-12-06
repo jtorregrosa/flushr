@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `hard-link-sizes`). Bun's global install cache, at its
+default location only (`BUN_INSTALL_CACHE_DIR` and bunfig.toml are not read). Bun hard-links
+cached files into node_modules, so the scan counts a file only when all its links are in the
+cache (NTFS index). Projects on Bun's global store (`<cache>\links`) need `bun install` again.
+Not in BleachBit.
+
+-->
+<cleaner id="bun" os="windows">
+  <label>Bun</label>
+  <description>JavaScript runtime and package manager</description>
+  <running type="exe" same_user="true">bun.exe</running>
+  <option id="cache">
+    <label>Package cache</label>
+    <description>Delete downloaded packages</description>
+    <warning>Packages are downloaded again the next time a project needs them. Projects on Bun's global store need bun install again.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.bun\install\cache"/>
+  </option>
+</cleaner>

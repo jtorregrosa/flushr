@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `hard-link-sizes`). pnpm's content-addressable store, at its
+default Windows location only (`storeDir`, `PNPM_HOME` and `XDG_DATA_HOME` are not read). pnpm
+hard-links store files into each project's node_modules, so deleting the store frees only the
+files no project links; the scan counts a file only when all its links are in the store (NTFS
+index). Projects keep working; those on pnpm's global virtual store (`<store>\links`) need
+`pnpm install` again.
+Not in BleachBit.
+
+-->
+<cleaner id="pnpm" os="windows">
+  <label>pnpm</label>
+  <description>Node.js package manager</description>
+  <running type="exe" same_user="true">pnpm.exe</running>
+  <option id="store">
+    <label>Package store</label>
+    <description>Delete stored packages that no project links</description>
+    <warning>Packages are downloaded again the next time a project needs them. Projects on pnpm's global virtual store need pnpm install again.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\pnpm\store"/>
+  </option>
+</cleaner>

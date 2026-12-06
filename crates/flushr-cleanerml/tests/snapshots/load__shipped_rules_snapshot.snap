@@ -32,6 +32,8 @@ brave
   passwords
   vacuum
   site_preferences
+bun
+  cache
 cargo
   registry
   git
@@ -249,6 +251,8 @@ pip
   cache
 playwright
   browsers
+pnpm
+  store
 poetry
   cache
 projects

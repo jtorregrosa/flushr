@@ -118,7 +118,7 @@ mod tests {
         // 107 of the 108 vendored BleachBit files (not the retired `deepscan.xml`) plus
         // `system.xml`, 20 developer tool cleaners, `projects.xml`, `leftovers.xml`,
         // `docker_engine.xml` and `virtual_disks.xml`.
-        assert_eq!(files.len(), 132);
+        assert_eq!(files.len(), 134);
         assert!(files.iter().any(|(name, _)| *name == "system.xml"));
         assert!(files.iter().any(|(name, _)| *name == "leftovers.xml"));
         assert!(files.iter().all(|(name, _)| *name != "deepscan.xml"));

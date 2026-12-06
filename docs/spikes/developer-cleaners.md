@@ -75,7 +75,7 @@ From the code (paths relative to the repo):
 - **Running apps.** Declared per cleaner (`<running type="exe">`), detected with a process snapshot. The source is skipped with a notice and processes are never killed. This fits IDEs, Gradle daemons and Docker Desktop.
 - **Read-only files.** Already cleared before deletion (`execute.rs`), which the Go module cache needs.
 - **Gaps that touch every tier:**
-  - **Hard links.** Sizes don't account for hard links: no file-ID de-duplication and no link-count check anywhere in the scan. pnpm, uv, conda and bun hard-link their caches into projects, so flushr would overstate what they free.
+  - **Hard links.** Sizes don't account for hard links: no file-ID de-duplication and no link-count check anywhere in the scan. pnpm, uv, conda and bun hard-link their caches into projects, so flushr would overstate what they free. *Update (`hard-link-sizes`, #61): the NTFS index now counts links; a linked file counts once, and only when all its links are in the option. uv prunes itself (`tool-cache-prune`); conda is not covered.*
   - **Elevation and the user profile.** flushr resolves paths from the elevated process's own environment. With an over-the-shoulder admin, `%USERPROFILE%` is the admin's profile. ADR 0010 mentions a notice for that case, but it is not implemented.
 
 ## 4. The tiers in detail
@@ -88,7 +88,7 @@ One `rules/devtools.xml` with fixed-path options, plus catalog rows. Each option
 |---|---|---|
 | npm · cache | `%LocalAppData%\npm-cache\_cacache` (npm `cache` config) | Self-healing; npm never prunes. Can't read `npm config`; covers the default and `npm_config_cache` |
 | Yarn · cache | v1 `%LocalAppData%\Yarn\Cache`; Berry `~/.yarn/berry/cache` | **Never** a project's `.yarn/cache` (may be committed for zero-installs) |
-| pnpm · store | `%LocalAppData%\pnpm\store` | Needs hard-link-aware sizing, and is only worth it after projects are cleaned. Prefer leaving it to `pnpm store prune` (tier 3 style). **Not in tier 1** |
+| pnpm · store | `%LocalAppData%\pnpm\store` | Needs hard-link-aware sizing, and is only worth it after projects are cleaned. Prefer leaving it to `pnpm store prune` (tier 3 style). **Not in tier 1** *(shipped in `hard-link-sizes` as a delete rule with link-aware sizes)* |
 | Cargo · registry, git | `~/.cargo/registry/{cache,src}`, `~/.cargo/git/{db,checkouts}` (`CARGO_HOME`) | **Never `bin/`** or `.crates*.json`. Low value: Cargo auto-GCs unused entries since 1.88 |
 | NuGet · global packages, http cache | `~/.nuget/packages` (`NUGET_PACKAGES`), `%LocalAppData%\NuGet\v3-cache`, `plugins-cache` | VS must be closed; projects restore afterwards. The http cache is safe |
 | pip · cache | `%LocalAppData%\pip\Cache` (`PIP_CACHE_DIR`) | winapp2 already has it |
