@@ -12,6 +12,8 @@ amule
   known_files
   known_clients
   backup
+android_emulator
+  quick_boot
 android_studio
   gradle_cache
   ide_cache

@@ -287,6 +287,11 @@ options.recordings = { risk = "IRREVERSIBLE", level = "danger" }
 category = "dev"
 options.gradle_cache = { risk = "LOSES DOWNLOADS", level = "caution" }
 
+# flushr-authored. The only cost is one cold boot per virtual device.
+[android_emulator]
+category = "dev"
+options.quick_boot = { risk = "SLOW", level = "caution" }
+
 [claude]
 category = "dev"
 options.backup = { risk = "IRREVERSIBLE", level = "danger" }
