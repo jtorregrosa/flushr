@@ -34,7 +34,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | UI lint / types / tests | `pnpm lint`, `pnpm check`, `pnpm test` |
 | Format | `cargo fmt` and `pnpm format` |
 
-`pwsh scripts/ci.ps1` runs every gate locally (same as `.github/workflows/ci.yml`; `-Quick` skips `cargo deny` and the UI build). Keep it green before committing.
+`pwsh scripts/ci.ps1` runs every gate locally (same as `.github/workflows/ci.yml`; `-Quick` skips `cargo deny` and the UI build). Keep it green before committing. **CI is local only:** the repository is private on a free plan, so the GitHub workflow runs only when started by hand (`workflow_dispatch`); never trigger it.
 
 ## Working agreements
 
@@ -47,7 +47,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 
 ## Autonomous work (agreed with the owner, 2026-12-04)
 
-- **Flow per OpenSpec change:** branch `change/<name>` → propose → apply → `pwsh scripts/ci.ps1` green locally → PR → merge (squash) without waiting for remote CI or review → archive the change → close its issue and move it to Done on the project board (https://github.com/users/jtorregrosa/projects/1). The owner reviews merged PRs afterwards.
+- **Flow per OpenSpec change:** branch `change/<name>` → propose → apply → `pwsh scripts/ci.ps1` green locally → PR → merge (squash) without remote CI or review → archive the change → close its issue and move it to Done on the project board (https://github.com/users/jtorregrosa/projects/1). The owner reviews merged PRs afterwards.
 - **Stop and ask before:** spending money, publishing anything (repo visibility, releases, announcements), or deleting real data. Everything else (including revisiting a design detail when implementation proves it wrong) is decided autonomously and recorded in the change's design.md or an ADR.
 
 ## Product decisions (2026-12-04)
