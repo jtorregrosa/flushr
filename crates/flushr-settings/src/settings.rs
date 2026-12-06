@@ -90,8 +90,6 @@ pub struct Cleaning {
     pub close_after_flush: bool,
     /// How risky flushes are confirmed.
     pub confirm: Confirm,
-    /// Show expert-only sources such as deep scan.
-    pub expert: bool,
     /// Extra folders to clean, absolute paths.
     pub custom_locations: Vec<String>,
     /// Folders searched for developer projects, absolute paths. Empty means every fixed
@@ -107,7 +105,6 @@ impl Default for Cleaning {
             only_installed: true,
             close_after_flush: false,
             confirm: Confirm::Hold,
-            expert: false,
             custom_locations: Vec::new(),
             project_roots: Vec::new(),
             project_idle_days: 30,
@@ -483,7 +480,6 @@ mod tests {
                 "cleaning.close_after_flush = false",
                 "cleaning.confirm = \"hold\"",
                 "cleaning.custom_locations = []",
-                "cleaning.expert = false",
                 "cleaning.only_installed = true",
                 "cleaning.project_idle_days = 30",
                 "cleaning.project_roots = []",
@@ -524,6 +520,18 @@ mod tests {
         let loaded = load_settings_from(dir.path());
         assert_eq!(loaded.recovered, None);
         assert_eq!(loaded.value.general.theme, Theme::Ink);
+    }
+
+    #[test]
+    fn files_with_the_removed_expert_key_still_load() {
+        let dir = dir();
+        let _ = fs::write(
+            dir.path().join(SETTINGS_FILE),
+            "[cleaning]\nexpert = true\nconfirm = \"type\"\n",
+        );
+        let loaded = load_settings_from(dir.path());
+        assert_eq!(loaded.recovered, None);
+        assert_eq!(loaded.value.cleaning.confirm, Confirm::Type);
     }
 
     #[test]
@@ -580,8 +588,12 @@ mod tests {
     #[test]
     fn set_changes_one_key() {
         let mut settings = Settings::default();
-        assert_eq!(settings.set("cleaning.expert", "true"), Ok(()));
-        assert!(settings.cleaning.expert);
+        assert_eq!(settings.set("cleaning.close_after_flush", "true"), Ok(()));
+        assert!(settings.cleaning.close_after_flush);
+        assert!(matches!(
+            settings.set("cleaning.expert", "true"),
+            Err(SetError::UnknownKey { .. })
+        ));
         assert_eq!(settings.set("general.theme", "ink"), Ok(()));
         assert_eq!(settings.general.theme, Theme::Ink);
         assert_eq!(settings.set("general.units", "\"si\""), Ok(()));
@@ -613,7 +625,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(matches!(
-            settings.set("cleaning.expert", "maybe"),
+            settings.set("cleaning.close_after_flush", "maybe"),
             Err(SetError::InvalidValue { .. })
         ));
         assert_eq!(settings, before);
@@ -687,7 +699,7 @@ mod tests {
     #[test]
     fn update_saves_at_once_and_rejections_write_nothing() {
         let dir = dir();
-        let loaded = update_settings_in(dir.path(), "cleaning.expert", "true");
+        let loaded = update_settings_in(dir.path(), "cleaning.close_after_flush", "true");
         assert!(matches!(
             loaded,
             Ok(Loaded {
@@ -695,7 +707,12 @@ mod tests {
                 ..
             })
         ));
-        assert!(load_settings_from(dir.path()).value.cleaning.expert);
+        assert!(
+            load_settings_from(dir.path())
+                .value
+                .cleaning
+                .close_after_flush
+        );
         let before = fs::read(dir.path().join(SETTINGS_FILE)).unwrap_or_default();
         assert!(matches!(
             update_settings_in(dir.path(), "general.units", "bits"),

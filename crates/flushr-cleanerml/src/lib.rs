@@ -115,9 +115,12 @@ mod tests {
     #[test]
     fn embeds_the_pinned_corpus_and_authored_rules_sorted() {
         let files = embedded_files();
-        // 108 vendored BleachBit files plus `system.xml` and 18 developer tool cleaners and `projects.xml`.
+        // 107 of the 108 vendored BleachBit files (not the retired `deepscan.xml`) plus
+        // `system.xml`, 18 developer tool cleaners, `projects.xml` and `leftovers.xml`.
         assert_eq!(files.len(), 128);
         assert!(files.iter().any(|(name, _)| *name == "system.xml"));
+        assert!(files.iter().any(|(name, _)| *name == "leftovers.xml"));
+        assert!(files.iter().all(|(name, _)| *name != "deepscan.xml"));
         assert!(files.windows(2).all(|w| w[0].0 < w[1].0));
         assert!(files.iter().all(|(name, src)| {
             std::path::Path::new(name)

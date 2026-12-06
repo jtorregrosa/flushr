@@ -1,4 +1,4 @@
-//! Settings that shape the rule set: custom locations and expert mode.
+//! Settings that shape the rule set: custom locations, and the retired deep scan.
 #![allow(clippy::expect_used)]
 
 use std::path::Path;
@@ -17,12 +17,12 @@ fn json(output: &Output) -> serde_json::Value {
 }
 
 #[test]
-fn expert_only_sources_are_refused_without_expert_mode() {
+fn the_retired_deep_scan_is_an_unknown_cleaner() {
     let dir = tempfile::tempdir().expect("tempdir");
     let refused = flushr(dir.path(), &["flush", "--dry-run", "--cleaner", "deepscan"]);
     assert_eq!(refused.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&refused.stderr);
-    assert!(stderr.contains("needs expert mode"), "{stderr}");
+    assert!(stderr.contains("unknown cleaner `deepscan`"), "{stderr}");
     assert_eq!(refused.stdout, Vec::<u8>::new());
 }
 

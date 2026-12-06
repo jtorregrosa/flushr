@@ -82,7 +82,7 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
     }
     let request = ScanRequest {
         selection,
-        deep_roots: context::deep_roots(&settings),
+        deep_roots: context::deep_roots(),
         projects: context::project_roots(&settings, &args.project_roots),
     };
 

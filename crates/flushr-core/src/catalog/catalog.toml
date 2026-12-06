@@ -2,7 +2,6 @@
 #
 #   category = "system" | "browsers" | "apps" | "dev" | "media" | "other"   (required)
 #   admin    = true    every option needs administrator rights (ADR 0008)
-#   expert   = true    the source is only shown in Expert mode
 #   options.<id> = { risk = "<TAG>", level = "caution" | "danger", admin = true, default = true }
 #   (`default` overrides "untagged options are on": `projects` relies on its idle rule instead)
 #
@@ -295,18 +294,8 @@ options.file_history = { risk = "IRREVERSIBLE", level = "caution" }
 options.memory = { risk = "IRREVERSIBLE", level = "danger" }
 options.session = { risk = "IRREVERSIBLE", level = "caution" }
 
-[deepscan]
-category = "dev"
-expert = true
-options.angular = { risk = "SLOW", level = "caution" }
-options.backup = { risk = "IRREVERSIBLE", level = "danger" }
-options.ds_store = { risk = "SLOW", level = "caution" }
-options.node_modules = { risk = "LOSES DOWNLOADS", level = "caution" }
-options.venv = { risk = "LOSES DOWNLOADS", level = "caution" }
-options.pycache = { risk = "SLOW", level = "caution" }
-options.thumbs_db = { risk = "SLOW", level = "caution" }
-options.tmp = { risk = "SLOW", level = "caution" }
-options.vim_swap_user = { risk = "SLOW", level = "caution" }
+[leftovers]
+category = "system"
 
 [docker]
 category = "dev"

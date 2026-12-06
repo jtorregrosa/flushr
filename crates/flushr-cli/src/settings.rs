@@ -21,7 +21,7 @@ pub(crate) struct SettingsArgs {
 enum SettingsCommand {
     /// Change one setting and save it at once, e.g. `set general.units si`.
     Set {
-        /// Dotted key, e.g. `cleaning.expert`.
+        /// Dotted key, e.g. `cleaning.confirm`.
         key: String,
         /// New value, read as TOML (`true`, `ink`, `['C:\Logs']`).
         value: String,
@@ -132,7 +132,8 @@ mod tests {
     fn text_lists_dotted_keys() {
         let text = render_text(&Settings::default());
         assert!(text.contains("general.units = \"iec\"\n"), "{text}");
-        assert!(text.contains("cleaning.expert = false\n"), "{text}");
+        assert!(text.contains("cleaning.confirm = \"hold\"\n"), "{text}");
+        assert!(!text.contains("expert"), "{text}");
     }
 
     #[test]

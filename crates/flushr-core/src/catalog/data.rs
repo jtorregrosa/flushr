@@ -1,4 +1,4 @@
-//! Curated catalog data: categories, risks and administrator/Expert flags per cleaner.
+//! Curated catalog data: categories, risks and administrator flags per cleaner.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -132,9 +132,6 @@ pub struct CleanerEntry {
     /// Every option needs administrator rights.
     #[serde(default)]
     pub admin: bool,
-    /// The whole source is only shown in Expert mode.
-    #[serde(default)]
-    pub expert: bool,
     /// Per-option entries, keyed by option id.
     #[serde(default)]
     pub options: BTreeMap<String, OptionEntry>,
@@ -242,7 +239,6 @@ mod tests {
         );
         assert_eq!(chrome.options["ai"].risk, None);
         assert!(data.cleaners["windows_defender"].admin);
-        assert!(!data.cleaners["windows_defender"].expert);
     }
 
     #[test]
@@ -250,6 +246,7 @@ mod tests {
         for text in [
             "[x]\ncategory = \"games\"",
             "[x]\ncategory = \"apps\"\ncolour = 1",
+            "[x]\ncategory = \"apps\"\nexpert = true",
             "[x]\ncategory = \"apps\"\noptions.a = { risk = \"SCARY\", level = \"danger\" }",
             "[x]\ncategory = \"apps\"\noptions.a = { risk = \"SLOW\", level = \"high\" }",
             "[x]\ncategory = \"apps\"\noptions.a = { note = \"hi\" }",

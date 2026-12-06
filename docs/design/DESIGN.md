@@ -122,7 +122,7 @@ flushr has one main view, **Clean**, plus Settings. There is no tab bar: Setting
 5. **Projects** — a second working view, entered from the *Projects* row in Developer tools (the row has a chevron but opens a view instead of expanding; its detail reads `3 of 5 projects on`). It replaces the hero and the source list; the receipt, Flush and the status bar stay, so whatever is chosen here is on the receipt at once. *Back* in the top bar or `Esc` returns (an open project closes first). See *Projects view* below.
 6. **Settings** — one scrolling page with a section index on the left. Changes apply at once (no Save button); `Esc` or the *Back* ghost button returns. Lime does not appear. See *Settings content* below.
 
-There is no first-run screen: the first launch opens the Clean view with its toggles, like every other launch (owner's decision, 2026-12-05). Expert mode and cookies to keep are set in Settings.
+There is no first-run screen: the first launch opens the Clean view with its toggles, like every other launch (owner's decision, 2026-12-05). Cookies to keep are set in Settings.
 
 ### States of the Clean view
 
@@ -183,7 +183,6 @@ Every entry maps to a BleachBit preference (`bleachbit/GuiPreferences.py`, `Opti
 | Cleaning | Show only installed apps | toggle, on | Hide irrelevant cleaners (`auto_hide`) |
 | Cleaning | Close after flushing | toggle, off | Exit after cleaning |
 | Cleaning | Confirm risky flushes: Hold 1.5 s / Type to confirm | segmented | Confirm before delete (flushr never uses a modal; see Hold-to-confirm) |
-| Cleaning | Expert mode | toggle, off | Expert mode: relaxes guardrails, allows protected system paths in Custom locations |
 | Cookies to keep | Site list + *Add site* (picker of real cookie hosts) | list | Cookie keep list |
 | Custom locations | Path list + *Add folder* / *Add file* | list | Custom locations; they appear as *Custom* in the System group, off by default |
 | Updates | Check for updates | toggle, on | Check for updates |
@@ -195,9 +194,9 @@ List rows (sites, paths) use the receipt grammar: mono value, leader, mono note,
 
 ## 7. What we inherit and what we don't
 
-**Inherit** (from BleachBit / the flushr fork): CleanerML definitions (108 cleaners) as the rule base, per-option warnings, cookies to keep (see §6), custom locations, deep scan, CLI behavior.
+**Inherit** (from BleachBit / the flushr fork): CleanerML definitions (108 cleaners) as the rule base, per-option warnings, cookies to keep (see §6), custom locations, CLI behavior. BleachBit's deep scan is split up: its developer options became the Projects source and its harmless name matches (`Thumbs.db`, `.DS_Store`, Office crash temporaries) the *Leftover files* source in System; name-matched backups stay out (spike `docs/spikes/developer-cleaners.md` §5b).
 
-**Don't inherit:** file shredding, wipe free space, "overwrite files when cleaning", "Make chaff" (all out of scope: flushr reclaims space, it does not do secure deletion), protected paths (keep list), languages to keep, checkbox tree, separate Preview button, modal warning dialogs, GTK toolbar, plain-text log, tabbed preferences.
+**Don't inherit:** Expert mode (risky options rely on risk tags, safe defaults and hold-to-confirm, never on a global mode), file shredding, wipe free space, "overwrite files when cleaning", "Make chaff" (all out of scope: flushr reclaims space, it does not do secure deletion), protected paths (keep list), languages to keep, checkbox tree, separate Preview button, modal warning dialogs, GTK toolbar, plain-text log, tabbed preferences.
 
 ## 8. Figma file
 

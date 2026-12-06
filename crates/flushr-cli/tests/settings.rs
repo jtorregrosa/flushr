@@ -52,8 +52,11 @@ fn damaged_settings_are_reported_and_reset_restores_defaults() {
     assert!(String::from_utf8_lossy(&shown.stderr).contains("kept a backup"));
     assert!(String::from_utf8_lossy(&shown.stdout).contains("general.theme = \"system\""));
 
-    flushr(dir.path(), &["settings", "set", "cleaning.expert", "true"]);
+    flushr(
+        dir.path(),
+        &["settings", "set", "cleaning.close_after_flush", "true"],
+    );
     let reset = flushr(dir.path(), &["settings", "reset", "--json"]);
     assert_eq!(reset.status.code(), Some(0));
-    assert_eq!(json(&reset)["cleaning.expert"], false);
+    assert_eq!(json(&reset)["cleaning.close_after_flush"], false);
 }

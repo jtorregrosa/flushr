@@ -10,6 +10,11 @@ use std::{env, fs};
 /// Folders whose `*.xml` files are embedded.
 const FOLDERS: [&str; 2] = ["cleaners", "rules"];
 
+/// Vendored BleachBit files flushr does not ship. They stay in `cleaners/` so the upstream
+/// sync keeps a clean diff. `deepscan.xml` is replaced by the Projects and Leftover files
+/// sources (docs/spikes/developer-cleaners.md §5b).
+const RETIRED: [&str; 1] = ["deepscan.xml"];
+
 fn main() -> Result<(), Box<dyn Error>> {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR")?);
 
@@ -25,6 +30,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             if !Path::new(&name)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
+                || RETIRED
+                    .iter()
+                    .any(|retired| retired.eq_ignore_ascii_case(&name))
             {
                 continue;
             }

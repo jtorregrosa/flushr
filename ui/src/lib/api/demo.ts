@@ -789,7 +789,6 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
     rememberWindow: true,
     onlyInstalled: true,
     closeAfterFlush: false,
-    expert: false,
     check: true,
     beta: false,
     communityCleaners: false,
@@ -813,7 +812,6 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         onlyInstalled: preferences.onlyInstalled,
         closeAfterFlush: preferences.closeAfterFlush,
         confirm,
-        expert: preferences.expert,
       },
       sites: [...kept].sort().map((domain) => ({
         domain,
@@ -868,9 +866,6 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         break;
       case 'cleaning.confirm':
         confirm = oneOf(key, value, ['hold', 'type'] as const);
-        break;
-      case 'cleaning.expert':
-        preferences.expert = flag(key, value);
         break;
       case 'updates.check':
         preferences.check = flag(key, value);

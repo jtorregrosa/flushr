@@ -145,12 +145,6 @@
           onchange={(value) => set('cleaning.confirm', value)}
         />
       </SettingRow>
-      <SettingRow
-        title="Expert mode"
-        description="Shows the deep scan and the expert-only options. Use with care."
-        checked={settings.cleaning.expert}
-        onchange={(on) => set('cleaning.expert', on)}
-      />
     </section>
 
     <section id="settings-cookies" aria-labelledby="h-cookies">

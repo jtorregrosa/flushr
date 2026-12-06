@@ -114,11 +114,21 @@ fn winapp2_sources_join_the_catalog() {
 }
 
 #[test]
-fn deepscan_is_expert_only() {
+fn leftover_files_replace_the_deep_scan() {
     let (json, _) = catalog_json();
-    let node_modules = option(&json, "deepscan", "node_modules");
-    assert_eq!(node_modules["expert"], true);
-    assert_eq!(node_modules["defaultOn"], false);
+    let sources = json["sources"].as_array().expect("sources");
+    assert!(sources.iter().all(|s| s["id"] != "deepscan"));
+    let leftovers = sources
+        .iter()
+        .find(|s| s["id"] == "leftovers")
+        .expect("leftovers");
+    assert_eq!(leftovers["category"], "system");
+    assert!(leftovers.get("expert").is_none());
+    for id in ["thumbs_db", "ds_store", "office_tmp"] {
+        let found = option(&json, "leftovers", id);
+        assert_eq!(found["defaultOn"], true, "{id}");
+        assert!(found["risk"].is_null(), "{id}");
+    }
 }
 
 #[test]

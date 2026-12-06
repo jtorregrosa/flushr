@@ -7,9 +7,6 @@ use flushr_core::rules::{RuleSet, custom_cleaner};
 use flushr_scan::ProjectRoots;
 use flushr_settings::Settings;
 
-/// The message given when an expert-only source is asked for with expert mode off.
-pub(crate) const EXPERT_HINT: &str = "flushr settings set cleaning.expert true";
-
 /// The embedded rules plus the *Custom* source built from the custom locations.
 pub(crate) fn rules(settings: &Settings) -> RuleSet {
     let (mut rules, _) = flushr_cleanerml::load_embedded();
@@ -21,11 +18,8 @@ pub(crate) fn rules(settings: &Settings) -> RuleSet {
     rules
 }
 
-/// The folders a deep scan searches: the user profile in expert mode, nothing otherwise.
-pub(crate) fn deep_roots(settings: &Settings) -> Vec<PathBuf> {
-    if !settings.cleaning.expert {
-        return Vec::new();
-    }
+/// The folders a deep scan searches: the user profile.
+pub(crate) fn deep_roots() -> Vec<PathBuf> {
     flushr_clean::Session::current()
         .home()
         .into_iter()
@@ -59,12 +53,9 @@ mod tests {
     }
 
     #[test]
-    fn deep_roots_need_expert_mode() {
-        let mut settings = Settings::default();
-        assert_eq!(deep_roots(&settings), Vec::<PathBuf>::new());
-        settings.cleaning.expert = true;
+    fn deep_roots_are_the_profile() {
         assert_eq!(
-            deep_roots(&settings).len(),
+            deep_roots().len(),
             usize::from(flushr_clean::Session::current().home().is_some())
         );
     }
