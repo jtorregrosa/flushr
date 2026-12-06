@@ -13,8 +13,7 @@ use flushr_core::cookies::KeepList;
 use flushr_core::rules::{ActionKind, RuleSet};
 use flushr_core::size::Units;
 use flushr_scan::{
-    CancelToken, Environment, ItemKind, Operation, OptionRef, ScanRequest, Scanner, Selection,
-    Target, system_registry,
+    CancelToken, ItemKind, Operation, OptionRef, ScanRequest, Scanner, Selection, Target,
 };
 use flushr_settings::{Confirm, Language, Settings, Theme};
 use serde::{Deserialize, Serialize};
@@ -276,11 +275,12 @@ fn cookie_files(rules: &RuleSet) -> Vec<(String, PathBuf)> {
         selection: Selection::Only(refs),
         ..ScanRequest::default()
     };
-    let report = Scanner::new(rules, Environment::from_process(), system_registry()).scan(
-        &request,
-        None,
-        &CancelToken::new(),
-    );
+    let report = Scanner::new(
+        rules,
+        flushr_clean::Session::current().environment(),
+        flushr_clean::Session::current().registry(),
+    )
+    .scan(&request, None, &CancelToken::new());
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     for option in &report.options {
         let label = rules

@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use crate::profile::UserProfile;
+
 /// Environment variables plus the extra names CleanerML rules expect on Windows.
 ///
 /// Lookups of `%Name%` references are case-insensitive. Some names have more than one value
@@ -45,6 +47,38 @@ impl Environment {
         for (key, value) in pairs {
             vars.insert(key.as_ref().to_uppercase(), vec![value.as_ref().to_owned()]);
         }
+        let mut env = Self {
+            vars,
+            builtins: HashMap::new(),
+        };
+        env.derive();
+        env
+    }
+
+    /// This environment with the per-user names pointing at `user`'s profile: `UserProfile`,
+    /// `AppData`, `LocalAppData`, `LocalAppDataLow`, `Temp`, `Tmp`, `Documents`, `UserName`,
+    /// `HomeDrive` and `HomePath`. Machine-wide names are kept.
+    #[must_use]
+    pub fn for_user(&self, user: &UserProfile) -> Self {
+        let mut vars = self.vars.clone();
+        let (drive, path) = match user.home.split_once(':') {
+            Some((letter, rest)) => (format!("{letter}:"), rest.to_owned()),
+            None => (String::new(), user.home.clone()),
+        };
+        for (name, value) in [
+            ("USERPROFILE", user.home.as_str()),
+            ("APPDATA", user.app_data.as_str()),
+            ("LOCALAPPDATA", user.local_app_data.as_str()),
+            ("TEMP", user.temp.as_str()),
+            ("TMP", user.temp.as_str()),
+            ("DOCUMENTS", user.documents.as_str()),
+            ("USERNAME", user.name.as_str()),
+            ("HOMEDRIVE", drive.as_str()),
+            ("HOMEPATH", path.as_str()),
+        ] {
+            vars.insert(name.to_owned(), vec![value.to_owned()]);
+        }
+        vars.remove("LOCALAPPDATALOW");
         let mut env = Self {
             vars,
             builtins: HashMap::new(),
@@ -126,6 +160,7 @@ impl Environment {
 #[cfg(test)]
 mod tests {
     use super::Environment;
+    use crate::profile::UserProfile;
 
     fn env() -> Environment {
         Environment::from_pairs([
@@ -187,6 +222,42 @@ mod tests {
             Some(vec![r"C:\Program Files\Common Files".to_owned()])
         );
         assert_eq!(env.builtin("profile"), None);
+    }
+
+    #[test]
+    fn per_user_names_follow_the_profile() {
+        let user = UserProfile {
+            sid: "S-1".to_owned(),
+            name: "ana".to_owned(),
+            home: r"C:\Users\ana".to_owned(),
+            app_data: r"C:\Users\ana\AppData\Roaming".to_owned(),
+            local_app_data: r"C:\Users\ana\AppData\Local".to_owned(),
+            temp: r"C:\Users\ana\AppData\Local\Temp".to_owned(),
+            documents: r"D:\Docs".to_owned(),
+            desktop: String::new(),
+            music: String::new(),
+            pictures: String::new(),
+            videos: String::new(),
+        };
+        let env = env().for_user(&user);
+        let one = |name: &str| env.get(name).map(|values| values[0].clone());
+        assert_eq!(one("UserProfile").as_deref(), Some(r"C:\Users\ana"));
+        assert_eq!(
+            one("LocalAppDataLow").as_deref(),
+            Some(r"C:\Users\ana\AppData\LocalLow")
+        );
+        assert_eq!(
+            one("Tmp").as_deref(),
+            Some(r"C:\Users\ana\AppData\Local\Temp")
+        );
+        assert_eq!(one("Documents").as_deref(), Some(r"D:\Docs"));
+        assert_eq!(one("HomeDrive").as_deref(), Some("C:"));
+        assert_eq!(one("HomePath").as_deref(), Some(r"\Users\ana"));
+        assert_eq!(one("ProgramData").as_deref(), Some(r"C:\ProgramData"));
+        assert!(
+            env.builtin("ProgramFiles")
+                .is_some_and(|values| values.len() == 2)
+        );
     }
 
     #[test]

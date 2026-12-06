@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::unbounded;
 use flushr_clean::{
     DeletionPlan, FailReason, FlushEvent, FlushReport, Flusher, Mode, NativeOps, ProcessList,
-    ProtectedPaths, RegistryEditor, RunningApps, SkipReason, UserFolders, system_registry_editor,
+    ProtectedPaths, RegistryEditor, RunningApps, SkipReason,
 };
 use flushr_core::cookies::KeepList;
 use flushr_core::rules::{CleanerId, OptionId, RuleSet};
@@ -59,12 +59,13 @@ impl Facilities {
     /// The real machine.
     #[must_use]
     pub fn system() -> Self {
-        let env = Environment::from_process();
+        let session = flushr_clean::Session::current();
+        let env = session.environment();
         Self {
-            protected: ProtectedPaths::for_windows(&env, &UserFolders::from_system()),
+            protected: ProtectedPaths::for_windows(&env, &session.user_folders()),
             env,
             processes: Box::new(ProcessList::from_system),
-            registry: system_registry_editor(),
+            registry: session.registry_editor(),
             native: Some(Box::new(flushr_clean::os::native::SystemNative)),
         }
     }

@@ -11,8 +11,7 @@ use clap::Args;
 use flushr_core::rules::{OptionId, RuleSet};
 use flushr_core::size::Units;
 use flushr_scan::{
-    CancelToken, Environment, OptionRef, OptionStatus, ScanEvent, ScanReport, ScanRequest, Scanner,
-    Selection, system_registry,
+    CancelToken, OptionRef, OptionStatus, ScanEvent, ScanReport, ScanRequest, Scanner, Selection,
 };
 
 use flushr_clean::os::native::SystemNative;
@@ -69,8 +68,12 @@ pub(crate) fn run(args: &ScanArgs) -> io::Result<ExitCode> {
             return Ok(ExitCode::from(2));
         }
     };
-    let mut scanner = Scanner::new(&rules, Environment::from_process(), system_registry())
-        .with_native(Box::new(SystemNative));
+    let mut scanner = Scanner::new(
+        &rules,
+        flushr_clean::Session::current().environment(),
+        flushr_clean::Session::current().registry(),
+    )
+    .with_native(Box::new(SystemNative));
     if !args.walk {
         scanner = scanner.with_volumes(Box::new(SystemVolumes));
     }

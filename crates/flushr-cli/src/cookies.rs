@@ -11,8 +11,7 @@ use flushr_clean::{CookieHosts, cookie_hosts};
 use flushr_core::cookies::{KeepList, normalize_domain};
 use flushr_core::rules::{ActionKind, RuleSet};
 use flushr_scan::{
-    CancelToken, Environment, ItemKind, Operation, OptionRef, ScanRequest, Scanner, Selection,
-    Target, system_registry,
+    CancelToken, ItemKind, Operation, OptionRef, ScanRequest, Scanner, Selection, Target,
 };
 
 /// Arguments of `flushr cookies`.
@@ -92,11 +91,12 @@ fn cookie_files(rules: &RuleSet) -> Vec<PathBuf> {
         selection: Selection::Only(refs),
         ..ScanRequest::default()
     };
-    let report = Scanner::new(rules, Environment::from_process(), system_registry()).scan(
-        &request,
-        None,
-        &CancelToken::new(),
-    );
+    let report = Scanner::new(
+        rules,
+        flushr_clean::Session::current().environment(),
+        flushr_clean::Session::current().registry(),
+    )
+    .scan(&request, None, &CancelToken::new());
     let mut files = Vec::new();
     for item in report.options.iter().flat_map(|o| &o.items) {
         let is_cookie =

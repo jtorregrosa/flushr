@@ -93,6 +93,13 @@ pub fn run() {
     app.invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             let elevated = flushr_clean::os::elevation::is_elevated().unwrap_or(false);
+            let session = flushr_clean::Session::current();
+            if let Some(user) = session.user() {
+                tracing::info!("cleaning for signed-in user {} ({})", user.name, user.home);
+            }
+            if let Some(note) = session.note() {
+                tracing::warn!("{note}");
+            }
             app.manage(AppState::new(State::load(Paths::from_system(), elevated)));
             builder.mount_events(app);
             // No scan here: the owner decides when to measure. Only the presence check runs,

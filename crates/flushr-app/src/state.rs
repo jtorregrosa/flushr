@@ -298,8 +298,8 @@ impl State {
             &self.keep_list(),
             &self.hosts,
             &flushr_clean::ProtectedPaths::for_windows(
-                &flushr_scan::Environment::from_process(),
-                &flushr_clean::UserFolders::from_system(),
+                &flushr_clean::Session::current().environment(),
+                &flushr_clean::Session::current().user_folders(),
             ),
         )
     }
@@ -795,8 +795,8 @@ fn deep_roots(settings: &Settings) -> Vec<PathBuf> {
     if !settings.cleaning.expert {
         return Vec::new();
     }
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
+    flushr_clean::Session::current()
+        .home()
         .into_iter()
         .collect()
 }
