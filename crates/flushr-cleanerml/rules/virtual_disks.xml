@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 flushr: compact the virtual disks of WSL 2 and Docker Desktop. Not in BleachBit.
 The flushr.vhdx.* commands open each disk detached through the Virtual Disk API and compact it
-(ADR 0011). A disk can only be compacted while nothing has it attached, so the source is skipped
+(ADR 0012). A disk can only be compacted while nothing has it attached, so the source is skipped
 while the WSL virtual machine or Docker Desktop runs. flushr never shuts them down: quit Docker
 Desktop and shut down WSL yourself. The gain is measured when compacting.
 See docs/spikes/developer-cleaners.md §4 (tier 3).

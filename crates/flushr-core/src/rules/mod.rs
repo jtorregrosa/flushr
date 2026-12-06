@@ -283,7 +283,7 @@ pub enum ActionKind {
 }
 
 /// An operation implemented natively: a Windows facility, Docker objects pruned through the
-/// Docker Engine API, or virtual disks compacted through the Virtual Disk API (ADR 0011). Commands take neither `search` nor `path`; all but
+/// Docker Engine API, or virtual disks compacted through the Virtual Disk API (ADR 0012). Commands take neither `search` nor `path`; all but
 /// `win.shell.change.notify` are flushr-only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NativeCommand {

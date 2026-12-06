@@ -1,6 +1,6 @@
 # 0011. Reach other tools through their APIs, not by running their programs
 
-- Status: Accepted
+- Status: Superseded by [0012](0012-other-tools-programs-under-guardrails.md)
 - Date: 2026-12-06
 
 ## Context

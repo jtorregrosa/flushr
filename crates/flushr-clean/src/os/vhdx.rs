@@ -1,5 +1,5 @@
 //! Compacting the virtual disks of WSL and Docker Desktop through the Virtual Disk API
-//! (ADR 0011): no `diskpart`, no `wsl --shutdown`, no child process.
+//! (ADR 0012): no `diskpart`, no `wsl --shutdown`, no child process.
 //!
 //! A disk is opened detached with `VIRTUAL_DISK_ACCESS_METAOPS` and compacted without the
 //! file system (it holds ext4, which Windows cannot read). That reclaims the blocks the
