@@ -43,9 +43,7 @@ impl NativeOps for SystemNative {
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => {
-                docker::prune(&docker::Pipe, command).map(|()| None)
-            }
+            | NativeCommand::DockerAnonymousVolumes => docker::prune(&docker::Pipe, command),
             NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::compact(command),
         }
     }
