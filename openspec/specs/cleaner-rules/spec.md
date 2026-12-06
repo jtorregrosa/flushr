@@ -103,7 +103,7 @@ The `flushr rules` command SHALL list every loaded cleaner with its options, mar
 - **THEN** the output lists `google_chrome` with its option ids and the process exits with status 0
 
 ### Requirement: Developer tool cleaners ship
-The shipped rule set SHALL include flushr-authored cleaners for developer tool caches: `npm`, `yarn`, `cargo`, `nuget`, `pip`, `poetry`, `gradle`, `maven`, `go`, `playwright`, `puppeteer`, `jetbrains`, `visual_studio`, `composer`, `dart`, `deno`, `vcpkg`, `coursier`, `pnpm` (`%LocalAppData%\pnpm\store`) and `bun` (`%UserProfile%\.bun\install\cache`). Their actions SHALL only empty fixed cache folders below `%LocalAppData%` or `%UserProfile%`. They MUST NOT touch installed tools (`.cargo\bin`, pub `bin` and `global_packages`, Coursier `arc`), settings or credentials (`%AppData%\JetBrains`, `%AppData%\Composer`), Poetry `virtualenvs`, or a project's own folders.
+The shipped rule set SHALL include flushr-authored cleaners for developer tool caches: `npm`, `yarn`, `cargo`, `nuget`, `pip`, `poetry`, `gradle`, `maven`, `go`, `playwright`, `puppeteer`, `jetbrains`, `visual_studio`, `composer`, `dart`, `deno`, `vcpkg`, `coursier`, `pnpm` (`%LocalAppData%\pnpm\store`), `bun` (`%UserProfile%\.bun\install\cache`) and `conda` (the `pkgs` folder of per-user Miniforge, Miniconda and Anaconda installs, `%UserProfile%\.conda\pkgs` and `%LocalAppData%\conda\conda\pkgs`). Their actions SHALL only empty fixed cache folders below `%LocalAppData%` or `%UserProfile%`. They MUST NOT touch installed tools (`.cargo\bin`, pub `bin` and `global_packages`, Coursier `arc`), settings or credentials (`%AppData%\JetBrains`, `%AppData%\Composer`), Poetry `virtualenvs`, conda environments and base installs, or a project's own folders.
 
 #### Scenario: Cargo keeps installed tools
 - **GIVEN** `%UserProfile%\.cargo` holds `registry\cache\x.crate` and `bin\tool.exe`
@@ -124,6 +124,11 @@ The shipped rule set SHALL include flushr-authored cleaners for developer tool c
 - **GIVEN** `pnpm.exe` runs for the signed-in user
 - **WHEN** a flush includes the `pnpm` cleaner
 - **THEN** the source is skipped with the running-application notice
+
+#### Scenario: conda keeps environments
+- **GIVEN** `%UserProfile%\miniforge3` holds `pkgs\python-3.13.conda`, `pkgs\python-3.13\python.exe`, `envs\work\python.exe` and `python.exe`
+- **WHEN** the `conda` cleaner is scanned
+- **THEN** both files under `pkgs` are yielded and nothing outside `pkgs` is
 
 ### Requirement: Project actions name artifacts relative to a project
 An action with `search="flushr.project"` SHALL name an artifact folder by a plain relative `path` (one or more names separated by `\`), with an optional `marker` (a file or folder name glob that must sit next to the artifact) and an optional `inside` (a plain name that must sit inside it). The loader MUST reject, as a malformed action, a `path` that is empty, absolute, holds a variable, a wildcard, a drive or a `.` or `..` step; a `marker` or `inside` that holds a separator, a drive or a variable; and an `inside` with wildcards.
