@@ -62,6 +62,8 @@ claude
   tmp
 composer
   cache
+conda
+  pkgs
 coursier
   cache
 dart

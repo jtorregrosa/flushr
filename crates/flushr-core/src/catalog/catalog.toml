@@ -354,6 +354,10 @@ options.git = { risk = "LOSES DOWNLOADS", level = "caution" }
 category = "dev"
 options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
 
+[conda]
+category = "dev"
+options.pkgs = { risk = "LOSES DOWNLOADS", level = "caution" }
+
 [coursier]
 category = "dev"
 options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
