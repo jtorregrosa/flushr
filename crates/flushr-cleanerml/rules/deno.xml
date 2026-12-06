@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Deno's cache folder (`DENO_DIR` default). Installed tools live in `.deno\bin` and are not touched.
+Not in BleachBit.
+
+-->
+<cleaner id="deno" os="windows">
+  <label>Deno</label>
+  <description>JavaScript runtime</description>
+  <option id="cache">
+    <label>Module cache</label>
+    <description>Delete downloaded modules and compiled code</description>
+    <warning>Modules are downloaded again the next time a script runs.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\deno"/>
+  </option>
+</cleaner>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Module cache files are read-only; the flush engine clears that attribute before deleting.
+Not in BleachBit.
+
+-->
+<cleaner id="go" os="windows">
+  <label>Go</label>
+  <description>Go toolchain</description>
+  <option id="build_cache">
+    <label>Build cache</label>
+    <description>Delete compiled packages and test results</description>
+    <warning>The next build or start is slower while the cache is rebuilt.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\go-build"/>
+  </option>
+  <option id="modules">
+    <label>Module cache</label>
+    <description>Delete downloaded modules</description>
+    <warning>Modules are downloaded again the next time a project builds.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\go\pkg\mod"/>
+  </option>
+</cleaner>

@@ -115,8 +115,8 @@ mod tests {
     #[test]
     fn embeds_the_pinned_corpus_and_authored_rules_sorted() {
         let files = embedded_files();
-        // 108 vendored BleachBit files plus `system.xml`.
-        assert_eq!(files.len(), 109);
+        // 108 vendored BleachBit files plus `system.xml` and 18 developer tool cleaners.
+        assert_eq!(files.len(), 127);
         assert!(files.iter().any(|(name, _)| *name == "system.xml"));
         assert!(files.windows(2).all(|w| w[0].0 < w[1].0));
         assert!(files.iter().all(|(name, src)| {

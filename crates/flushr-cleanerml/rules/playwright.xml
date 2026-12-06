@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Browsers downloaded for end-to-end tests.
+Not in BleachBit.
+
+-->
+<cleaner id="playwright" os="windows">
+  <label>Playwright</label>
+  <description>Browser testing</description>
+  <option id="browsers">
+    <label>Test browsers</label>
+    <description>Delete the browsers Playwright downloaded for tests</description>
+    <warning>Tests download their browsers again before they run.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\ms-playwright"/>
+  </option>
+</cleaner>

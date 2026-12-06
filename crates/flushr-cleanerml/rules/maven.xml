@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). The local repository also holds artifacts installed with `mvn install`; projects build them again.
+Not in BleachBit.
+
+-->
+<cleaner id="maven" os="windows">
+  <label>Maven</label>
+  <description>Build tool</description>
+  <option id="repository">
+    <label>Local repository</label>
+    <description>Delete downloaded and locally installed artifacts</description>
+    <warning>Dependencies are downloaded again and locally installed artifacts must be built again.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.m2\repository"/>
+  </option>
+</cleaner>

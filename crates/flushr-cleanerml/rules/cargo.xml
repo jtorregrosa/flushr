@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Never `bin` (installed tools) or the `.crates*.json` install records. Cargo also removes unused entries itself since Rust 1.88.
+Not in BleachBit.
+
+-->
+<cleaner id="cargo" os="windows">
+  <label>Cargo (Rust)</label>
+  <description>Rust package manager</description>
+  <running type="exe" same_user="true">cargo.exe</running>
+  <option id="registry">
+    <label>Registry cache</label>
+    <description>Delete downloaded crates and their unpacked sources</description>
+    <warning>Crates are downloaded again the next time a project builds.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.cargo\registry\cache"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\.cargo\registry\src"/>
+  </option>
+  <option id="git">
+    <label>Git checkouts</label>
+    <description>Delete crates fetched from Git repositories</description>
+    <warning>Git dependencies are fetched again the next time a project builds.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.cargo\git\db"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\.cargo\git\checkouts"/>
+  </option>
+</cleaner>

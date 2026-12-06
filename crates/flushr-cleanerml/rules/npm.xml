@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Covers the default cache folder; a cache moved with `npm config set cache` is not found.
+Not in BleachBit.
+
+-->
+<cleaner id="npm" os="windows">
+  <label>Node.js package manager</label>
+  <description>Node.js package manager</description>
+  <option id="cache">
+    <label>Package cache</label>
+    <description>Delete downloaded packages and npx installs</description>
+    <warning>Packages are downloaded again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\npm-cache\_cacache"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\npm-cache\_npx"/>
+  </option>
+  <option id="logs">
+    <label>Logs</label>
+    <description>Delete npm debug logs</description>
+    <action command="delete" search="walk.all" path="%LocalAppData%\npm-cache\_logs"/>
+  </option>
+</cleaner>

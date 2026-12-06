@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). The component cache Visual Studio rebuilds at start. The installer's package cache is left alone. Visual Studio must be closed.
+Not in BleachBit.
+
+-->
+<cleaner id="visual_studio" os="windows">
+  <label>Visual Studio</label>
+  <description>IDE</description>
+  <running type="exe" same_user="true">devenv.exe</running>
+  <option id="component_cache">
+    <label>Component cache</label>
+    <description>Delete the extension and component cache</description>
+    <warning>Visual Studio takes longer to start the next time.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Microsoft\VisualStudio\*\ComponentModelCache"/>
+  </option>
+</cleaner>

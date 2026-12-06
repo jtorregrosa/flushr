@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). The build cache and old wrapper distributions; Gradle removes other unused cache entries itself after 30 days. Overlaps the Android Studio Gradle cache option, which deletes all of `caches`.
+Not in BleachBit.
+
+-->
+<cleaner id="gradle" os="windows">
+  <label>Gradle</label>
+  <description>Build tool</description>
+  <option id="build_cache">
+    <label>Build cache</label>
+    <description>Delete reusable task outputs from earlier builds</description>
+    <warning>The next build or start is slower while the cache is rebuilt.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.gradle\caches\build-cache-1"/>
+  </option>
+  <option id="wrappers">
+    <label>Wrapper distributions</label>
+    <description>Delete the Gradle versions downloaded by project wrappers</description>
+    <warning>Projects download their Gradle version again on the next build.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.gradle\wrapper\dists"/>
+  </option>
+  <option id="daemon_logs">
+    <label>Daemon logs</label>
+    <description>Delete logs written by Gradle daemons</description>
+    <action command="delete" search="glob" path="%UserProfile%\.gradle\daemon\*\*.log"/>
+  </option>
+</cleaner>
