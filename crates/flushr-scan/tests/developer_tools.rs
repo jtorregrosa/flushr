@@ -110,3 +110,20 @@ fn android_emulator_keeps_saved_snapshots_and_disks() {
     assert!(items.contains(&quick_boot));
     assert!(items.iter().all(|p| p.starts_with(&quick_boot)));
 }
+
+#[test]
+fn pnpm_and_bun_stores_are_found_whole() {
+    let dir = TempDir::new().unwrap();
+    let store = dir.path().join("local").join("pnpm").join("store");
+    let bun = dir
+        .path()
+        .join("profile")
+        .join(".bun")
+        .join("install")
+        .join("cache");
+    write(&store.join("v10").join("files").join("ab").join("cdef"));
+    write(&bun.join("left-pad@1.3.0").join("index.js"));
+    let items = found(&scan(&shipped(&["pnpm", "bun"]), dir.path()));
+    assert!(items.contains(&store.join("v10").join("files").join("ab").join("cdef")));
+    assert!(items.contains(&bun.join("left-pad@1.3.0").join("index.js")));
+}

@@ -19,6 +19,17 @@ pub(crate) struct Found {
     pub(crate) path: PathBuf,
     pub(crate) kind: ItemKind,
     pub(crate) bytes: u64,
+    /// For a file with more than one hard link, which file it is and how many links it has.
+    /// Known only from the NTFS index; `None` otherwise.
+    pub(crate) hard_links: Option<HardLinks>,
+}
+
+/// One file with several hard links: its volume, its file record and its link count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct HardLinks {
+    pub(crate) volume: char,
+    pub(crate) record: u32,
+    pub(crate) count: u16,
 }
 
 impl Found {
@@ -31,7 +42,12 @@ impl Found {
         } else {
             (ItemKind::File, metadata.len())
         };
-        Self { path, kind, bytes }
+        Self {
+            path,
+            kind,
+            bytes,
+            hard_links: None,
+        }
     }
 }
 

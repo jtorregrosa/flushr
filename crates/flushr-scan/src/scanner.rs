@@ -23,7 +23,9 @@ use crate::model::{
 use crate::native::NativeProbe;
 use crate::projects::{ProjectListing, ProjectSpec, discover};
 use crate::registry::{RegKeyPath, Registry};
-use crate::search::{DeepListing, Found, Searcher, SharedWalks, Walk, is_below, path_key};
+use crate::search::{
+    DeepListing, Found, HardLinks, Searcher, SharedWalks, Walk, is_below, path_key,
+};
 
 /// Scans loaded rules against this machine (or an injected environment and registry).
 #[derive(Debug)]
@@ -82,16 +84,18 @@ impl<'r> Scanner<'r> {
             return;
         };
         match probe.probe(command) {
-            Ok(Some(bytes)) => collector.push(Item {
-                target: Target::Native {
-                    command: command.command().to_owned(),
-                },
-                kind: ItemKind::Native,
-                bytes,
-                operation: Operation::Modify {
-                    command: command.command().to_owned(),
-                },
-            }),
+            Ok(Some(bytes)) => {
+                collector.push(Item {
+                    target: Target::Native {
+                        command: command.command().to_owned(),
+                    },
+                    kind: ItemKind::Native,
+                    bytes,
+                    operation: Operation::Modify {
+                        command: command.command().to_owned(),
+                    },
+                });
+            }
             Ok(None) => {}
             Err(error) => searcher
                 .problems
@@ -584,6 +588,7 @@ impl<'r> Scanner<'r> {
             OptionStatus::Complete
         };
 
+        collector.settle_links();
         let (files, bytes) = (collector.files, ByteSize(collector.bytes));
         let items = collector.items;
         let artifacts = collector.artifacts;
@@ -676,12 +681,15 @@ impl<'r> Scanner<'r> {
                 && !excluded(&exclusions, &found.path, found.kind)
         };
         let mut add = |found: Found| {
-            collector.push(Item {
-                target: Target::Path { path: found.path },
-                kind: found.kind,
-                bytes: found.bytes,
-                operation: operation.clone(),
-            });
+            collector.push_found(
+                Item {
+                    target: Target::Path { path: found.path },
+                    kind: found.kind,
+                    bytes: found.bytes,
+                    operation: operation.clone(),
+                },
+                found.hard_links,
+            );
         };
         if action.search == Some(Search::Deep) {
             // The listing is shared: copy only what the action keeps.
@@ -727,12 +735,15 @@ impl<'r> Scanner<'r> {
         {
             let (files, bytes) = (collector.files, collector.bytes);
             searcher.walk_dir(&found.target, Walk::Top, &mut |entry| {
-                collector.push(Item {
-                    target: Target::Path { path: entry.path },
-                    kind: entry.kind,
-                    bytes: entry.bytes,
-                    operation: Operation::Delete,
-                });
+                collector.push_found(
+                    Item {
+                        target: Target::Path { path: entry.path },
+                        kind: entry.kind,
+                        bytes: entry.bytes,
+                        operation: Operation::Delete,
+                    },
+                    entry.hard_links,
+                );
             });
             collector.artifacts.push(Artifact {
                 path: found.target.clone(),
@@ -923,10 +934,25 @@ struct Collector {
     files: u64,
     /// Reclaimable bytes among `items`.
     bytes: u64,
+    /// Files with several hard links met so far, by volume and file record.
+    linked: HashMap<(char, u32), Linked>,
     /// Cancelled at the first item, when only presence matters.
     stop: Option<CancelToken>,
     /// Sends the counts so far while the option collects.
     reporter: Option<Reporter>,
+}
+
+/// A hard-linked file among an option's items.
+#[derive(Debug)]
+struct Linked {
+    /// Its links in all.
+    links: u16,
+    /// Its links among the items.
+    seen: u16,
+    /// Its size.
+    bytes: u64,
+    /// The first of its items, which carries the bytes once every link is there.
+    first: usize,
 }
 
 /// Where and how often a [`Collector`] reports its counts.
@@ -946,7 +972,45 @@ impl Reporter {
 }
 
 impl Collector {
-    fn push(&mut self, item: Item) {
+    /// Pushes a found entry. A file with several hard links frees its bytes only when every
+    /// link goes, so it counts 0 bytes until [`Self::settle_links`] finds all its links here.
+    fn push_found(&mut self, mut item: Item, hard_links: Option<HardLinks>) {
+        let Some(links) = hard_links
+            .filter(|_| item.kind == ItemKind::File && item.operation == Operation::Delete)
+        else {
+            self.push(item);
+            return;
+        };
+        let bytes = std::mem::take(&mut item.bytes);
+        let first = self.items.len();
+        if self.push(item) {
+            let entry = self
+                .linked
+                .entry((links.volume, links.record))
+                .or_insert(Linked {
+                    links: links.count,
+                    seen: 0,
+                    bytes,
+                    first,
+                });
+            entry.seen = entry.seen.saturating_add(1);
+        }
+    }
+
+    /// Gives each hard-linked file its bytes, once, when all its links are among the items.
+    fn settle_links(&mut self) {
+        for linked in std::mem::take(&mut self.linked).into_values() {
+            if linked.seen >= linked.links
+                && let Some(item) = self.items.get_mut(linked.first)
+            {
+                item.bytes = linked.bytes;
+                self.bytes = self.bytes.saturating_add(linked.bytes);
+            }
+        }
+    }
+
+    /// Adds `item` unless the option already has it; whether it was added.
+    fn push(&mut self, item: Item) -> bool {
         let key = match &item.target {
             Target::Path { path } => {
                 let path = normalize(&path.to_string_lossy()).to_lowercase();
@@ -962,21 +1026,23 @@ impl Collector {
             }
             Target::Native { command } => format!("native\u{0}{command}"),
         };
-        if self.seen.insert(key) {
-            if item.kind == ItemKind::File {
-                self.files += 1;
-            }
-            if item.kind == ItemKind::Native
-                || (item.kind == ItemKind::File && item.operation == Operation::Delete)
-            {
-                self.bytes = self.bytes.saturating_add(item.bytes);
-            }
-            self.items.push(item);
-            if let Some(stop) = &self.stop {
-                stop.cancel();
-            }
-            self.report();
+        if !self.seen.insert(key) {
+            return false;
         }
+        if item.kind == ItemKind::File {
+            self.files += 1;
+        }
+        if item.kind == ItemKind::Native
+            || (item.kind == ItemKind::File && item.operation == Operation::Delete)
+        {
+            self.bytes = self.bytes.saturating_add(item.bytes);
+        }
+        self.items.push(item);
+        if let Some(stop) = &self.stop {
+            stop.cancel();
+        }
+        self.report();
+        true
     }
 
     /// Sends the counts so far when the reporter's interval passed.
@@ -1013,6 +1079,7 @@ mod tests {
 
     use super::{Collector, Reporter, is_unix_style};
     use crate::model::{Item, ItemKind, Operation, ScanEvent, Target};
+    use crate::search::HardLinks;
 
     fn file(index: usize) -> Item {
         Item {
@@ -1023,6 +1090,48 @@ mod tests {
             bytes: 10,
             operation: Operation::Delete,
         }
+    }
+
+    fn linked(record: u32, count: u16) -> HardLinks {
+        HardLinks {
+            volume: 'C',
+            record,
+            count,
+        }
+    }
+
+    #[test]
+    fn hard_linked_files_count_once_when_all_their_links_go() {
+        let mut collector = Collector::default();
+        // Record 7 has both its links here: its 10 bytes count once, on its first item.
+        collector.push_found(file(1), Some(linked(7, 2)));
+        collector.push_found(file(2), Some(linked(7, 2)));
+        // Record 8 has a link outside the option: deleting this one frees nothing.
+        collector.push_found(file(3), Some(linked(8, 2)));
+        // The same path again changes nothing.
+        collector.push_found(file(3), Some(linked(8, 2)));
+        collector.push_found(file(4), None);
+        collector.settle_links();
+        assert_eq!(collector.files, 4);
+        assert_eq!(collector.bytes, 20);
+        let bytes: Vec<u64> = collector.items.iter().map(|item| item.bytes).collect();
+        assert_eq!(bytes, [10, 0, 0, 10]);
+    }
+
+    #[test]
+    fn hard_links_matter_only_for_deleted_files() {
+        let mut collector = Collector::default();
+        let truncated = Item {
+            operation: Operation::Modify {
+                command: "sqlite.vacuum".to_owned(),
+            },
+            ..file(1)
+        };
+        collector.push_found(truncated, Some(linked(7, 2)));
+        collector.settle_links();
+        assert_eq!(collector.items[0].bytes, 10);
+        assert_eq!(collector.bytes, 0, "only deletions count, as before");
+        assert!(collector.linked.is_empty());
     }
 
     #[test]

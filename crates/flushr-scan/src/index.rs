@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use rayon::prelude::*;
 
 use crate::model::{CancelToken, ItemKind};
-use crate::search::{Found, Listing, path_key};
+use crate::search::{Found, HardLinks, Listing, path_key};
 
 /// Opens NTFS volumes for reading their file records. Implemented by the OS layer of
 /// `flushr-clean`; a scanner without it walks every folder.
@@ -451,6 +451,8 @@ enum Kind {
 struct Node {
     bytes: u64,
     kind: Kind,
+    /// Long names of the record under a folder: its hard links.
+    links: u16,
 }
 
 /// The entries of one volume: nodes by record number and names grouped by parent folder.
@@ -564,8 +566,14 @@ impl VolumeIndex {
                 && !(name.parent == ROOT && name.record < FIRST_USER_RECORD)
         };
         let mut starts = vec![0u32; records + 1];
+        let mut links = vec![0u16; records];
         for name in names.iter().filter(|name| listed(name)) {
             starts[name.parent as usize + 1] += 1;
+            if !name.is_dos()
+                && let Some(count) = links.get_mut(name.record as usize)
+            {
+                *count = count.saturating_add(1);
+            }
         }
         for record in 0..records {
             starts[record + 1] += starts[record];
@@ -585,6 +593,9 @@ impl VolumeIndex {
             let slot = &mut next[name.parent as usize];
             grouped[*slot as usize] = name;
             *slot += 1;
+        }
+        for (node, count) in nodes.iter_mut().zip(links) {
+            node.links = count;
         }
         Ok(Self {
             letter,
@@ -684,11 +695,17 @@ impl VolumeIndex {
                     path: child,
                     kind: ItemKind::Link,
                     bytes: 0,
+                    hard_links: None,
                 }),
                 Kind::File => listing.found.push(Found {
                     path: child,
                     kind: ItemKind::File,
                     bytes: node.bytes,
+                    hard_links: (node.links > 1).then_some(HardLinks {
+                        volume: self.letter,
+                        record: name.record,
+                        count: node.links,
+                    }),
                 }),
                 Kind::Unused => {}
             }
@@ -708,6 +725,7 @@ impl VolumeIndex {
                         path: sub,
                         kind: ItemKind::Dir,
                         bytes: 0,
+                        hard_links: None,
                     });
                 }
                 Some(child)
@@ -770,6 +788,8 @@ pub(crate) mod fake {
         pub(crate) link: bool,
         /// Put the data size in an extension record.
         pub(crate) extension: Option<u32>,
+        /// More hard links to the same record: parent and name.
+        pub(crate) links: Vec<(u32, String)>,
     }
 
     impl Entry {
@@ -783,6 +803,7 @@ pub(crate) mod fake {
                 bytes,
                 link: false,
                 extension: None,
+                links: Vec::new(),
             }
         }
 
@@ -899,6 +920,14 @@ pub(crate) mod fake {
                 attrs.push(attribute(
                     0x30,
                     Some(&file_name(entry.parent, short, 2, tag)),
+                    None,
+                    0,
+                ));
+            }
+            for (parent, name) in &entry.links {
+                attrs.push(attribute(
+                    0x30,
+                    Some(&file_name(*parent, name, 0, tag)),
                     None,
                     0,
                 ));
@@ -1024,6 +1053,43 @@ mod tests {
             .iter()
             .map(|f| (f.path.display().to_string(), f.kind, f.bytes))
             .collect()
+    }
+
+    #[test]
+    fn hard_linked_files_carry_their_record_and_link_count() {
+        let entries = vec![
+            Entry::dir(30, ROOT, "T"),
+            Entry::dir(31, 30, "store"),
+            Entry::dir(32, 30, "project"),
+            // Two long names, one short name: two links.
+            Entry {
+                short: Some("PACKAGE~1.JSO".to_owned()),
+                links: vec![(32, "package.json".to_owned())],
+                ..Entry::file(33, 31, "package.json", 100)
+            },
+            Entry::file(34, 31, "alone.js", 50),
+        ];
+        let index = index(&entries);
+        let listing = index
+            .list_below(Path::new(r"C:\T"), true, None, &CancelToken::new())
+            .unwrap();
+        let links = |path: &str| {
+            listing
+                .found
+                .iter()
+                .find(|found| found.path == Path::new(path))
+                .map(|found| found.hard_links)
+                .unwrap()
+        };
+        let both = Some(HardLinks {
+            volume: 'C',
+            record: 33,
+            count: 2,
+        });
+        assert_eq!(links(r"C:\T\store\package.json"), both);
+        assert_eq!(links(r"C:\T\project\package.json"), both);
+        assert_eq!(links(r"C:\T\store\alone.js"), None);
+        assert_eq!(listing.found.len(), 3, "the short name is not listed");
     }
 
     #[test]
