@@ -288,7 +288,8 @@ impl DataUsage {
             | NativeCommand::Clipboard
             | NativeCommand::ShellChangeNotify
             | NativeCommand::DockerDisk
-            | NativeCommand::WslDisks => return None,
+            | NativeCommand::WslDisks
+            | NativeCommand::UvCachePrune => return None,
         })
     }
 }
@@ -312,7 +313,8 @@ pub(crate) fn prune_path(command: NativeCommand) -> Option<String> {
         | NativeCommand::Clipboard
         | NativeCommand::ShellChangeNotify
         | NativeCommand::DockerDisk
-        | NativeCommand::WslDisks => return None,
+        | NativeCommand::WslDisks
+        | NativeCommand::UvCachePrune => return None,
     };
     Some(format!("{API}{path}"))
 }
