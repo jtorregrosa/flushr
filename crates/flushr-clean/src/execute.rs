@@ -555,11 +555,11 @@ fn act_on_path(
                 .ok()
                 .filter(|file| file.links > 1);
             if mode == Mode::DryRun {
-                // Every link is still there: the plan's estimate says which one carries them.
-                let freed = if shared.is_some() {
-                    item.bytes.min(size)
-                } else {
-                    size
+                // Every link is still there, so the count read is the real one: the dry run
+                // tallies the links it would delete as the flush does.
+                let freed = match shared {
+                    Some(file) if !links.delete(file) => 0,
+                    _ => size,
                 };
                 return Outcome::Done { freed };
             }

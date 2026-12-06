@@ -1,6 +1,6 @@
 //! The scanner: resolves selected options to items, in parallel across options.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -17,8 +17,8 @@ use crate::expand::{VarValues, expand, expand_text, normalize};
 use crate::filter::{Excluded, excluded, keep};
 use crate::index::{Indexes, NtfsVolumes, letters_of};
 use crate::model::{
-    Artifact, CancelToken, Edit, Item, ItemKind, Operation, OptionScan, OptionStatus, ScanEvent,
-    ScanIssue, ScanReport, ScanRequest, Target,
+    Artifact, CancelToken, Edit, Holder, Item, ItemKind, Operation, OptionScan, OptionStatus,
+    ScanEvent, ScanIssue, ScanReport, ScanRequest, SharedLinks, Target,
 };
 use crate::native::NativeProbe;
 use crate::projects::{ProjectListing, ProjectSpec, discover};
@@ -526,7 +526,7 @@ impl<'r> Scanner<'r> {
         walks: &Walks<'_>,
         events: Option<&Sender<ScanEvent>>,
         cancel: &CancelToken,
-    ) -> Option<(OptionScan, Vec<ScanIssue>)> {
+    ) -> Option<OptionResult> {
         if cancel.is_cancelled() {
             return None;
         }
@@ -588,7 +588,7 @@ impl<'r> Scanner<'r> {
             OptionStatus::Complete
         };
 
-        collector.settle_links();
+        let spread = collector.settle_links(&cleaner.id, &option.id);
         let (files, bytes) = (collector.files, ByteSize(collector.bytes));
         let items = collector.items;
         let artifacts = collector.artifacts;
@@ -611,7 +611,11 @@ impl<'r> Scanner<'r> {
             bytes,
             artifacts,
         };
-        Some((scan, issues))
+        Some(OptionResult {
+            scan,
+            issues,
+            spread,
+        })
     }
 
     /// Resolves one action and adds what it finds to `collector`.
@@ -734,6 +738,7 @@ impl<'r> Scanner<'r> {
             .filter(|found| found.action == key)
         {
             let (files, bytes) = (collector.files, collector.bytes);
+            collector.artifact = Some(collector.artifacts.len());
             searcher.walk_dir(&found.target, Walk::Top, &mut |entry| {
                 collector.push_found(
                     Item {
@@ -752,6 +757,7 @@ impl<'r> Scanner<'r> {
                 bytes: ByteSize(collector.bytes - bytes),
                 last_activity: walks.projects.last_activity(&found.project),
             });
+            collector.artifact = None;
         }
     }
 
@@ -851,19 +857,44 @@ fn in_rule_order<T>(phases: [Vec<(usize, T)>; 4]) -> Vec<(usize, T)> {
     results
 }
 
+/// What scanning one option gives.
+#[derive(Debug)]
+struct OptionResult {
+    scan: OptionScan,
+    issues: Vec<ScanIssue>,
+    /// Hard-linked files whose links the option does not hold alone.
+    spread: Vec<Spread>,
+}
+
+/// A hard-linked file an option holds only some links of, or holds in several artifacts.
+#[derive(Debug)]
+struct Spread {
+    /// Volume and file record.
+    file: (char, u32),
+    /// Its links in all.
+    links: u16,
+    /// Its size.
+    bytes: u64,
+    /// Its link paths (case-folded) by holder.
+    holders: Vec<(Holder, Vec<String>)>,
+}
+
 /// The report of a scan from its variable issues and option results; sends `Finished`.
 fn report(
     issues: impl Iterator<Item = ScanIssue>,
-    results: impl Iterator<Item = Option<(OptionScan, Vec<ScanIssue>)>>,
+    results: impl Iterator<Item = Option<OptionResult>>,
     events: Option<&Sender<ScanEvent>>,
     cancel: &CancelToken,
 ) -> ScanReport {
     let mut report = ScanReport::default();
     report.issues.extend(issues);
-    for (scan, issues) in results.flatten() {
-        report.options.push(scan);
-        report.issues.extend(issues);
+    let mut spread = Vec::new();
+    for result in results.flatten() {
+        report.options.push(result.scan);
+        report.issues.extend(result.issues);
+        spread.extend(result.spread);
     }
+    report.shared = shared_links(spread);
     report.cancelled = cancel.is_cancelled();
     if let Some(events) = events {
         events
@@ -873,6 +904,48 @@ fn report(
             .ok();
     }
     report
+}
+
+/// Groups, by holder set, the spread files whose links all turned up across the options. A
+/// link path listed by several options makes each of them a holder.
+fn shared_links(spread: Vec<Spread>) -> Vec<SharedLinks> {
+    struct File {
+        links: u16,
+        bytes: u64,
+        holders: BTreeSet<Holder>,
+        paths: HashSet<String>,
+    }
+    let mut files: HashMap<(char, u32), File> = HashMap::new();
+    for part in spread {
+        let file = files.entry(part.file).or_insert_with(|| File {
+            links: part.links,
+            bytes: part.bytes,
+            holders: BTreeSet::new(),
+            paths: HashSet::new(),
+        });
+        for (holder, paths) in part.holders {
+            file.holders.insert(holder);
+            file.paths.extend(paths);
+        }
+    }
+    let mut groups: BTreeMap<Vec<Holder>, (u64, u64)> = BTreeMap::new();
+    for file in files.into_values() {
+        if file.paths.len() >= usize::from(file.links) && file.holders.len() > 1 {
+            let group = groups
+                .entry(file.holders.into_iter().collect())
+                .or_default();
+            group.0 += 1;
+            group.1 = group.1.saturating_add(file.bytes);
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(holders, (files, bytes))| SharedLinks {
+            holders,
+            files,
+            bytes: ByteSize(bytes),
+        })
+        .collect()
 }
 
 /// The resolved variables of `cleaner` (none when it has no entry).
@@ -936,6 +1009,8 @@ struct Collector {
     bytes: u64,
     /// Files with several hard links met so far, by volume and file record.
     linked: HashMap<(char, u32), Linked>,
+    /// The artifact being collected, by its index in `artifacts`, for project options.
+    artifact: Option<usize>,
     /// Cancelled at the first item, when only presence matters.
     stop: Option<CancelToken>,
     /// Sends the counts so far while the option collects.
@@ -947,12 +1022,11 @@ struct Collector {
 struct Linked {
     /// Its links in all.
     links: u16,
-    /// Its links among the items.
-    seen: u16,
     /// Its size.
     bytes: u64,
-    /// The first of its items, which carries the bytes once every link is there.
-    first: usize,
+    /// Its items, by the artifact holding them (`None` outside project options). The first
+    /// item carries the bytes when one holder has every link.
+    holders: Vec<(Option<usize>, Vec<usize>)>,
 }
 
 /// Where and how often a [`Collector`] reports its counts.
@@ -982,31 +1056,78 @@ impl Collector {
             return;
         };
         let bytes = std::mem::take(&mut item.bytes);
-        let first = self.items.len();
+        let index = self.items.len();
         if self.push(item) {
+            let holder = self.artifact;
             let entry = self
                 .linked
                 .entry((links.volume, links.record))
                 .or_insert(Linked {
                     links: links.count,
-                    seen: 0,
                     bytes,
-                    first,
+                    holders: Vec::new(),
                 });
-            entry.seen = entry.seen.saturating_add(1);
+            match entry
+                .holders
+                .iter_mut()
+                .find(|(artifact, _)| *artifact == holder)
+            {
+                Some((_, items)) => items.push(index),
+                None => entry.holders.push((holder, vec![index])),
+            }
         }
     }
 
-    /// Gives each hard-linked file its bytes, once, when all its links are among the items.
-    fn settle_links(&mut self) {
-        for linked in std::mem::take(&mut self.linked).into_values() {
-            if linked.seen >= linked.links
-                && let Some(item) = self.items.get_mut(linked.first)
+    /// Gives each hard-linked file its bytes, once, when one holder (the option, or one of
+    /// its artifacts) has all its links; returns the others, for the scan to match across
+    /// options.
+    fn settle_links(&mut self, cleaner: &CleanerId, option: &OptionId) -> Vec<Spread> {
+        let mut spread = Vec::new();
+        for (file, linked) in std::mem::take(&mut self.linked) {
+            if let [(artifact, items)] = linked.holders.as_slice()
+                && items.len() >= usize::from(linked.links)
             {
-                item.bytes = linked.bytes;
-                self.bytes = self.bytes.saturating_add(linked.bytes);
+                if let Some(item) = items.first().and_then(|first| self.items.get_mut(*first)) {
+                    item.bytes = linked.bytes;
+                    self.bytes = self.bytes.saturating_add(linked.bytes);
+                }
+                if let Some(artifact) = artifact.and_then(|index| self.artifacts.get_mut(index)) {
+                    artifact.bytes = ByteSize(artifact.bytes.0.saturating_add(linked.bytes));
+                }
+                continue;
             }
+            let holders = linked
+                .holders
+                .into_iter()
+                .map(|(artifact, items)| {
+                    let holder = Holder {
+                        cleaner: cleaner.clone(),
+                        option: option.clone(),
+                        artifact: artifact
+                            .and_then(|index| self.artifacts.get(index))
+                            .map(|artifact| artifact.path.clone()),
+                    };
+                    let paths = items
+                        .iter()
+                        .filter_map(|index| self.items.get(*index))
+                        .filter_map(|item| match &item.target {
+                            Target::Path { path } => {
+                                Some(normalize(&path.to_string_lossy()).to_lowercase())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    (holder, paths)
+                })
+                .collect();
+            spread.push(Spread {
+                file,
+                links: linked.links,
+                bytes: linked.bytes,
+                holders,
+            });
         }
+        spread
     }
 
     /// Adds `item` unless the option already has it; whether it was added.
@@ -1077,8 +1198,8 @@ mod tests {
     use flushr_core::rules::{CleanerId, OptionId};
     use flushr_core::size::ByteSize;
 
-    use super::{Collector, Reporter, is_unix_style};
-    use crate::model::{Item, ItemKind, Operation, ScanEvent, Target};
+    use super::{Collector, Reporter, Spread, is_unix_style, shared_links};
+    use crate::model::{Artifact, Holder, Item, ItemKind, Operation, ScanEvent, Target};
     use crate::search::HardLinks;
 
     fn file(index: usize) -> Item {
@@ -1111,11 +1232,117 @@ mod tests {
         // The same path again changes nothing.
         collector.push_found(file(3), Some(linked(8, 2)));
         collector.push_found(file(4), None);
-        collector.settle_links();
+        let spread = settle(&mut collector);
         assert_eq!(collector.files, 4);
         assert_eq!(collector.bytes, 20);
         let bytes: Vec<u64> = collector.items.iter().map(|item| item.bytes).collect();
         assert_eq!(bytes, [10, 0, 0, 10]);
+        // Record 8 is handed on, with the one path the option holds.
+        assert_eq!(spread.len(), 1);
+        assert_eq!(spread[0].file, ('C', 8));
+        assert_eq!(spread[0].holders[0].1, [r"c:\cache\3.tmp"]);
+    }
+
+    fn settle(collector: &mut Collector) -> Vec<Spread> {
+        collector.settle_links(&CleanerId::new("pnpm"), &OptionId::new("store"))
+    }
+
+    fn holder(option: &str, artifact: Option<&str>) -> Holder {
+        Holder {
+            cleaner: CleanerId::new("c"),
+            option: OptionId::new(option),
+            artifact: artifact.map(PathBuf::from),
+        }
+    }
+
+    fn spread(record: u32, links: u16, holders: &[(Holder, &[&str])]) -> Spread {
+        Spread {
+            file: ('C', record),
+            links,
+            bytes: 100,
+            holders: holders
+                .iter()
+                .map(|(holder, paths)| {
+                    (
+                        holder.clone(),
+                        paths.iter().map(|path| (*path).to_owned()).collect(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn links_spread_over_options_are_grouped_by_holders() {
+        let (store, project) = (
+            holder("store", None),
+            holder("node_modules", Some(r"C:\p\nm")),
+        );
+        let other = holder("node_modules", Some(r"C:\q\nm"));
+        let groups = shared_links(vec![
+            // Records 1 and 2: one link in the store, one in a project.
+            spread(1, 2, &[(store.clone(), &["s1"])]),
+            spread(2, 2, &[(store.clone(), &["s2"])]),
+            spread(1, 2, &[(project.clone(), &["p1"])]),
+            spread(2, 2, &[(project.clone(), &["p2"])]),
+            // Record 3: a third link nobody holds.
+            spread(3, 3, &[(store.clone(), &["s3"])]),
+            spread(3, 3, &[(project.clone(), &["p3"])]),
+            // Record 4: two projects of one option.
+            spread(
+                4,
+                2,
+                &[(project.clone(), &["p4"]), (other.clone(), &["q4"])],
+            ),
+            // Record 5: one path listed by two options is one link, not two.
+            spread(5, 2, &[(store.clone(), &["x5"])]),
+            spread(5, 2, &[(project.clone(), &["x5"])]),
+        ]);
+        let mut both = vec![store, project.clone()];
+        both.sort();
+        let mut projects = vec![project, other];
+        projects.sort();
+        assert_eq!(groups.len(), 2);
+        let group = |holders: &[Holder]| groups.iter().find(|group| group.holders == holders);
+        let pair = group(&both).unwrap();
+        assert_eq!((pair.files, pair.bytes.0), (2, 200));
+        let two = group(&projects).unwrap();
+        assert_eq!((two.files, two.bytes.0), (1, 100));
+    }
+
+    #[test]
+    fn an_artifact_counts_the_links_it_holds_alone() {
+        let mut collector = Collector::default();
+        for (index, path) in [r"C:\p\nm", r"C:\q\nm"].into_iter().enumerate() {
+            collector.artifact = Some(index);
+            // Record 7: both links in the first artifact. Record 8: one link in each.
+            let record = if index == 0 { 7 } else { 8 };
+            collector.push_found(file(index * 10 + 1), Some(linked(record, 2)));
+            collector.push_found(
+                file(index * 10 + 2),
+                Some(linked(if index == 0 { 7 } else { 9 }, 2)),
+            );
+            collector.push_found(file(index * 10 + 3), Some(linked(8, 2)));
+            collector.artifacts.push(Artifact {
+                path: PathBuf::from(path),
+                project: PathBuf::from(path),
+                files: 3,
+                bytes: ByteSize(0),
+                last_activity: None,
+            });
+        }
+        collector.artifact = None;
+        let spread = settle(&mut collector);
+        assert_eq!(collector.artifacts[0].bytes.0, 10);
+        assert_eq!(collector.artifacts[1].bytes.0, 0);
+        assert_eq!(collector.bytes, 10);
+        // Records 8 (in both artifacts) and 9 (a link elsewhere) are handed on.
+        let mut files: Vec<_> = spread
+            .iter()
+            .map(|part| (part.file.1, part.holders.len()))
+            .collect();
+        files.sort_unstable();
+        assert_eq!(files, [(8, 2), (9, 1)]);
     }
 
     #[test]
@@ -1128,7 +1355,7 @@ mod tests {
             ..file(1)
         };
         collector.push_found(truncated, Some(linked(7, 2)));
-        collector.settle_links();
+        settle(&mut collector);
         assert_eq!(collector.items[0].bytes, 10);
         assert_eq!(collector.bytes, 0, "only deletions count, as before");
         assert!(collector.linked.is_empty());

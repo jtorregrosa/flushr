@@ -229,6 +229,28 @@ fn render_text(report: &ScanReport, rule_issues: &[String], units: Units) -> Str
             );
         }
     }
+    for group in &report.shared {
+        let holders: Vec<String> = group
+            .holders
+            .iter()
+            .map(|holder| match &holder.artifact {
+                Some(artifact) => format!(
+                    "{}/{} {}",
+                    holder.cleaner,
+                    holder.option,
+                    artifact.display()
+                ),
+                None => format!("{}/{}", holder.cleaner, holder.option),
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "Shared by {}  {} files  {}",
+            holders.join(" + "),
+            group.files,
+            group.bytes.display(units)
+        );
+    }
     let _ = writeln!(
         out,
         "Total  {} files  {}",
@@ -287,13 +309,16 @@ fn render_json(report: &ScanReport, rule_issues: &[String]) -> io::Result<String
             })
         })
         .collect();
-    let mut out = serde_json::to_string_pretty(&serde_json::json!({
+    let mut json = serde_json::json!({
         "options": options,
         "total": { "files": report.total_files(), "bytes": report.total_bytes() },
         "issues": issues,
         "ruleIssues": rule_issues,
-    }))
-    .map_err(io::Error::other)?;
+    });
+    if !report.shared.is_empty() {
+        json["shared"] = serde_json::json!(report.shared);
+    }
+    let mut out = serde_json::to_string_pretty(&json).map_err(io::Error::other)?;
     out.push('\n');
     Ok(out)
 }
@@ -323,7 +348,45 @@ mod tests {
                 message: "undefined".to_owned(),
             }],
             cancelled: false,
+            shared: Vec::new(),
         }
+    }
+
+    #[test]
+    fn shared_links_are_listed_and_counted() {
+        let mut report = report();
+        report.options[0].bytes = ByteSize(1024);
+        report.shared = vec![flushr_scan::SharedLinks {
+            holders: vec![
+                flushr_scan::Holder {
+                    cleaner: CleanerId::new("pnpm"),
+                    option: OptionId::new("store"),
+                    artifact: None,
+                },
+                flushr_scan::Holder {
+                    cleaner: CleanerId::new("projects"),
+                    option: OptionId::new("node_modules"),
+                    artifact: Some(r"C:\p\node_modules".into()),
+                },
+            ],
+            files: 2,
+            bytes: ByteSize(2048),
+        }];
+        let text = render_text(&report, &[], flushr_core::size::Units::Iec);
+        assert!(
+            text.contains(
+                "Shared by pnpm/store + projects/node_modules C:\\p\\node_modules  2 files  2.00 KiB\nTotal  0 files  3.00 KiB\n"
+            ),
+            "{text}"
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&render_json(&report, &[]).unwrap()).unwrap();
+        assert_eq!(json["total"]["bytes"], 3072);
+        assert_eq!(
+            json["shared"][0]["holders"][1]["artifact"],
+            r"C:\p\node_modules"
+        );
+        assert_eq!(json["shared"][0]["bytes"], 2048);
     }
 
     #[test]

@@ -73,9 +73,11 @@ unelevated user:
    compiler) that records how it was started and deletes one unused cache file;
 2. starts flushr elevated to scan through the NTFS index and by walking, and checks that the
    index scan counts only what deleting frees while the walk counts logical sizes;
-3. runs a dry run and a real flush of the four options and checks the freed bytes, that the
+3. scans the pnpm store with an idle project whose `node_modules` links it, and checks that the
+   shared file is reported once for the two options, in the total and in a dry run of both;
+4. runs a dry run and a real flush of the four options and checks the freed bytes, that the
    caches are empty, and that the project and the environment keep their linked files;
-4. checks that uv ran unelevated, without a window, with `cache prune`, in the user's profile,
+5. checks that uv ran unelevated, without a window, with `cache prune`, in the user's profile,
    and that its gain was measured.
 
 Results land in `target/sandbox-dev/out`.

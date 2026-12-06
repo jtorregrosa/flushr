@@ -101,6 +101,35 @@ pub struct ScanReport {
     pub issues: Vec<ScanIssue>,
     /// Whether the scan was cancelled before finishing. Only finished options are listed.
     pub cancelled: bool,
+    /// Hard-linked files whose links are all among the items but held by several holders,
+    /// grouped by holder set. No option counts them; they are freed when every holder is.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<SharedLinks>,
+}
+
+/// Hard-linked files whose links are held by the same several holders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedLinks {
+    /// Who holds their links, sorted: deleting them all frees the files.
+    pub holders: Vec<Holder>,
+    /// How many files.
+    pub files: u64,
+    /// Their bytes, each file once.
+    pub bytes: ByteSize,
+}
+
+/// What holds links of a hard-linked file: an option, and for a project option the artifact.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Holder {
+    /// Cleaner id.
+    pub cleaner: CleanerId,
+    /// Option id.
+    pub option: OptionId,
+    /// The project artifact holding the links, for a project option.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<PathBuf>,
 }
 
 impl ScanReport {
@@ -110,7 +139,19 @@ impl ScanReport {
     pub fn total_bytes(&self) -> ByteSize {
         let all: ByteSize = self.options.iter().map(|option| option.bytes).sum();
         let nested: ByteSize = self.nested_artifacts().map(|artifact| artifact.bytes).sum();
-        ByteSize(all.0.saturating_sub(nested.0))
+        let shared: ByteSize = self.shared.iter().map(|group| group.bytes).sum();
+        ByteSize(all.0.saturating_sub(nested.0).saturating_add(shared.0))
+    }
+
+    /// The shared link groups whose holders all pass `on`: what a selection frees beyond
+    /// its options' own bytes.
+    pub fn reachable_shared(
+        &self,
+        mut on: impl FnMut(&Holder) -> bool,
+    ) -> impl Iterator<Item = &SharedLinks> {
+        self.shared
+            .iter()
+            .filter(move |group| group.holders.iter().all(&mut on))
     }
 
     /// Files over every listed option, each once, as [`Self::total_bytes`] counts bytes.
@@ -170,6 +211,24 @@ impl ScanReport {
             option.files = option.artifacts.iter().map(|artifact| artifact.files).sum();
             option.bytes = option.artifacts.iter().map(|artifact| artifact.bytes).sum();
         }
+        // A group that names a dropped artifact can no longer be reached.
+        let kept: HashSet<(&CleanerId, &OptionId, &Path)> =
+            self.options
+                .iter()
+                .flat_map(|option| {
+                    option.artifacts.iter().map(move |artifact| {
+                        (&option.cleaner, &option.option, artifact.path.as_path())
+                    })
+                })
+                .collect();
+        self.shared.retain(|group| {
+            group.holders.iter().all(|holder| {
+                holder
+                    .artifact
+                    .as_deref()
+                    .is_none_or(|path| kept.contains(&(&holder.cleaner, &holder.option, path)))
+            })
+        });
     }
 }
 
@@ -414,5 +473,83 @@ impl CancelToken {
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use flushr_core::rules::{CleanerId, OptionId};
+    use flushr_core::size::ByteSize;
+
+    use super::{Artifact, Holder, OptionScan, OptionStatus, ScanReport, SharedLinks};
+
+    fn holder(option: &str, artifact: Option<&str>) -> Holder {
+        Holder {
+            cleaner: CleanerId::new("c"),
+            option: OptionId::new(option),
+            artifact: artifact.map(PathBuf::from),
+        }
+    }
+
+    fn report() -> ScanReport {
+        let artifact = |path: &str, idle: bool| Artifact {
+            path: PathBuf::from(path),
+            project: PathBuf::from(path),
+            files: 1,
+            bytes: ByteSize(10),
+            last_activity: Some(u64::from(idle)),
+        };
+        let option = |id: &str, artifacts: Vec<Artifact>| OptionScan {
+            cleaner: CleanerId::new("c"),
+            option: OptionId::new(id),
+            status: OptionStatus::Complete,
+            items: Vec::new(),
+            files: 2,
+            bytes: ByteSize(20),
+            artifacts,
+        };
+        let group = |holders: Vec<Holder>, bytes: u64| SharedLinks {
+            holders,
+            files: 1,
+            bytes: ByteSize(bytes),
+        };
+        ScanReport {
+            options: vec![
+                option("store", Vec::new()),
+                option("modules", vec![artifact("p", true), artifact("q", false)]),
+            ],
+            shared: vec![
+                group(
+                    vec![holder("modules", Some("p")), holder("store", None)],
+                    100,
+                ),
+                group(
+                    vec![holder("modules", Some("q")), holder("store", None)],
+                    1000,
+                ),
+            ],
+            ..ScanReport::default()
+        }
+    }
+
+    #[test]
+    fn totals_add_shared_links_and_selections_reach_their_groups() {
+        let report = report();
+        assert_eq!(report.total_bytes().0, 20 + 20 + 100 + 1000);
+        let reached: Vec<u64> = report
+            .reachable_shared(|holder| holder.artifact.as_deref() != Some("q".as_ref()))
+            .map(|group| group.bytes.0)
+            .collect();
+        assert_eq!(reached, [100]);
+    }
+
+    #[test]
+    fn retained_artifacts_keep_only_their_groups() {
+        let mut report = report();
+        report.retain_artifacts(|artifact| artifact.last_activity == Some(1));
+        assert_eq!(report.shared.len(), 1);
+        assert_eq!(report.shared[0].bytes.0, 100);
     }
 }
