@@ -154,3 +154,10 @@ The `docker_engine` source SHALL be in category `dev`. `build_cache` SHALL carry
 #### Scenario: Docker defaults
 - **WHEN** the catalog is built from the shipped rules
 - **THEN** `docker_engine/build_cache` and `docker_engine/dangling_images` are on by default and `docker_engine/unused_images` and `docker_engine/anonymous_volumes` are off
+
+### Requirement: Virtual disk options are slow and off by default
+The `virtual_disks` source SHALL be in category `dev`, and both its options SHALL carry `SLOW` (caution) and be off by default.
+
+#### Scenario: Virtual disk defaults
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** `virtual_disks/docker_disk` and `virtual_disks/wsl_disks` are tagged `SLOW` and off by default
