@@ -176,3 +176,31 @@ fn skipped_folders_and_empty_roots_yield_nothing() {
     .scan(&ScanRequest::default(), None, &CancelToken::new());
     assert!(none.options.iter().all(|o| o.items.is_empty()));
 }
+
+#[test]
+fn rust_incremental_caches_sit_inside_target() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write(&root.join(r"rs\Cargo.toml"), 1);
+    write(&root.join(r"rs\target\debug\incremental\app-1\x.o"), 100);
+    write(&root.join(r"rs\target\debug\deps\libdep.rlib"), 10);
+    write(&root.join(r"other\target\debug\incremental\y.o"), 10);
+
+    let report = scan(root, Vec::new());
+    let artifacts = |id: &str| -> Vec<PathBuf> {
+        option(&report, id)
+            .artifacts
+            .iter()
+            .map(|a| a.path.strip_prefix(root).unwrap().to_path_buf())
+            .collect()
+    };
+    assert_eq!(
+        artifacts("rust_incremental"),
+        [PathBuf::from(r"rs\target\debug\incremental")]
+    );
+    assert_eq!(artifacts("rust_target"), [PathBuf::from(r"rs\target")]);
+    // `target` holds 110 bytes, 100 of them in the incremental cache: counted once.
+    assert_eq!(option(&report, "rust_target").bytes.0, 110);
+    assert_eq!(option(&report, "rust_incremental").bytes.0, 100);
+    assert_eq!(report.total_bytes().0, 110);
+}

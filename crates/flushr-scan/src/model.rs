@@ -9,6 +9,8 @@ use flushr_core::rules::{CleanerId, OptionId};
 use flushr_core::size::ByteSize;
 use serde::Serialize;
 
+use crate::search::{is_below, path_key};
+
 /// What to scan.
 #[derive(Debug, Clone, Default)]
 pub struct ScanRequest {
@@ -102,16 +104,38 @@ pub struct ScanReport {
 }
 
 impl ScanReport {
-    /// Reclaimable bytes over every listed option.
+    /// Reclaimable bytes over every listed option, each byte once: a project artifact
+    /// inside another one (`target\debug\incremental` inside `target`) is not added again.
     #[must_use]
     pub fn total_bytes(&self) -> ByteSize {
-        self.options.iter().map(|option| option.bytes).sum()
+        let all: ByteSize = self.options.iter().map(|option| option.bytes).sum();
+        let nested: ByteSize = self.nested_artifacts().map(|artifact| artifact.bytes).sum();
+        ByteSize(all.0.saturating_sub(nested.0))
     }
 
-    /// Files over every listed option.
+    /// Files over every listed option, each once, as [`Self::total_bytes`] counts bytes.
     #[must_use]
     pub fn total_files(&self) -> u64 {
-        self.options.iter().map(|option| option.files).sum()
+        let all: u64 = self.options.iter().map(|option| option.files).sum();
+        let nested: u64 = self.nested_artifacts().map(|artifact| artifact.files).sum();
+        all.saturating_sub(nested)
+    }
+
+    /// Project artifacts that lie inside another listed artifact.
+    pub fn nested_artifacts(&self) -> impl Iterator<Item = &Artifact> {
+        let folders: Vec<String> = self
+            .options
+            .iter()
+            .flat_map(|option| &option.artifacts)
+            .map(|artifact| path_key(&artifact.path))
+            .collect();
+        self.options
+            .iter()
+            .flat_map(|option| &option.artifacts)
+            .filter(move |artifact| {
+                let key = path_key(&artifact.path);
+                folders.iter().any(|folder| is_below(&key, folder))
+            })
     }
 
     /// Cleaners for which at least one option found something: the sources the

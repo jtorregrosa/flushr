@@ -405,6 +405,7 @@ category = "dev"
 options.node_modules = { default = true, risk = "LOSES DOWNLOADS", level = "caution" }
 options.js_build_cache = { default = true, risk = "SLOW", level = "caution" }
 options.rust_target = { default = true, risk = "SLOW", level = "caution" }
+options.rust_incremental = { default = true, risk = "SLOW", level = "caution" }
 options.maven_target = { default = true, risk = "SLOW", level = "caution" }
 options.gradle_build = { default = true, risk = "SLOW", level = "caution" }
 options.dotnet_build = { default = true, risk = "SLOW", level = "caution" }

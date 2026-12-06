@@ -58,13 +58,29 @@ impl Choice<'_> {
 
 /// Bytes and files of the chosen artifacts of each kind, by option id.
 #[must_use]
-pub fn chosen<'r>(report: &'r ScanReport, choice: &Choice<'_>) -> HashMap<&'r str, (u64, u64)> {
+pub fn chosen<'r>(
+    report: &'r ScanReport,
+    choice: &Choice<'_>,
+    selected: &BTreeSet<OptionId>,
+) -> HashMap<&'r str, (u64, u64)> {
+    // A chosen artifact inside another chosen artifact of a selected kind (`target\debug    // incremental` inside `target`) goes with the outer one and is not added again.
+    let outer: Vec<&Path> = projects_options(report)
+        .filter(|option| selected.contains(&option.option))
+        .flat_map(|option| &option.artifacts)
+        .filter(|artifact| choice.on(artifact))
+        .map(|artifact| artifact.path.as_path())
+        .collect();
+    let inside = |path: &Path| {
+        outer
+            .iter()
+            .any(|folder| path != *folder && path.starts_with(folder))
+    };
     projects_options(report)
         .map(|option| {
             let (bytes, files) = option
                 .artifacts
                 .iter()
-                .filter(|artifact| choice.on(artifact))
+                .filter(|artifact| choice.on(artifact) && !inside(&artifact.path))
                 .fold((0, 0), |(bytes, files), artifact| {
                     (bytes + artifact.bytes.bytes(), files + artifact.files)
                 });
@@ -537,7 +553,7 @@ fn activity(last_activity: Option<u64>, now: u64, idle: bool) -> Option<String> 
 fn ecosystem(kind: &str) -> &'static str {
     match kind {
         "node_modules" | "js_build_cache" => "JavaScript",
-        "rust_target" => "Rust",
+        "rust_target" | "rust_incremental" => "Rust",
         "maven_target" | "gradle_build" => "Java",
         "dotnet_build" => ".NET",
         "flutter_build" => "Flutter",
@@ -552,6 +568,7 @@ fn chip_label(kind: &str, label: &str) -> String {
         "node_modules" => "node_modules",
         "js_build_cache" => "JS caches",
         "rust_target" => "Rust target",
+        "rust_incremental" => "Rust incremental",
         "maven_target" => "Maven target",
         "gradle_build" => "Gradle build",
         "dotnet_build" => "bin · obj",
@@ -697,7 +714,7 @@ mod tests {
             now: NOW,
             overrides: &overrides,
         };
-        let sizes = chosen(&report, &choice);
+        let sizes = chosen(&report, &choice, &BTreeSet::new());
         assert_eq!(sizes["node_modules"], (300 * MIB, 2));
         assert_eq!(sizes["python_venv"], (100 * MIB, 2));
 
@@ -711,7 +728,50 @@ mod tests {
             now: NOW,
             overrides: &overrides,
         };
-        assert_eq!(chosen(&report, &choice)["node_modules"], (200 * MIB, 2));
+        assert_eq!(
+            chosen(&report, &choice, &BTreeSet::new())["node_modules"],
+            (200 * MIB, 2)
+        );
+    }
+
+    #[test]
+    fn an_artifact_inside_a_chosen_one_is_counted_once() {
+        let report = ScanReport {
+            options: vec![
+                option(
+                    "rust_target",
+                    vec![artifact(r"C:\r\target", r"C:\r", 110, 90)],
+                ),
+                option(
+                    "rust_incremental",
+                    vec![artifact(r"C:\r\target\debug\incremental", r"C:\r", 45, 90)],
+                ),
+            ],
+            issues: Vec::new(),
+            cancelled: false,
+        };
+        let overrides = HashMap::new();
+        let choice = Choice {
+            idle_days: 30,
+            now: NOW,
+            overrides: &overrides,
+        };
+        let both: BTreeSet<OptionId> = [
+            OptionId::new("rust_target"),
+            OptionId::new("rust_incremental"),
+        ]
+        .into_iter()
+        .collect();
+        let sizes = chosen(&report, &choice, &both);
+        assert_eq!(sizes["rust_target"].0, 110 * MIB);
+        assert_eq!(sizes["rust_incremental"].0, 0);
+        // With `target` off, the incremental cache counts on its own.
+        let incremental: BTreeSet<OptionId> =
+            [OptionId::new("rust_incremental")].into_iter().collect();
+        assert_eq!(
+            chosen(&report, &choice, &incremental)["rust_incremental"].0,
+            45 * MIB
+        );
     }
 
     #[test]

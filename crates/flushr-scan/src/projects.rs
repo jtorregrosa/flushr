@@ -320,17 +320,23 @@ impl Finder<'_> {
             if self.skip.contains(&path_key(&path)) {
                 continue;
             }
-            let artifact = self.by_name.get(&lower).and_then(|specs| {
-                specs.iter().find_map(|spec| {
-                    spec.artifact(dir, &names).map(|target| Discovered {
+            // Every distinct artifact this folder holds: `target` for one action and
+            // `target\debug\incremental` for another can both qualify. Two actions naming the
+            // same folder (Gradle's two markers) yield it once.
+            let mut artifacts: Vec<Discovered> = Vec::new();
+            for spec in self.by_name.get(&lower).into_iter().flatten() {
+                if let Some(target) = spec.artifact(dir, &names)
+                    && !artifacts.iter().any(|found| found.target == target)
+                {
+                    artifacts.push(Discovered {
                         action: spec.action,
                         target,
                         project: repository.unwrap_or(dir).to_path_buf(),
-                    })
-                })
-            });
-            match artifact {
-                Some(artifact) => found.push(artifact),
+                    });
+                }
+            }
+            match (!artifacts.is_empty()).then_some(artifacts) {
+                Some(artifacts) => found.extend(artifacts),
                 // Hidden tool and settings folders (`.vscode`, `.cache`, `.platformio`) hold
                 // installed tools, not projects.
                 None if lower.starts_with('.') => {}
