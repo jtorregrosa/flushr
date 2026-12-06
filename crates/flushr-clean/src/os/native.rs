@@ -25,7 +25,8 @@ impl NativeProbe for SystemNative {
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => {
+            | NativeCommand::DockerAnonymousVolumes
+            | NativeCommand::DockerStoppedContainers => {
                 docker::probe(&docker::Pipe, command, docker::installed())
             }
             NativeCommand::DockerDisk | NativeCommand::WslDisks => Ok(vhdx::probe(command)),
@@ -45,7 +46,8 @@ impl NativeOps for SystemNative {
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => {
+            | NativeCommand::DockerAnonymousVolumes
+            | NativeCommand::DockerStoppedContainers => {
                 docker::prune(&docker::Pipe, command).map(NativeRun::done)
             }
             NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::compact(command),

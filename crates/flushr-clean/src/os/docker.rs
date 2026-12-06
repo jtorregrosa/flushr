@@ -165,6 +165,25 @@ pub(crate) struct DataUsage {
     volumes: Option<Vec<Volume>>,
     #[serde(default)]
     build_cache: Option<Vec<BuildRecord>>,
+    #[serde(default)]
+    containers: Option<Vec<Container>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Container {
+    #[serde(default)]
+    state: String,
+    /// Bytes written in the container's own layer; absent when the engine did not compute it.
+    #[serde(default)]
+    size_rw: Option<i64>,
+}
+
+impl Container {
+    /// The states a container prune removes: never `running`, `paused` or `restarting`.
+    fn stopped(&self) -> bool {
+        matches!(self.state.as_str(), "created" | "exited" | "dead")
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -257,6 +276,13 @@ impl DataUsage {
                 .filter(|usage| usage.ref_count == 0)
                 .map(|usage| positive(usage.size))
                 .sum(),
+            NativeCommand::DockerStoppedContainers => self
+                .containers
+                .iter()
+                .flatten()
+                .filter(|container| container.stopped())
+                .map(|container| positive(container.size_rw.unwrap_or(0)))
+                .sum(),
             NativeCommand::RecycleBin
             | NativeCommand::DnsCache
             | NativeCommand::Clipboard
@@ -279,6 +305,8 @@ pub(crate) fn prune_path(command: NativeCommand) -> Option<String> {
         NativeCommand::DockerUnusedImages => format!("/images/prune?filters={ALL_UNUSED}"),
         // Since API 1.42 a volume prune removes only anonymous volumes.
         NativeCommand::DockerAnonymousVolumes => "/volumes/prune".to_owned(),
+        // Every container that is not running, as `docker container prune` does.
+        NativeCommand::DockerStoppedContainers => "/containers/prune".to_owned(),
         NativeCommand::RecycleBin
         | NativeCommand::DnsCache
         | NativeCommand::Clipboard
@@ -423,7 +451,13 @@ mod tests {
             {"RepoTags": [], "Size": 200, "SharedSize": 50, "Containers": 0},
             {"RepoTags": null, "Size": 70, "SharedSize": 0, "Containers": 2}
         ],
-        "Containers": [],
+        "Containers": [
+            {"Id": "c1", "State": "exited", "SizeRw": 120},
+            {"Id": "c2", "State": "running", "SizeRw": 9000},
+            {"Id": "c3", "State": "created", "SizeRw": 0},
+            {"Id": "c4", "State": "paused", "SizeRw": 500},
+            {"Id": "c5", "State": "dead"}
+        ],
         "Volumes": [
             {"Name": "a1", "Labels": {"com.docker.volume.anonymous": ""}, "UsageData": {"Size": 64, "RefCount": 0}},
             {"Name": "a2", "Labels": {"com.docker.volume.anonymous": ""}, "UsageData": {"Size": 32, "RefCount": 1}},
@@ -448,6 +482,8 @@ mod tests {
         assert_eq!(of(NativeCommand::DockerUnusedImages), 600);
         // Named volumes and volumes in use are never counted.
         assert_eq!(of(NativeCommand::DockerAnonymousVolumes), 64);
+        // Exited, created and dead containers; running and paused ones are kept.
+        assert_eq!(of(NativeCommand::DockerStoppedContainers), 120);
         assert_eq!(usage.reclaimable(NativeCommand::RecycleBin), None);
     }
 
@@ -475,6 +511,10 @@ mod tests {
         let volumes = prune_path(NativeCommand::DockerAnonymousVolumes).unwrap();
         assert_eq!(volumes, "/v1.44/volumes/prune");
         assert!(!volumes.contains("all"));
+        assert_eq!(
+            prune_path(NativeCommand::DockerStoppedContainers).unwrap(),
+            "/v1.44/containers/prune"
+        );
         assert_eq!(prune_path(NativeCommand::Clipboard), None);
     }
 

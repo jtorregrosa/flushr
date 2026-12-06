@@ -74,6 +74,7 @@ docker
   logs
   session
 docker_engine
+  stopped_containers
   build_cache
   dangling_images
   unused_images

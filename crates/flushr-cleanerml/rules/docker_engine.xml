@@ -8,13 +8,21 @@ The flushr.docker.* commands talk to the Docker Engine API over its named pipe (
 they measure with GET /system/df and prune with the engine's own prune endpoints. The engine
 must be running; flushr never starts or stops it. Pruning frees space inside the engine's
 virtual disk; the disk file on Windows does not shrink until it is compacted.
-Named volumes are never pruned: they hold databases. Stopped containers are left alone.
+Named volumes are never pruned: they hold databases. Stopped containers come first: an image a
+stopped container was made from counts as used, so pruning those containers lets the image
+options free it in the same flush.
 See docs/spikes/developer-cleaners.md §4 (tier 3).
 
 -->
 <cleaner id="docker_engine">
   <label>Docker engine</label>
-  <description>Images, build cache and volumes Docker no longer uses</description>
+  <description>Containers, images, build cache and volumes Docker no longer uses</description>
+  <option id="stopped_containers">
+    <label>Stopped containers</label>
+    <description>Containers that are not running, so the images they were made from can be removed too</description>
+    <warning>Files written inside these containers cannot be recovered.</warning>
+    <action command="flushr.docker.stopped_containers"/>
+  </option>
   <option id="build_cache">
     <label>Build cache</label>
     <description>Build cache no running build uses; the next builds are slower</description>
