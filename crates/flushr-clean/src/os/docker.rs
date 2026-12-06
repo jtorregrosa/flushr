@@ -260,7 +260,9 @@ impl DataUsage {
             NativeCommand::RecycleBin
             | NativeCommand::DnsCache
             | NativeCommand::Clipboard
-            | NativeCommand::ShellChangeNotify => return None,
+            | NativeCommand::ShellChangeNotify
+            | NativeCommand::DockerDisk
+            | NativeCommand::WslDisks => return None,
         })
     }
 }
@@ -280,7 +282,9 @@ pub(crate) fn prune_path(command: NativeCommand) -> Option<String> {
         NativeCommand::RecycleBin
         | NativeCommand::DnsCache
         | NativeCommand::Clipboard
-        | NativeCommand::ShellChangeNotify => return None,
+        | NativeCommand::ShellChangeNotify
+        | NativeCommand::DockerDisk
+        | NativeCommand::WslDisks => return None,
     };
     Some(format!("{API}{path}"))
 }
