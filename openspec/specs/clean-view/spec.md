@@ -132,7 +132,7 @@ While a scan indexes a volume and no option is being read, the hero sentence SHA
 - **THEN** the hero sentence reads *Indexing C: so folders read faster…* and the status line reads *Scanning · indexing C: · 4 of 20 options · 312 files*
 
 ### Requirement: Project artifacts are chosen one by one
-An artifact found by the project scan SHALL be on the receipt only when its kind (an option of the Projects source) is selected and, unless the owner switched it by hand, its project has not changed for more than `cleaning.project_idle_days`. A project whose last change is unknown counts as active. Hand switches SHALL be kept in memory, by folder, until flushr closes. Selected sizes in the Clean view SHALL count only the chosen artifacts; available sizes count everything found.
+An artifact found by the project scan SHALL be on the receipt only when its kind (an option of the Projects source) is selected and, unless the owner switched it by hand, its project has not changed for more than `cleaning.project_idle_days`. A project whose last change is unknown counts as active. Hand switches SHALL be kept in memory, by folder, until flushr closes. Selected sizes in the Clean view SHALL count only the chosen artifacts, and a chosen artifact inside another chosen artifact of a selected kind SHALL count as part of the outer one only; available sizes count everything found.
 
 #### Scenario: Idle project on, active project off
 - **WHEN** the scan finds `node_modules` in a project unchanged for 90 days and in one changed today, with the default 30 days
@@ -145,6 +145,10 @@ An artifact found by the project scan SHALL be on the receipt only when its kind
 #### Scenario: Kind off
 - **WHEN** the owner turns the `node_modules` kind off
 - **THEN** no `node_modules` folder is on the receipt, whatever its project's activity or hand switch
+
+#### Scenario: Incremental cache inside target
+- **WHEN** a project's `target` (110 MiB) holds `debug\incremental` (45 MiB) and both kinds are on
+- **THEN** the receipt counts 110 MiB for the project, and 45 MiB when only `rust_incremental` is on
 
 ### Requirement: The Projects row opens its own view
 The Projects row in Developer tools SHALL open the Projects view instead of expanding (click or `Enter`). The view SHALL replace the hero and the source list while the receipt, Flush and the status bar stay. *Back* or `Esc` returns to the Clean view; an open project closes first.
