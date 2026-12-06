@@ -10,7 +10,7 @@ use flushr_core::rules::NativeCommand;
 use flushr_scan::NativeProbe;
 
 use super::{docker, vhdx};
-use crate::native::NativeOps;
+use crate::native::{NativeOps, NativeRun};
 
 /// The real Windows implementation of [`NativeProbe`] and [`NativeOps`].
 #[derive(Debug, Default, Clone, Copy)]
@@ -34,17 +34,28 @@ impl NativeProbe for SystemNative {
 }
 
 impl NativeOps for SystemNative {
-    fn run(&self, command: NativeCommand) -> io::Result<Option<u64>> {
+    fn run(&self, command: NativeCommand) -> io::Result<NativeRun> {
         match command {
-            NativeCommand::RecycleBin => imp::empty_recycle_bin().map(|()| None),
-            NativeCommand::DnsCache => imp::flush_dns_cache().map(|()| None),
-            NativeCommand::Clipboard => imp::empty_clipboard().map(|()| None),
-            NativeCommand::ShellChangeNotify => imp::shell_change_notify().map(|()| None),
+            NativeCommand::RecycleBin => imp::empty_recycle_bin().map(|()| NativeRun::done(None)),
+            NativeCommand::DnsCache => imp::flush_dns_cache().map(|()| NativeRun::done(None)),
+            NativeCommand::Clipboard => imp::empty_clipboard().map(|()| NativeRun::done(None)),
+            NativeCommand::ShellChangeNotify => {
+                imp::shell_change_notify().map(|()| NativeRun::done(None))
+            }
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => docker::prune(&docker::Pipe, command),
+            | NativeCommand::DockerAnonymousVolumes => {
+                docker::prune(&docker::Pipe, command).map(NativeRun::done)
+            }
             NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::compact(command),
+        }
+    }
+
+    fn preview(&self, command: NativeCommand) -> NativeRun {
+        match command {
+            NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::preview(command),
+            _ => NativeRun::done(None),
         }
     }
 }

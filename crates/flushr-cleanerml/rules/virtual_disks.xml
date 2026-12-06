@@ -5,19 +5,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 flushr: compact the virtual disks of WSL 2 and Docker Desktop. Not in BleachBit.
 The flushr.vhdx.* commands open each disk detached through the Virtual Disk API and compact it
-(ADR 0012). A disk can only be compacted while nothing has it attached, so the source is skipped
-while the WSL virtual machine or Docker Desktop runs. flushr never shuts them down: quit Docker
-Desktop and shut down WSL yourself. The gain is measured when compacting.
+(ADR 0012). A disk can only be compacted while nothing has it attached, so each disk is checked on
+its own: a disk the WSL virtual machine holds (a running distribution) is skipped as in use and
+the others are compacted, and Docker Desktop's disks are skipped while Docker Desktop runs. There
+are no running detectors, which would skip every disk. flushr never starts, stops or shuts down
+WSL or Docker. The gain is measured when compacting.
 See docs/spikes/developer-cleaners.md §4 (tier 3).
 
 -->
 <cleaner id="virtual_disks">
   <label>Virtual disks</label>
   <description>Shrinks the disk files of WSL and Docker Desktop</description>
-  <running type="exe" os="windows">vmmemWSL</running>
-  <running type="exe" os="windows">vmmem</running>
-  <running type="exe" os="windows">Docker Desktop.exe</running>
-  <running type="exe" os="windows">com.docker.backend.exe</running>
   <option id="docker_disk">
     <label>Docker Desktop disk</label>
     <description>Returns space freed inside Docker to Windows; measured when compacted</description>

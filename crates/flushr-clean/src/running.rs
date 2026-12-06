@@ -70,12 +70,8 @@ impl ProcessList {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn runs_for_test(&self, name: &str, same_user: bool) -> bool {
-        self.runs(name, same_user)
-    }
-
-    fn runs(&self, name: &str, same_user: bool) -> bool {
+    /// Whether a process named `name` runs, owned by the user when `same_user`.
+    pub(crate) fn runs(&self, name: &str, same_user: bool) -> bool {
         let name = name.to_lowercase();
         self.entries
             .iter()

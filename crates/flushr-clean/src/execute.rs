@@ -18,7 +18,7 @@ use flushr_core::rules::NativeCommand;
 
 use crate::app_data;
 use crate::cookie::{self, CookieError};
-use crate::native::NativeOps;
+use crate::native::{NativeOps, NativeRun};
 use crate::plan::{DeletionPlan, PlannedOption, refusal};
 use crate::protect::ProtectedPaths;
 use crate::registry::RegistryEditor;
@@ -47,7 +47,15 @@ pub struct Flusher<'a> {
 
 /// What happened to one item.
 enum Outcome {
-    Done { freed: u64 },
+    Done {
+        freed: u64,
+    },
+    /// A native command: what it freed, whether it acted, and the parts it left alone.
+    Native {
+        acted: bool,
+        freed: u64,
+        skipped: Vec<ItemNote<SkipReason>>,
+    },
     Skipped(SkipReason),
     Failed(FailReason),
     Refused(String),
@@ -175,6 +183,17 @@ impl<'a> Flusher<'a> {
                 Some(Outcome::Done { freed }) => {
                     result.deleted += 1;
                     result.freed = ByteSize(result.freed.0.saturating_add(freed));
+                }
+                Some(Outcome::Native {
+                    acted,
+                    freed,
+                    skipped,
+                }) => {
+                    if acted {
+                        result.deleted += 1;
+                        result.freed = ByteSize(result.freed.0.saturating_add(freed));
+                    }
+                    result.skipped.extend(skipped);
                 }
                 Some(Outcome::Skipped(reason)) => result.skipped.push(ItemNote {
                     target: item.target.clone(),
@@ -350,16 +369,24 @@ impl<'a> Flusher<'a> {
         if item.kind != ItemKind::Native {
             return Outcome::Skipped(SkipReason::Changed);
         }
-        if mode == Mode::DryRun {
-            return Outcome::Done { freed: item.bytes };
-        }
-        match ops.run(native) {
-            Ok(measured) => Outcome::Done {
-                freed: measured.unwrap_or(item.bytes),
+        let run = match mode {
+            Mode::DryRun => NativeRun {
+                freed: None,
+                ..ops.preview(native)
             },
-            Err(error) => Outcome::Failed(FailReason::Io {
-                message: error.to_string(),
-            }),
+            Mode::Execute => match ops.run(native) {
+                Ok(run) => run,
+                Err(error) => {
+                    return Outcome::Failed(FailReason::Io {
+                        message: error.to_string(),
+                    });
+                }
+            },
+        };
+        Outcome::Native {
+            acted: run.acted,
+            freed: run.freed.unwrap_or(item.bytes),
+            skipped: run.skipped,
         }
     }
 

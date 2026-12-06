@@ -1,40 +1,62 @@
 //! Compacting the virtual disks of WSL and Docker Desktop through the Virtual Disk API
-//! (ADR 0012): no `diskpart`, no `wsl --shutdown`, no child process.
+//! (ADR 0012): no `diskpart`, no `wsl.exe`, no child process.
 //!
 //! A disk is opened detached with `VIRTUAL_DISK_ACCESS_METAOPS` and compacted without the
 //! file system (it holds ext4, which Windows cannot read). That reclaims the blocks the
-//! distribution already discarded and those never written. A disk WSL still has attached cannot
-//! be opened, so a running distribution makes the call fail instead of corrupting the disk; the
-//! cleaner's running detectors skip the source before that. The gain is the change in the file's
-//! size, known only after compacting.
+//! distribution already discarded and those never written. The gain is the change in the
+//! file's size, known only after compacting.
+//!
+//! Each disk is checked on its own right before it is compacted: the WSL virtual machine holds
+//! every attached disk open for writing, so a read-only open that shares only reading fails with
+//! a sharing violation. Such a disk is left alone and reported as in use, and the others are
+//! compacted. Docker's disks are also left alone while Docker Desktop runs, because it may
+//! attach them at any moment.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use flushr_core::rules::NativeCommand;
+use flushr_scan::Target;
 
-use crate::Session;
+use crate::native::NativeRun;
+use crate::report::{ItemNote, SkipReason};
+use crate::{ProcessList, Session};
+
+/// Docker Desktop's own WSL distributions: their disks are Docker's, never WSL disks.
+const DOCKER_DISTRIBUTIONS: [&str; 2] = ["docker-desktop", "docker-desktop-data"];
+
+/// Docker Desktop's processes: while one runs, its disks are left alone.
+const DOCKER_PROCESSES: [&str; 2] = ["Docker Desktop.exe", "com.docker.backend.exe"];
+
+/// A WSL 2 distribution's `Lxss` entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Distribution {
+    /// `DistributionName`.
+    name: String,
+    /// `BasePath`, which may carry the `\\?\` prefix.
+    base_path: String,
+    /// `VhdFileName`, `ext4.vhdx` when absent.
+    vhd_file_name: Option<String>,
+}
 
 /// The virtual disks `command` compacts that exist on this machine. `None` for other commands.
 pub(crate) fn disks(command: NativeCommand) -> Option<Vec<PathBuf>> {
+    if !matches!(command, NativeCommand::DockerDisk | NativeCommand::WslDisks) {
+        return None;
+    }
     let session = Session::current();
     let user = session.user();
     let local = user
         .map(|user| PathBuf::from(&user.local_app_data))
         .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from));
-    let found = match command {
-        NativeCommand::DockerDisk => local.map(|local| docker_disks(&local)).unwrap_or_default(),
-        NativeCommand::WslDisks => {
-            let docker = local.map(|local| docker_disks(&local)).unwrap_or_default();
-            imp::wsl_distributions(user.map(|user| user.sid.as_str()))
-                .into_iter()
-                .map(|(base, file)| wsl_disk(&base, file.as_deref()))
-                .filter(|path| is_vhdx(path) && !docker.contains(path))
-                .collect()
-        }
-        _ => return None,
-    };
-    Some(found)
+    let fixed = local.map(|local| docker_disks(&local)).unwrap_or_default();
+    let distributions = imp::wsl_distributions(user.map(|user| user.sid.as_str()));
+    let (docker, wsl) = split(fixed, &distributions);
+    Some(if command == NativeCommand::DockerDisk {
+        docker
+    } else {
+        wsl
+    })
 }
 
 /// Docker Desktop's data disk, in its current and its pre-4.30 location.
@@ -47,6 +69,35 @@ fn docker_disks(local_app_data: &Path) -> Vec<PathBuf> {
     .into_iter()
     .filter(|path| is_vhdx(path))
     .collect()
+}
+
+/// Splits the existing disks into Docker's (`fixed` plus Docker's own distributions) and the
+/// other distributions', each disk once.
+fn split(fixed: Vec<PathBuf>, distributions: &[Distribution]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let mut docker = fixed;
+    let mut wsl = Vec::new();
+    for distribution in distributions {
+        let path = wsl_disk(
+            &distribution.base_path,
+            distribution.vhd_file_name.as_deref(),
+        );
+        if !is_vhdx(&path) {
+            continue;
+        }
+        let owned_by_docker = DOCKER_DISTRIBUTIONS
+            .iter()
+            .any(|name| distribution.name.eq_ignore_ascii_case(name));
+        let list = if owned_by_docker {
+            &mut docker
+        } else {
+            &mut wsl
+        };
+        if !list.contains(&path) {
+            list.push(path);
+        }
+    }
+    wsl.retain(|path| !docker.contains(path));
+    (docker, wsl)
 }
 
 /// The disk of a WSL 2 distribution from its `Lxss` entry: `BasePath` (which may carry the
@@ -67,16 +118,89 @@ pub(crate) fn probe(command: NativeCommand) -> Option<u64> {
     disks(command).filter(|disks| !disks.is_empty()).map(|_| 0)
 }
 
-/// Compacts every disk of `command` and returns the bytes the files shrank by. Every disk is
-/// tried; the first failure is returned after the others ran.
-pub(crate) fn compact(command: NativeCommand) -> io::Result<Option<u64>> {
+/// Whether Docker Desktop runs, for `command`'s disks: only Docker's disks wait for it.
+fn docker_runs(command: NativeCommand) -> bool {
+    if command != NativeCommand::DockerDisk {
+        return false;
+    }
+    let processes = ProcessList::from_system();
+    DOCKER_PROCESSES
+        .iter()
+        .any(|name| processes.runs(name, false))
+}
+
+/// Whether the error means another process holds the disk (a sharing or lock violation).
+fn is_held(error: &io::Error) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_LOCK_VIOLATION: i32 = 33;
+    matches!(
+        error.raw_os_error(),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    )
+}
+
+/// Whether another process holds `path` open for writing, or without sharing reads.
+fn in_use(path: &Path) -> bool {
+    imp::open_shared_read(path).is_err_and(|error| is_held(&error))
+}
+
+fn left_alone(path: &Path) -> ItemNote<SkipReason> {
+    ItemNote {
+        target: Target::Path {
+            path: path.to_path_buf(),
+        },
+        reason: SkipReason::InUse,
+    }
+}
+
+/// What compacting `command`'s disks would do, for a dry run: which disks would be left alone.
+/// No disk is opened through the Virtual Disk API.
+pub(crate) fn preview(command: NativeCommand) -> NativeRun {
+    let disks = disks(command).unwrap_or_default();
+    let docker_running = docker_runs(command);
+    let skipped: Vec<_> = disks
+        .iter()
+        .filter(|disk| docker_running || in_use(disk))
+        .map(|disk| left_alone(disk))
+        .collect();
+    NativeRun {
+        acted: disks.is_empty() || skipped.len() < disks.len(),
+        freed: None,
+        skipped,
+    }
+}
+
+/// Compacts every free disk of `command` and returns the bytes the files shrank by, with the
+/// disks left alone. Every disk is tried; the first failure is returned after the others ran.
+pub(crate) fn compact(command: NativeCommand) -> io::Result<NativeRun> {
     let disks = disks(command)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a virtual disk command"))?;
+    compact_disks(&disks, docker_runs(command), compact_file)
+}
+
+/// Compacts `disks` with `compact_one`, leaving alone every disk in use (all of them when
+/// `all_busy`).
+fn compact_disks(
+    disks: &[PathBuf],
+    all_busy: bool,
+    compact_one: impl Fn(&Path) -> io::Result<u64>,
+) -> io::Result<NativeRun> {
     let mut freed = 0u64;
+    let mut compacted = 0usize;
+    let mut skipped = Vec::new();
     let mut first_error = None;
     for disk in disks {
-        match compact_file(&disk) {
-            Ok(bytes) => freed += bytes,
+        if all_busy || in_use(disk) {
+            skipped.push(left_alone(disk));
+            continue;
+        }
+        match compact_one(disk) {
+            Ok(bytes) => {
+                compacted += 1;
+                freed = freed.saturating_add(bytes);
+            }
+            // Attached between the check and the open: still in use, nothing was touched.
+            Err(error) if is_held(&error) => skipped.push(left_alone(disk)),
             Err(error) => {
                 first_error.get_or_insert_with(|| {
                     io::Error::new(error.kind(), format!("{}: {error}", disk.display()))
@@ -84,7 +208,14 @@ pub(crate) fn compact(command: NativeCommand) -> io::Result<Option<u64>> {
             }
         }
     }
-    first_error.map_or(Ok(Some(freed)), Err)
+    if let Some(error) = first_error {
+        return Err(error);
+    }
+    Ok(NativeRun {
+        acted: compacted > 0 || skipped.is_empty(),
+        freed: Some(freed),
+        skipped,
+    })
 }
 
 /// Compacts one disk file and returns how much smaller it got.
@@ -104,6 +235,8 @@ mod imp {
     use std::path::Path;
     use std::ptr::{null, null_mut};
 
+    use super::Distribution;
+
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE};
     use windows_sys::Win32::Storage::Vhd::{
         COMPACT_VIRTUAL_DISK_FLAG_NONE, CompactVirtualDisk, OPEN_VIRTUAL_DISK_FLAG_NONE,
@@ -111,9 +244,9 @@ mod imp {
         VIRTUAL_STORAGE_TYPE_DEVICE_VHDX, VIRTUAL_STORAGE_TYPE_VENDOR_MICROSOFT,
     };
 
-    /// The WSL distributions of the user with SID `user` (the process account when `None`):
-    /// `BasePath` and `VhdFileName` of every WSL 2 entry under `Lxss`.
-    pub(super) fn wsl_distributions(user: Option<&str>) -> Vec<(String, Option<String>)> {
+    /// The WSL 2 distributions of the user with SID `user` (the process account when `None`),
+    /// from the entries under `Lxss`.
+    pub(super) fn wsl_distributions(user: Option<&str>) -> Vec<Distribution> {
         use winreg::RegKey;
         use winreg::enums::{HKEY_CURRENT_USER, HKEY_USERS, KEY_READ};
 
@@ -131,10 +264,26 @@ mod imp {
             .filter_map(|name| lxss.open_subkey_with_flags(name, KEY_READ).ok())
             .filter(|entry| entry.get_value::<u32, _>("Version").is_ok_and(|v| v == 2))
             .filter_map(|entry| {
-                let base: String = entry.get_value("BasePath").ok()?;
-                Some((base, entry.get_value("VhdFileName").ok()))
+                Some(Distribution {
+                    name: entry.get_value("DistributionName").unwrap_or_default(),
+                    base_path: entry.get_value("BasePath").ok()?,
+                    vhd_file_name: entry.get_value("VhdFileName").ok(),
+                })
             })
             .collect()
+    }
+
+    /// Opens `path` to read, sharing only reading, and closes it at once. It fails with a
+    /// sharing violation when another process holds the file open for writing.
+    pub(super) fn open_shared_read(path: &Path) -> io::Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+            .map(drop)
     }
 
     /// Closes a virtual disk handle when dropped.
@@ -225,8 +374,14 @@ mod imp {
     use std::io;
     use std::path::Path;
 
-    pub(super) fn wsl_distributions(_: Option<&str>) -> Vec<(String, Option<String>)> {
+    use super::Distribution;
+
+    pub(super) fn wsl_distributions(_: Option<&str>) -> Vec<Distribution> {
         Vec::new()
+    }
+
+    pub(super) fn open_shared_read(_: &Path) -> io::Result<()> {
+        Ok(())
     }
 
     pub(super) fn compact(_: &Path) -> io::Result<()> {
@@ -237,6 +392,8 @@ mod imp {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    use std::cell::Cell;
 
     use super::*;
 
@@ -266,9 +423,99 @@ mod tests {
         assert!(!is_vhdx(&dir.path().join("ext4.vhd")));
     }
 
+    fn distribution(name: &str, base: &Path) -> Distribution {
+        Distribution {
+            name: name.into(),
+            base_path: base.display().to_string(),
+            vhd_file_name: None,
+        }
+    }
+
+    #[test]
+    fn docker_distributions_are_docker_disks() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("ext4.vhdx"), b"x").unwrap();
+            path
+        };
+        let (main, data, ubuntu) = (folder("main"), folder("data"), folder("ubuntu"));
+        let fixed = vec![data.join("ext4.vhdx")];
+        let (docker, wsl) = split(
+            fixed,
+            &[
+                distribution("docker-desktop", &main),
+                distribution("Docker-Desktop-Data", &data),
+                distribution("Ubuntu", &ubuntu),
+                distribution("Gone", &dir.path().join("gone")),
+            ],
+        );
+        assert_eq!(docker, [data.join("ext4.vhdx"), main.join("ext4.vhdx")]);
+        assert_eq!(wsl, [ubuntu.join("ext4.vhdx")]);
+    }
+
+    #[test]
+    fn a_distribution_on_dockers_data_disk_is_not_a_wsl_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("ext4.vhdx"), b"x").unwrap();
+        let fixed = vec![dir.path().join("ext4.vhdx")];
+        let (docker, wsl) = split(fixed, &[distribution("Renamed", dir.path())]);
+        assert_eq!(docker.len(), 1);
+        assert_eq!(wsl, Vec::<PathBuf>::new());
+    }
+
     #[test]
     fn other_commands_have_no_disks() {
         assert_eq!(disks(NativeCommand::Clipboard), None);
+    }
+
+    #[test]
+    fn docker_running_leaves_every_disk_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let disks = vec![dir.path().join("a.vhdx"), dir.path().join("b.vhdx")];
+        let calls = Cell::new(0);
+        let run = compact_disks(&disks, true, |_| {
+            calls.set(calls.get() + 1);
+            Ok(0)
+        })
+        .unwrap();
+        assert_eq!(calls.get(), 0);
+        assert!(!run.acted);
+        assert_eq!(run.skipped, [left_alone(&disks[0]), left_alone(&disks[1])]);
+    }
+
+    #[test]
+    fn a_disk_attached_after_the_check_is_skipped_not_failed() {
+        let disks = vec![PathBuf::from("attached.vhdx"), PathBuf::from("free.vhdx")];
+        let run = compact_disks(&disks, false, |path| {
+            if path == disks[0] {
+                Err(io::Error::from_raw_os_error(32))
+            } else {
+                Ok(10)
+            }
+        })
+        .unwrap();
+        assert!(run.acted);
+        assert_eq!(run.freed, Some(10));
+        assert_eq!(run.skipped, [left_alone(&disks[0])]);
+    }
+
+    #[test]
+    fn a_failing_disk_fails_with_its_path_after_the_others() {
+        let disks = vec![PathBuf::from("broken.vhdx"), PathBuf::from("free.vhdx")];
+        let calls = Cell::new(0);
+        let error = compact_disks(&disks, false, |path| {
+            calls.set(calls.get() + 1);
+            if path == disks[0] {
+                Err(io::Error::from_raw_os_error(13))
+            } else {
+                Ok(0)
+            }
+        })
+        .unwrap_err();
+        assert_eq!(calls.get(), 2);
+        assert!(error.to_string().starts_with("broken.vhdx: "));
     }
 
     /// Creates and compacts a throwaway disk in a temp folder, never a real one.
@@ -281,6 +528,68 @@ mod tests {
         let freed = compact_file(&path).unwrap();
         assert!(freed <= 64 * 1024 * 1024);
         assert!(path.is_file());
+    }
+
+    /// Holds `path` open for writing, as the WSL virtual machine holds an attached disk.
+    #[cfg(windows)]
+    fn hold(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+            .unwrap()
+    }
+
+    /// Two throwaway disks, one held: the held one is left alone and unchanged, the other is
+    /// compacted.
+    #[cfg(windows)]
+    #[test]
+    fn a_held_disk_is_left_alone_and_the_others_compacted() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("running.vhdx");
+        let free = dir.path().join("stopped.vhdx");
+        imp::create_dynamic(&held, 64 * 1024 * 1024).unwrap();
+        imp::create_dynamic(&free, 64 * 1024 * 1024).unwrap();
+        let before = std::fs::read(&held).unwrap();
+        let handle = hold(&held);
+        assert!(in_use(&held));
+        assert!(!in_use(&free));
+        let disks = vec![held.clone(), free.clone()];
+        let run = compact_disks(&disks, false, compact_file).unwrap();
+        assert!(run.acted);
+        assert_eq!(run.skipped, [left_alone(&held)]);
+        drop(handle);
+        assert_eq!(std::fs::read(&held).unwrap(), before);
+        assert!(!in_use(&held));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn every_disk_held_means_nothing_done() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("running.vhdx");
+        imp::create_dynamic(&held, 64 * 1024 * 1024).unwrap();
+        let _handle = hold(&held);
+        let run = compact_disks(std::slice::from_ref(&held), false, compact_file).unwrap();
+        assert!(!run.acted);
+        assert_eq!(run.skipped, [left_alone(&held)]);
+    }
+
+    /// The Virtual Disk API itself refuses a held disk with a sharing violation, which covers a
+    /// disk attached between the check and the compaction.
+    #[cfg(windows)]
+    #[test]
+    fn the_virtual_disk_api_refuses_a_held_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("running.vhdx");
+        imp::create_dynamic(&held, 64 * 1024 * 1024).unwrap();
+        let _handle = hold(&held);
+        let error = imp::compact(&held).unwrap_err();
+        assert!(is_held(&error), "{error:?}");
     }
 
     #[cfg(windows)]
