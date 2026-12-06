@@ -127,3 +127,40 @@ fn pnpm_and_bun_stores_are_found_whole() {
     assert!(items.contains(&store.join("v10").join("files").join("ab").join("cdef")));
     assert!(items.contains(&bun.join("left-pad@1.3.0").join("index.js")));
 }
+
+#[test]
+fn conda_keeps_environments() {
+    let dir = TempDir::new().unwrap();
+    let install = dir.path().join("profile").join("miniforge3");
+    let pkgs = install.join("pkgs");
+    write(&pkgs.join("python-3.13.18-h749f706_101_cp313.conda"));
+    write(
+        &pkgs
+            .join("python-3.13.18-h749f706_101_cp313")
+            .join("python.exe"),
+    );
+    write(&install.join("envs").join("work").join("python.exe"));
+    write(&install.join("python.exe"));
+    let user_cache = dir
+        .path()
+        .join("local")
+        .join("conda")
+        .join("conda")
+        .join("pkgs");
+    write(&user_cache.join("six-1.17.0.conda"));
+    let items = found(&scan(&shipped(&["conda"]), dir.path()));
+    assert!(items.contains(&pkgs.join("python-3.13.18-h749f706_101_cp313.conda")));
+    assert!(
+        items.contains(
+            &pkgs
+                .join("python-3.13.18-h749f706_101_cp313")
+                .join("python.exe")
+        )
+    );
+    assert!(items.contains(&user_cache.join("six-1.17.0.conda")));
+    assert!(
+        items
+            .iter()
+            .all(|p| p.starts_with(&pkgs) || p.starts_with(&user_cache))
+    );
+}

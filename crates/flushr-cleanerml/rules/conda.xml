@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `conda-cache`). conda's package cache (`pkgs`): downloaded
+archives, extracted packages and the index cache, in the per-user install folders of Miniforge,
+Miniconda and Anaconda and in conda's user cache folders (`pkgs_dirs` and `CONDA_PKGS_DIRS` are
+not read; all-users installs under ProgramData are left alone). conda hard-links extracted
+packages into environments, so deleting the cache frees only the files no environment links; the
+scan counts a file only when all its links are in the cache (NTFS index). Environments keep
+working, and conda downloads packages again when an environment needs them (checked against a
+throwaway environment).
+Not in BleachBit.
+
+-->
+<cleaner id="conda" os="windows">
+  <label>conda</label>
+  <description>Python package and environment manager</description>
+  <running type="exe" same_user="true">conda.exe</running>
+  <running type="exe" same_user="true">mamba.exe</running>
+  <option id="pkgs">
+    <label>Package cache</label>
+    <description>Delete downloaded and extracted packages</description>
+    <warning>Environments keep working. Packages are downloaded again the next time an environment needs them.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\miniforge3\pkgs"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\miniconda3\pkgs"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\anaconda3\pkgs"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\.conda\pkgs"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\conda\conda\pkgs"/>
+  </option>
+</cleaner>
