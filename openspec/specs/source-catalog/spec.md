@@ -32,7 +32,7 @@ Each option SHALL carry at most one risk tag from `SIGNS OUT`, `LOSES TABS`, `LO
 - **THEN** option `google_chrome/cache` has no risk tag
 
 ### Requirement: Safe defaults
-An option SHALL be selected by default only when it has no risk tag, all of its actions are supported, it does not need administrator rights, it is not Expert-only and it does not come from a community source.
+An option SHALL be selected by default only when it has no risk tag, all of its actions are supported, it does not need administrator rights, it is not Expert-only and it does not come from a community source. A catalog entry MAY declare `default = true` for an option with a risk tag whose cost is only rebuilding or downloading again; it is then on by default if it meets the other conditions.
 
 #### Scenario: Default selection of Chrome
 - **WHEN** the catalog is built from the shipped rules
@@ -49,6 +49,10 @@ An option SHALL be selected by default only when it has no risk tag, all of its 
 #### Scenario: Community option
 - **WHEN** a community source is added to the catalog
 - **THEN** none of its options is on by default
+
+#### Scenario: Project kinds
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** `projects/node_modules` and `projects/rust_target` are on by default although tagged, and `projects/python_venv` is off
 
 ### Requirement: Catalog data stays complete
 Building the catalog from the shipped rules SHALL report no issues: every cleaner MUST have a category, every option with a CleanerML warning MUST have a risk entry, and every catalog entry MUST name an existing cleaner or option. Building from other rules SHALL report each gap as an issue and fall back to category `other` and no tag.
