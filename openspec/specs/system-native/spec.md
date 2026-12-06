@@ -75,13 +75,13 @@ When `cleaning.custom_locations` is not empty, a `custom` source labelled `Custo
 - **WHEN** a custom location is the user's Documents folder
 - **THEN** the flush refuses its items as protected
 
-### Requirement: Expert mode gates expert-only sources
-With `cleaning.expert` off, the command line SHALL reject expert-only sources and options. With it on they SHALL be selectable and the deep scan SHALL search the user profile folder.
+### Requirement: Deep searches cover the user profile
+The app and the command line SHALL pass the user profile folder as the deep-search root of every scan. No setting SHALL turn deep searches off; leaving a deep option off leaves it out of the scan.
 
-#### Scenario: Expert off
-- **WHEN** `flushr flush --dry-run --cleaner deepscan` runs with expert mode off
-- **THEN** it exits with code 2 and names expert mode
+#### Scenario: Default dry run
+- **WHEN** `flushr flush --dry-run --cleaner leftovers` runs
+- **THEN** the leftover patterns are searched under the user profile and the report is printed
 
-#### Scenario: Expert on
-- **WHEN** `flushr flush --dry-run --option deepscan/tmp` runs with expert mode on
-- **THEN** the deep scan searches the user profile and the report is printed
+#### Scenario: Retired deep scan
+- **WHEN** `flushr flush --dry-run --cleaner deepscan` runs
+- **THEN** it exits with code 2 and names `deepscan` as an unknown cleaner

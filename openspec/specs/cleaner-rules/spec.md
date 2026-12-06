@@ -77,7 +77,7 @@ Every action command SHALL map to a known action kind. A command flushr does not
 - **THEN** its option is dropped and reported as an unknown command
 
 ### Requirement: Shipped rules load cleanly
-The rule set compiled into a release SHALL load with zero rejected rules, and the loaded rule set SHALL be stable across builds from the same sources. The shipped rule set SHALL consist of the vendored BleachBit CleanerML corpus plus the CleanerML files authored by flushr, which MUST be kept in a separate folder that the corpus sync script never modifies.
+The rule set compiled into a release SHALL load with zero rejected rules, and the loaded rule set SHALL be stable across builds from the same sources. The shipped rule set SHALL consist of the vendored BleachBit CleanerML corpus, except the files flushr retires, plus the CleanerML files authored by flushr, which MUST be kept in a separate folder that the corpus sync script never modifies. A retired file SHALL stay vendored unchanged and SHALL NOT be embedded.
 
 #### Scenario: Release build
 - **WHEN** the embedded rules are loaded in a test build
@@ -90,6 +90,10 @@ The rule set compiled into a release SHALL load with zero rejected rules, and th
 #### Scenario: Corpus sync keeps authored rules
 - **WHEN** the vendored corpus is re-synced with `scripts/sync-cleaners.ps1`
 - **THEN** the flushr-authored rule files are unchanged
+
+#### Scenario: Deep scan retired
+- **WHEN** the embedded rules are loaded
+- **THEN** `deepscan.xml` is still in the vendored folder, no cleaner `deepscan` is loaded, and cleaner `leftovers` with label `Leftover files` is present with options `thumbs_db`, `ds_store` and `office_tmp`
 
 ### Requirement: Rules can be inspected from the command line
 The `flushr rules` command SHALL list every loaded cleaner with its options, mark options containing unsupported actions, and print the rejection report. It SHALL exit with a non-zero status when any rule was rejected.

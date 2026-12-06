@@ -6,7 +6,7 @@ Define how flushr stores user preferences and remembered selections: safe defaul
 ## Requirements
 
 ### Requirement: Settings have safe defaults
-The system SHALL provide the settings of DESIGN.md §6 under dotted keys in four sections (`general`, `cleaning`, `updates`, `advanced`), each with a default that keeps flushr conservative: nothing risky, expert or community is on until the user turns it on.
+The system SHALL provide the settings of DESIGN.md §6 under dotted keys in four sections (`general`, `cleaning`, `updates`, `advanced`), each with a default that keeps flushr conservative: nothing risky or community is on until the user turns it on.
 
 #### Scenario: First start
 - **WHEN** the config folder has no `settings.toml`
@@ -14,14 +14,18 @@ The system SHALL provide the settings of DESIGN.md §6 under dotted keys in four
 
 #### Scenario: Default values
 - **WHEN** the defaults are listed
-- **THEN** they are `general.theme` = `system` (`system`, `paper`, `ink`), `general.units` = `iec` (`iec`, `si`), `general.language` = `auto` (`auto`, `en`), `general.remember_window` = true, `cleaning.only_installed` = true, `cleaning.close_after_flush` = false, `cleaning.confirm` = `hold` (`hold`, `type`), `cleaning.expert` = false, `cleaning.custom_locations` = empty, `cleaning.project_idle_days` = 30, `cleaning.project_roots` = empty, `updates.check` = true, `updates.beta` = false, `updates.community_cleaners` = false, `advanced.debug_log` = false
+- **THEN** they are `general.theme` = `system` (`system`, `paper`, `ink`), `general.units` = `iec` (`iec`, `si`), `general.language` = `auto` (`auto`, `en`), `general.remember_window` = true, `cleaning.only_installed` = true, `cleaning.close_after_flush` = false, `cleaning.confirm` = `hold` (`hold`, `type`), `cleaning.custom_locations` = empty, `cleaning.project_idle_days` = 30, `cleaning.project_roots` = empty, `updates.check` = true, `updates.beta` = false, `updates.community_cleaners` = false, `advanced.debug_log` = false
 
 ### Requirement: Settings are stored as versioned TOML
 The system SHALL store settings as `settings.toml` in the config folder, with a top-level `version` = 1 and one table per section, written atomically. A missing key SHALL take its default, a missing `version` SHALL be read as the current version, and unknown keys SHALL be ignored.
 
 #### Scenario: Partial file
-- **WHEN** `settings.toml` contains only `[cleaning]` with `expert = true`
-- **THEN** expert mode is on and every other setting has its default
+- **WHEN** `settings.toml` contains only `[cleaning]` with `confirm = "type"`
+- **THEN** typed confirmation is on and every other setting has its default
+
+#### Scenario: Removed Expert key
+- **WHEN** `settings.toml` contains `[cleaning]` with `expert = true` and `confirm = "type"`
+- **THEN** the file loads without a notice, `expert` is ignored and typed confirmation is on
 
 #### Scenario: Round trip
 - **WHEN** settings are saved and loaded again
@@ -41,17 +45,6 @@ When `settings.toml` cannot be read as settings (invalid TOML, a value of the wr
 #### Scenario: Value outside its choices
 - **WHEN** `settings.toml` has `theme = "neon"` under `[general]`
 - **THEN** loading returns the defaults and keeps the file as a backup
-
-### Requirement: Changes apply at once
-The system SHALL update one setting at a time by its dotted key, validate the new value, and save immediately. An unknown key or an invalid value SHALL be rejected with a message, and neither the model nor the file SHALL change.
-
-#### Scenario: Turn on expert mode
-- **WHEN** `cleaning.expert` is set to `true`
-- **THEN** the setting is on and `settings.toml` already contains it
-
-#### Scenario: Invalid value
-- **WHEN** `general.units` is set to `bits`
-- **THEN** the update is rejected naming the allowed values and `settings.toml` is unchanged
 
 ### Requirement: Custom locations are absolute paths
 The system SHALL accept as custom locations only absolute Windows paths (`C:\…` or `\\server\share\…`), store them with backslashes and without a trailing separator, and ignore a path that is already listed, compared case-insensitively.
@@ -107,3 +100,18 @@ The system SHALL provide `flushr settings [--json]` to print every setting with 
 #### Scenario: Damaged file
 - **WHEN** `settings.toml` holds `project_idle_days = 0`
 - **THEN** the file is treated as damaged and the defaults are used, as for any invalid value
+
+### Requirement: Setting changes apply at once
+The system SHALL update one setting at a time by its dotted key, validate the new value, and save immediately. An unknown key or an invalid value SHALL be rejected with a message, and neither the model nor the file SHALL change.
+
+#### Scenario: Turn on close after flushing
+- **WHEN** `cleaning.close_after_flush` is set to `true`
+- **THEN** the setting is on and `settings.toml` already contains it
+
+#### Scenario: Removed key
+- **WHEN** `cleaning.expert` is set to `true`
+- **THEN** the update is rejected as an unknown key
+
+#### Scenario: Invalid value
+- **WHEN** `general.units` is set to `bits`
+- **THEN** the update is rejected naming the allowed values and `settings.toml` is unchanged

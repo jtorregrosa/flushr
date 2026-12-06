@@ -28,11 +28,15 @@ Every control SHALL save its value as soon as it changes and show the stored val
 - **THEN** the control shows the previous value and an error line names the reason
 
 ### Requirement: The page lists every setting in six sections
-The page SHALL show a section index and the sections *General* (theme, size units, language, remember window), *Cleaning* (show only installed apps, close after flushing, confirm risky flushes, expert mode), *Cookies to keep*, *Custom locations*, *Updates* (check for updates, include beta releases, community cleaners) and *Advanced* (debug log). Choosing an index entry SHALL scroll to its section.
+The page SHALL show a section index and the sections *General* (theme, size units, language, remember window), *Cleaning* (show only installed apps, close after flushing, confirm risky flushes), *Cookies to keep*, *Custom locations*, *Updates* (check for updates, include beta releases, community cleaners) and *Advanced* (debug log). Choosing an index entry SHALL scroll to its section.
 
 #### Scenario: Index navigation
 - **WHEN** the owner chooses *Updates* in the index
 - **THEN** the *Updates* section scrolls into view
+
+#### Scenario: No Expert mode
+- **WHEN** the owner opens the *Cleaning* section
+- **THEN** there is no *Expert mode* switch
 
 ### Requirement: Changes that affect the catalog rescan
 Changing *Custom locations* or *Community cleaners* SHALL rebuild the sources and, when a scan has already run, start a scan so the Clean view lists the new sources. Before the first scan it SHALL NOT start one; it SHALL re-run the presence check instead. Changing other settings SHALL NOT start a scan.

@@ -124,17 +124,6 @@ The view SHALL follow the theme setting (`system`, `paper`, `ink`), let the owne
 - **WHEN** the theme is `paper` and the owner activates the theme toggle
 - **THEN** the view switches to Ink, the status bar reads `Ink` and the setting is saved as `ink`
 
-### Requirement: Deep options that are off are not scanned
-A scan SHALL leave out every option with a deep search that the remembered selections leave off (its source off, or the option off). After that scan such an option SHALL show an unknown size, its source SHALL stay listed with `· not scanned` after its detail text, and a flush SHALL ignore it. The next scan with the option on SHALL measure it.
-
-#### Scenario: Deep scan off
-- **WHEN** Expert mode is on, the Deep scan source is off and the owner scans
-- **THEN** the profile is not walked, the Deep scan row reads `0 of 9 on · not scanned` with an unknown size, and the other sources show their results
-
-#### Scenario: Turned on after the scan
-- **WHEN** the owner turns Deep scan on after that scan
-- **THEN** its size stays unknown until the next scan, which measures it
-
 ### Requirement: Progress names the volume being indexed
 While a scan indexes a volume and no option is being read, the hero sentence SHALL read *Indexing C: so folders read faster…* (with that volume's drive). While a volume is indexed, the status line SHALL start with *Scanning · indexing C:*, followed by the option and file counts.
 
@@ -175,3 +164,18 @@ The Projects row in Developer tools SHALL open the Projects view instead of expa
 #### Scenario: Folders change
 - **WHEN** the owner adds a folder to look in
 - **THEN** it is saved in `cleaning.project_roots` and a scan starts
+
+### Requirement: Deep sources that are off are not scanned
+A scan SHALL leave out every option with a deep search that the remembered selections leave off (its source off, or the option off). After that scan such an option SHALL show an unknown size, its source SHALL stay listed with `· not scanned` after its detail text, and a flush SHALL ignore it. The next scan with the option on SHALL measure it.
+
+#### Scenario: Leftover files on by default
+- **WHEN** the owner scans with the default selections
+- **THEN** the three Leftover files options are measured with the rest
+
+#### Scenario: Leftover files off
+- **WHEN** the owner turns *Leftover files* off and scans
+- **THEN** the profile is not walked, the *Leftover files* row ends with `· not scanned` and shows an unknown size, and the other sources show their results
+
+#### Scenario: Turned on after the scan
+- **WHEN** the owner turns *Leftover files* on after that scan
+- **THEN** its size stays unknown until the next scan, which measures it

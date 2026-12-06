@@ -6,7 +6,7 @@ Turn the loaded cleaner rules into the user-facing source list: one source per c
 ## Requirements
 
 ### Requirement: One source per cleaner
-The catalog SHALL expose one source per loaded cleaner, with the cleaner id, its label, a category and its options in rule order. Sources SHALL be ordered by category (`system`, `browsers`, `apps`, `dev`, `media`, `other`) and then by label, case-insensitively.
+The catalog SHALL expose one source per loaded cleaner, with the cleaner id, its label, a category and its options in rule order. Sources SHALL be ordered by category (`system`, `browsers`, `apps`, `dev`, `media`, `other`), then with source `system` ahead of the rest of its category, then by label, case-insensitively.
 
 #### Scenario: Chrome is a browser source
 - **WHEN** the catalog is built from the shipped rules
@@ -14,7 +14,7 @@ The catalog SHALL expose one source per loaded cleaner, with the cleaner id, its
 
 #### Scenario: System comes first
 - **WHEN** the catalog is built from the shipped rules
-- **THEN** the first source is `system`
+- **THEN** the first source is `system`, ahead of `leftovers` in the same category
 
 ### Requirement: Options carry a risk tag only when there is a real side effect
 Each option SHALL carry at most one risk tag from `SIGNS OUT`, `LOSES TABS`, `LOSES DOWNLOADS`, `SLOW` and `IRREVERSIBLE`, with a level `caution` or `danger`, taken from the curated catalog data. Options without an entry SHALL carry no tag. The option's CleanerML warning text, when present, SHALL be exposed unchanged.
@@ -32,7 +32,7 @@ Each option SHALL carry at most one risk tag from `SIGNS OUT`, `LOSES TABS`, `LO
 - **THEN** option `google_chrome/cache` has no risk tag
 
 ### Requirement: Safe defaults
-An option SHALL be selected by default only when it has no risk tag, all of its actions are supported, it does not need administrator rights, it is not Expert-only and it does not come from a community source. A catalog entry MAY declare `default = true` for an option with a risk tag whose cost is only rebuilding or downloading again; it is then on by default if it meets the other conditions.
+An option SHALL be selected by default only when it has no risk tag, all of its actions are supported, it does not need administrator rights and it does not come from a community source. A catalog entry MAY declare `default = true` for an option with a risk tag whose cost is only rebuilding or downloading again; it is then on by default if it meets the other conditions.
 
 #### Scenario: Default selection of Chrome
 - **WHEN** the catalog is built from the shipped rules
@@ -53,6 +53,10 @@ An option SHALL be selected by default only when it has no risk tag, all of its 
 #### Scenario: Project kinds
 - **WHEN** the catalog is built from the shipped rules
 - **THEN** `projects/node_modules` and `projects/rust_target` are on by default although tagged, and `projects/python_venv` is off
+
+#### Scenario: Leftover files
+- **WHEN** the catalog is built from the shipped rules
+- **THEN** `leftovers/thumbs_db`, `leftovers/ds_store` and `leftovers/office_tmp` carry no risk tag and are on by default
 
 ### Requirement: Catalog data stays complete
 Building the catalog from the shipped rules SHALL report no issues: every cleaner MUST have a category, every option with a CleanerML warning MUST have a risk entry, and every catalog entry MUST name an existing cleaner or option. Building from other rules SHALL report each gap as an issue and fall back to category `other` and no tag.
@@ -96,24 +100,16 @@ Selecting an option that is marked unsupported SHALL have no effect.
 - **WHEN** the user selects an unsupported option
 - **THEN** the source selection is unchanged
 
-### Requirement: Absent sources can be hidden
-A source SHALL be present when the last scan found at least one item for any of its options. When *Show only installed apps* is on, sources that are not present SHALL be hidden, except `system`, which is always shown. Expert-only sources SHALL be hidden unless Expert mode is on.
-
-#### Scenario: App not installed
-- **GIVEN** *Show only installed apps* is on
-- **WHEN** the scan found no items for any option of `opera`
-- **THEN** `opera` is not in the visible sources
-
-#### Scenario: Expert-only source
-- **WHEN** Expert mode is off
-- **THEN** source `deepscan` is not visible
-
 ### Requirement: Catalog can be inspected from the command line
-The `flushr catalog` command SHALL list the sources grouped by category with each option's id, label, risk tag and level, default state and unsupported/administrator/Expert markers, and print any catalog issues. `--json` SHALL print the same as JSON. It SHALL exit with a non-zero status when the catalog reports issues.
+The `flushr catalog` command SHALL list the sources grouped by category with each option's id, label, risk tag and level, default state and unsupported/administrator markers, and print any catalog issues. `--json` SHALL print the same as JSON. It SHALL exit with a non-zero status when the catalog reports issues.
 
 #### Scenario: Listing the catalog
 - **WHEN** the user runs `flushr catalog --json`
 - **THEN** the output contains source `google_chrome` in category `browsers` with option `passwords` tagged `IRREVERSIBLE` and the process exits with status 0
+
+#### Scenario: No deep scan
+- **WHEN** the user runs `flushr catalog --json`
+- **THEN** no source has id `deepscan` and no source or option has an `expert` field
 
 ### Requirement: Community sources join the catalog
 The catalog SHALL accept community sources together with their categories. These sources SHALL be marked as community and ordered with the other sources. They SHALL need no curated catalog data and SHALL raise no catalog issues. A community option with a warning SHALL carry tag `IRREVERSIBLE` with level `caution` and SHALL expose the warning unchanged. Other community options SHALL carry no tag.
@@ -136,3 +132,18 @@ Developer tool cache options SHALL be in the Developer tools category. Package c
 #### Scenario: Build cache
 - **WHEN** the catalog is built
 - **THEN** `gradle` › `build_cache` is tagged `SLOW` and off by default
+
+### Requirement: Sources not installed can be hidden
+A source SHALL be present when the last scan found at least one item for any of its options. When *Show only installed apps* is on, sources that are not present SHALL be hidden, except `system`, which is always shown. No source SHALL be hidden behind a global mode.
+
+#### Scenario: App not installed
+- **GIVEN** *Show only installed apps* is on
+- **WHEN** the scan found no items for any option of `opera`
+- **THEN** `opera` is not in the visible sources
+
+### Requirement: Catalog data has no Expert flag
+The curated catalog data SHALL NOT accept an `expert` field on a cleaner entry; parsing such data SHALL fail like any unknown field.
+
+#### Scenario: Old catalog row
+- **WHEN** catalog data containing `[x]` with `category = "apps"` and `expert = true` is parsed
+- **THEN** parsing fails
