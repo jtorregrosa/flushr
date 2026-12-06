@@ -678,6 +678,7 @@ mod tests {
             ],
             issues: Vec::new(),
             cancelled: false,
+            shared: Vec::new(),
         }
     }
 
@@ -749,6 +750,7 @@ mod tests {
             ],
             issues: Vec::new(),
             cancelled: false,
+            shared: Vec::new(),
         };
         let overrides = HashMap::new();
         let choice = Choice {

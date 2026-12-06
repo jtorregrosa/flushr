@@ -148,9 +148,9 @@ fn hard_linked_files_free_their_bytes_with_their_last_link() {
     let rules = rules(&walk_all("store", r"Tool\Store"));
     let plan = plan(&scan(&rules, dir.path()));
 
-    // Without the NTFS index the scan counts logical sizes, and a dry run mirrors the plan.
+    // Without the NTFS index the scan counts logical sizes; a dry run counts as the flush does.
     let dry = flush(&plan, Mode::DryRun);
-    assert_eq!(dry.freed().0, plan.bytes().0);
+    assert_eq!(dry.freed().0, 50 * 40 + 10);
 
     let report = flush(&plan, Mode::Execute);
     assert_eq!(report.failures(), 0);
@@ -165,6 +165,26 @@ fn hard_linked_files_free_their_bytes_with_their_last_link() {
         "the project keeps its file"
     );
     assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+}
+
+#[test]
+fn a_dry_run_counts_links_spread_over_options_once() {
+    let dir = TempDir::new().unwrap();
+    let store = dir.path().join(r"Tool\Store\shared.js");
+    write(&store, 40);
+    let project = dir.path().join(r"Project\node_modules\shared.js");
+    fs::create_dir_all(project.parent().unwrap()).unwrap();
+    fs::hard_link(&store, &project).unwrap();
+    let rules = rules(&format!(
+        "{}{}",
+        walk_all("store", r"Tool\Store"),
+        walk_all("modules", r"Project\node_modules")
+    ));
+    let plan = plan(&scan(&rules, dir.path()));
+
+    let dry = flush(&plan, Mode::DryRun);
+    assert_eq!(dry.freed().0, 40, "the file once, at its last link");
+    assert!(store.exists() && project.exists());
 }
 
 #[test]

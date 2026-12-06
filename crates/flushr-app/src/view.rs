@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
 use flushr_core::rules::{CleanerId, NativeCommand, OptionId};
 use flushr_core::size::{ByteSize, Units};
-use flushr_scan::{OptionStatus, ScanReport};
+use flushr_scan::{Holder, OptionStatus, ScanReport};
 use flushr_settings::{Confirm, Selections, Settings, Theme};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -418,6 +418,30 @@ pub struct ViewInput<'a> {
     pub choice: Choice<'a>,
 }
 
+/// Whether a holder of shared hard links is on the receipt: its source on, its option
+/// selected and, for a project artifact, the artifact chosen.
+fn holder_on(input: &ViewInput<'_>, report: &ScanReport, holder: &Holder) -> bool {
+    let Some(source) = input.catalog.source(holder.cleaner.as_str()) else {
+        return false;
+    };
+    let selection = selection_of(source, input.selections);
+    let option_on = source.is_on(&selection)
+        && source
+            .options
+            .iter()
+            .any(|option| option.supported && option.id.as_str() == holder.option.as_str())
+        && selection.selected.contains(&holder.option);
+    option_on
+        && holder.artifact.as_ref().is_none_or(|path| {
+            report
+                .options
+                .iter()
+                .filter(|option| option.cleaner == holder.cleaner && option.option == holder.option)
+                .flat_map(|option| &option.artifacts)
+                .any(|artifact| &artifact.path == path && input.choice.on(artifact))
+        })
+}
+
 /// The selection of `source`: saved, or its safe defaults.
 #[must_use]
 pub fn selection_of(source: &Source, selections: &Selections) -> SourceSelection {
@@ -499,6 +523,17 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         .report
         .map(|report| projects::chosen(report, &input.choice, &projects_selected))
         .unwrap_or_default();
+    // Hard-linked files whose links several holders share count when every holder is on,
+    // on the row of their first holder.
+    let mut shared: HashMap<&str, u64> = HashMap::new();
+    if let Some(report) = input.report {
+        for group in report.reachable_shared(|holder| holder_on(input, report, holder)) {
+            if let Some(first) = group.holders.first() {
+                let bytes = shared.entry(first.cleaner.as_str()).or_default();
+                *bytes = bytes.saturating_add(group.bytes.bytes());
+            }
+        }
+    }
     let measured = |bytes: u64| {
         if scanned {
             Size::new(bytes, units)
@@ -566,6 +601,9 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 admin: option.admin,
                 warning: option.warning.clone(),
             });
+        }
+        if on {
+            selected_bytes += shared.get(source.id.as_str()).copied().unwrap_or_default();
         }
         let supported = source.options.iter().filter(|o| o.supported).count();
         let drill = source.id.as_str() == projects::SOURCE;
@@ -1197,6 +1235,7 @@ mod tests {
             ],
             issues: Vec::new(),
             cancelled: false,
+            shared: Vec::new(),
         }
     }
 
@@ -1273,6 +1312,54 @@ mod tests {
     }
 
     #[test]
+    fn shared_links_count_on_the_first_holder_when_every_holder_is_on() {
+        let holder = |cleaner: &str, artifact: Option<&str>| Holder {
+            cleaner: CleanerId::new(cleaner),
+            option: OptionId::new("cache"),
+            artifact: artifact.map(Into::into),
+        };
+        let mut report = report();
+        report.shared = vec![
+            flushr_scan::SharedLinks {
+                holders: vec![holder("firefox", None), holder("google_chrome", None)],
+                files: 5,
+                bytes: ByteSize(50 * MIB),
+            },
+            // An artifact the scan did not list is never chosen.
+            flushr_scan::SharedLinks {
+                holders: vec![
+                    holder("firefox", Some(r"C:\p\x")),
+                    holder("google_chrome", None),
+                ],
+                files: 1,
+                bytes: ByteSize(MIB),
+            },
+        ];
+        let v = view(&Selections::new(), &Settings::default(), Some(&report));
+        let (chrome, firefox) = (&v.sources[1], &v.sources[2]);
+        assert_eq!(firefox.size.text, "650 MiB");
+        assert_eq!(
+            firefox.options[0].size.text, "600 MiB",
+            "options keep their own size"
+        );
+        assert_eq!(chrome.size.text, "300 MiB");
+        assert_eq!(v.categories[1].selected.text, "950 MiB");
+        assert_eq!(v.total.text, "950 MiB");
+
+        let mut selections = Selections::new();
+        selections.insert(
+            CleanerId::new("google_chrome"),
+            SourceSelection {
+                selected: BTreeSet::new(),
+                remembered: None,
+            },
+        );
+        let v = view(&selections, &Settings::default(), Some(&report));
+        assert_eq!(v.sources[2].size.text, "600 MiB");
+        assert_eq!(v.total.text, "600 MiB");
+    }
+
+    #[test]
     fn off_rows_show_what_was_found_in_secondary() {
         let report = report();
         let mut selections = Selections::new();
@@ -1331,6 +1418,7 @@ mod tests {
             options: vec![scan("system", "tmp", 0, 0)],
             issues: Vec::new(),
             cancelled: false,
+            shared: Vec::new(),
         };
         let v = view(&Selections::new(), &Settings::default(), Some(&empty));
         assert_eq!(v.state, ViewState::Empty);
@@ -1342,6 +1430,7 @@ mod tests {
             options: vec![scan("system", "tmp", 1_500_000, 1)],
             issues: Vec::new(),
             cancelled: false,
+            shared: Vec::new(),
         };
         let v = view(&Selections::new(), &settings, Some(&si));
         assert_eq!(v.total.text, "1.50 MB");

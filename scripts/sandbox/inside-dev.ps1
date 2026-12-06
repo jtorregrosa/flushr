@@ -77,7 +77,8 @@ try {
 
     $userProfile = $env:USERPROFILE
     $local = $env:LOCALAPPDATA
-    $project = "$userProfile\proj\node_modules"
+    $work = "$userProfile\work"
+    $project = "$work\proj\node_modules"
 
     # pnpm: one file a project also links, one alone, one linked twice inside the store.
     $store = "$local\pnpm\store\v10"
@@ -151,6 +152,25 @@ class Uv {
         $got = Bytes-Of $walk $e.cleaner $e.option 'bytes'
         Check "$($e.cleaner) walk counts logical sizes" ($got -eq $e.walk) "$got (expected $($e.walk))"
     }
+
+    # Links spread over two options: the pnpm store and an idle project's node_modules. Each
+    # option alone frees nothing of `shared`; both together free it, once.
+    Set-Content "$work\proj\package.json" '{}'
+    (Get-Item "$work\proj\package.json").LastWriteTime = [datetime]'2020-01-01'
+    Invoke-Flushr 'scan-both' "scan --json --cleaner pnpm --cleaner projects --project-root $work" | Out-Null
+    $both = Get-Content "$out\scan-both.json" -Raw | ConvertFrom-Json
+    $group = @($both.shared | Where-Object {
+            (($_.holders | ForEach-Object { "$($_.cleaner)/$($_.option)" }) -join '+') -eq 'pnpm/store+projects/node_modules'
+        })
+    $groupBytes = if ($group.Count -eq 1) { [int64] $group[0].bytes } else { -1 }
+    Check 'store and project share their links' ($groupBytes -eq 1000000) "$groupBytes (expected 1000000, groups: $($group.Count))"
+    $modules = Bytes-Of $both 'projects' 'node_modules' 'bytes'
+    Check 'node_modules alone frees nothing' ($modules -eq 0) "$modules (expected 0)"
+    Check 'the total counts the shared file once' ([int64] $both.total.bytes -eq 6000000) "$($both.total.bytes) (expected 6000000)"
+    Invoke-Flushr 'dry-run-both' "flush --dry-run --json --option pnpm/store --option projects/node_modules --project-root $work" | Out-Null
+    $dryBoth = Get-Content "$out\dry-run-both.json" -Raw | ConvertFrom-Json
+    $freedBoth = (Bytes-Of $dryBoth 'pnpm' 'store' 'freed') + (Bytes-Of $dryBoth 'projects' 'node_modules' 'freed')
+    Check 'dry run of both counts the shared file once' ($freedBoth -eq 6000000) "$freedBoth (expected 6000000)"
 
     # Dry run, then the real flush.
     $options = '--option pnpm/store --option bun/cache --option conda/pkgs --option uv/cache_prune'

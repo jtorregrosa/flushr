@@ -42,8 +42,9 @@ mod search;
 pub use env::Environment;
 pub use index::{NtfsVolume, NtfsVolumes, RecordReader};
 pub use model::{
-    Artifact, CancelToken, Edit, Item, ItemKind, Operation, OptionRef, OptionScan, OptionStatus,
-    ProjectRoots, ScanEvent, ScanIssue, ScanReport, ScanRequest, Selection, Target,
+    Artifact, CancelToken, Edit, Holder, Item, ItemKind, Operation, OptionRef, OptionScan,
+    OptionStatus, ProjectRoots, ScanEvent, ScanIssue, ScanReport, ScanRequest, Selection,
+    SharedLinks, Target,
 };
 pub use native::NativeProbe;
 pub use profile::UserProfile;
