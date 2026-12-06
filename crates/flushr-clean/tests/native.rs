@@ -28,6 +28,10 @@ impl NativeProbe for FakeProbe {
             NativeCommand::DnsCache
             | NativeCommand::Clipboard
             | NativeCommand::ShellChangeNotify => 0,
+            NativeCommand::DockerBuildCache
+            | NativeCommand::DockerDanglingImages
+            | NativeCommand::DockerUnusedImages
+            | NativeCommand::DockerAnonymousVolumes => 2_000,
         }))
     }
 }
@@ -168,4 +172,26 @@ fn dry_run_counts_planned_bytes_without_calling() {
     assert!(report.dry_run);
     assert_eq!(report.freed(), ByteSize(5_000));
     assert_eq!(ops.calls.lock().unwrap().len(), 0);
+}
+
+#[test]
+fn docker_objects_flush_through_their_commands() {
+    let (shipped, _) = flushr_cleanerml::load_embedded();
+    let docker = RuleSet {
+        cleaners: vec![shipped.cleaner("docker_engine").unwrap().clone()],
+    };
+    let ops = FakeOps::default();
+    let report = flush(&plan(&scan(&docker)), Some(&ops), Mode::Execute);
+    assert_eq!(report.freed(), ByteSize(8_000));
+    let mut calls = ops.calls.lock().unwrap().clone();
+    calls.sort();
+    assert_eq!(
+        calls,
+        vec![
+            NativeCommand::DockerBuildCache,
+            NativeCommand::DockerDanglingImages,
+            NativeCommand::DockerUnusedImages,
+            NativeCommand::DockerAnonymousVolumes,
+        ]
+    );
 }

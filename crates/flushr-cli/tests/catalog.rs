@@ -151,3 +151,16 @@ fn developer_tool_caches_are_tagged_by_their_cost() {
         .expect("gradle");
     assert_eq!(gradle["category"], "dev");
 }
+
+#[test]
+fn docker_engine_options_are_tagged_by_their_cost() {
+    let (json, _) = catalog_json();
+    let on = |id: &str| option(&json, "docker_engine", id)["defaultOn"].clone();
+    assert_eq!(on("build_cache"), true);
+    assert_eq!(on("dangling_images"), true);
+    assert_eq!(on("unused_images"), false);
+    assert_eq!(on("anonymous_volumes"), false);
+    let volumes = option(&json, "docker_engine", "anonymous_volumes");
+    assert_eq!(volumes["risk"]["tag"], "IRREVERSIBLE");
+    assert_eq!(volumes["risk"]["level"], "danger");
+}

@@ -1,7 +1,7 @@
 # system-native Specification
 
 ## Purpose
-Native System operations that CleanerML cannot express (Recycle Bin, DNS cache, clipboard), the Windows Update download cache, the *Custom* locations source, and the Expert mode relaxations read from the settings.
+Native System operations that CleanerML cannot express (Recycle Bin, DNS cache, clipboard), the Windows Update download cache, the *Custom* locations source, the user-profile root of deep searches, and Docker objects reached through the Docker Engine API.
 
 ## Requirements
 

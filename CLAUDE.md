@@ -69,6 +69,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | Signing | v0.1 unsigned; decide before v1.0 (costs money → ask). |
 | Distribution | GitHub Releases + Tauri updater, semver. Repo goes public at v0.1.0 (ask first). |
 | Platform | Windows 10 22H2+ and Windows 11, x64 only. No telemetry; logs stay local. |
+| Other tools (Docker, virtual disks) | Through their documented APIs (Docker Engine API on its named pipe, Virtual Disk API), never by running their programs; flushr never starts or stops them (ADR 0011). |
 
 ## Priorities
 

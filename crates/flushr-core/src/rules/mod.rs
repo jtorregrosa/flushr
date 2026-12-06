@@ -272,7 +272,8 @@ pub enum ActionKind {
     },
     /// Remove the history entries from a LibreOffice/OpenOffice `registrymodifications.xcu`.
     OfficeRegistryModifications,
-    /// A Windows operation that has no path (Recycle Bin, DNS cache, clipboard, shell refresh).
+    /// An operation that has no path: a Windows facility (Recycle Bin, DNS cache, clipboard,
+    /// shell refresh) or an object store reached through its API (Docker).
     Native(NativeCommand),
     /// A CleanerML command flushr does not run (yet). The option says so in the UI.
     Unsupported {
@@ -281,8 +282,9 @@ pub enum ActionKind {
     },
 }
 
-/// An operation implemented natively on Windows. Commands take neither `search` nor `path`;
-/// all but `win.shell.change.notify` are flushr-only.
+/// An operation implemented natively: a Windows facility, or Docker objects pruned through the
+/// Docker Engine API (ADR 0011). Commands take neither `search` nor `path`; all but
+/// `win.shell.change.notify` are flushr-only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NativeCommand {
     /// Empty the Recycle Bin of every drive (`flushr.recycle_bin`).
@@ -293,15 +295,27 @@ pub enum NativeCommand {
     Clipboard,
     /// Tell Explorer that associations changed so it refreshes (`win.shell.change.notify`).
     ShellChangeNotify,
+    /// Docker build cache not in use (`flushr.docker.build_cache`).
+    DockerBuildCache,
+    /// Untagged Docker images no container uses (`flushr.docker.dangling_images`).
+    DockerDanglingImages,
+    /// Tagged Docker images no container uses (`flushr.docker.unused_images`).
+    DockerUnusedImages,
+    /// Anonymous Docker volumes no container uses (`flushr.docker.anonymous_volumes`).
+    DockerAnonymousVolumes,
 }
 
 impl NativeCommand {
     /// Every native command.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 8] = [
         Self::RecycleBin,
         Self::DnsCache,
         Self::Clipboard,
         Self::ShellChangeNotify,
+        Self::DockerBuildCache,
+        Self::DockerDanglingImages,
+        Self::DockerUnusedImages,
+        Self::DockerAnonymousVolumes,
     ];
 
     /// The rule command, e.g. `flushr.recycle_bin`.
@@ -312,6 +326,10 @@ impl NativeCommand {
             Self::DnsCache => "flushr.dns_cache",
             Self::Clipboard => "flushr.clipboard",
             Self::ShellChangeNotify => "win.shell.change.notify",
+            Self::DockerBuildCache => "flushr.docker.build_cache",
+            Self::DockerDanglingImages => "flushr.docker.dangling_images",
+            Self::DockerUnusedImages => "flushr.docker.unused_images",
+            Self::DockerAnonymousVolumes => "flushr.docker.anonymous_volumes",
         }
     }
 

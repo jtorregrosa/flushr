@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use flushr_core::catalog::{Catalog, Category, Risk, RiskLevel, Source, SourceSelection};
-use flushr_core::rules::{CleanerId, OptionId};
+use flushr_core::rules::{CleanerId, NativeCommand, OptionId};
 use flushr_core::size::{ByteSize, Units};
 use flushr_scan::{OptionStatus, ScanReport};
 use flushr_settings::{Confirm, Selections, Settings, Theme};
@@ -217,6 +217,37 @@ pub struct Notice {
     pub message: String,
     /// Ghost action label, if any.
     pub action: Option<String>,
+}
+
+/// A notice for each source the scan could not measure at all because every option is a
+/// native command that failed (Docker objects while Docker Desktop is stopped).
+fn unavailable(catalog: &Catalog, report: &ScanReport) -> Vec<Notice> {
+    let mut failed: BTreeMap<&str, (BTreeSet<&str>, &str)> = BTreeMap::new();
+    for issue in &report.issues {
+        let Some(option) = &issue.option else {
+            continue;
+        };
+        if NativeCommand::from_command(&issue.path).is_none() {
+            continue;
+        }
+        let entry = failed
+            .entry(issue.cleaner.as_str())
+            .or_insert_with(|| (BTreeSet::new(), issue.message.as_str()));
+        entry.0.insert(option.as_str());
+    }
+    catalog
+        .sources
+        .iter()
+        .filter_map(|source| {
+            let (options, reason) = failed.get(source.id.as_str())?;
+            (options.len() == source.options.len()).then(|| Notice {
+                kind: NoticeKind::Running,
+                tag: "SKIPPED".to_owned(),
+                message: format!("{} is left alone: {reason}.", source.label),
+                action: None,
+            })
+        })
+        .collect()
 }
 
 /// Progress of a running scan.
@@ -643,6 +674,9 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
                 action: None,
             });
         }
+    }
+    if let Some(report) = input.report {
+        notices.extend(unavailable(input.catalog, report));
     }
 
     let status = if let Some(error) = input.error {
@@ -1364,6 +1398,32 @@ mod tests {
             update: None,
             choice: no_choice(),
         })
+    }
+
+    #[test]
+    fn a_source_whose_native_commands_all_failed_gets_a_notice() {
+        let issue = |cleaner: &str, option: &str, path: &str| flushr_scan::ScanIssue {
+            cleaner: CleanerId::new(cleaner),
+            option: Some(OptionId::new(option)),
+            path: path.to_owned(),
+            message: "Docker Desktop is not running".to_owned(),
+        };
+        let mut report = report();
+        report.issues = vec![
+            issue("opera", "cache", "flushr.docker.build_cache"),
+            issue("opera", "cache", "flushr.docker.unused_images"),
+            // One failed option of several is a scan problem, not a skipped source.
+            issue("google_chrome", "cache", "flushr.recycle_bin"),
+            // A failing path is not a native command.
+            issue("firefox", "cache", "C:/x"),
+        ];
+        let v = view(&Selections::new(), &Settings::default(), Some(&report));
+        let messages: Vec<&str> = v.notices.iter().map(|n| n.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            ["opera is left alone: Docker Desktop is not running."]
+        );
+        assert_eq!(v.notices[0].tag, "SKIPPED");
     }
 
     #[test]

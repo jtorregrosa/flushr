@@ -14,3 +14,4 @@ Short records of decisions that are expensive to reverse. Format: [MADR](https:/
 | [0008](0008-elevate-on-demand.md) | Run unelevated; restart as administrator on demand | Superseded by 0010 |
 | [0009](0009-distribution.md) | Draft releases, signed updates, unsigned installer for 0.1.0 | Accepted |
 | [0010](0010-always-elevated.md) | Run as administrator in release builds | Accepted |
+| [0011](0011-other-tools-through-their-apis.md) | Reach other tools through their APIs, not by running their programs | Accepted |
