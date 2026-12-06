@@ -25,8 +25,8 @@ pub(crate) fn deep_roots(settings: &Settings) -> Vec<PathBuf> {
     if !settings.cleaning.expert {
         return Vec::new();
     }
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
+    flushr_clean::Session::current()
+        .home()
         .into_iter()
         .collect()
 }
@@ -50,7 +50,7 @@ mod tests {
         settings.cleaning.expert = true;
         assert_eq!(
             deep_roots(&settings).len(),
-            usize::from(std::env::var_os("USERPROFILE").is_some())
+            usize::from(flushr_clean::Session::current().home().is_some())
         );
     }
 }

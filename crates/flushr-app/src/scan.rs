@@ -125,8 +125,8 @@ impl Facilities {
     #[must_use]
     pub fn system() -> Self {
         Self {
-            env: Environment::from_process(),
-            registry: flushr_scan::system_registry(),
+            env: flushr_clean::Session::current().environment(),
+            registry: flushr_clean::Session::current().registry(),
             native: Some(Box::new(flushr_clean::os::native::SystemNative)),
             volumes: Some(Box::new(flushr_clean::os::ntfs::SystemVolumes)),
             processes: ProcessList::from_system(),

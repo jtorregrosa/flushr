@@ -45,6 +45,7 @@ mod protect;
 mod registry;
 mod report;
 mod running;
+mod session;
 mod sqlite;
 
 pub use cookie::{CookieHosts, cookie_hosts};
@@ -54,8 +55,11 @@ pub use plan::{DeletionPlan, PlannedOption};
 pub use protect::{Depth, Protected, ProtectedPaths, UserFolders, check_registry_key};
 #[cfg(windows)]
 pub use registry::WinRegistryEditor;
-pub use registry::{MemoryRegistryEditor, RegistryEditor, system_registry_editor};
+pub use registry::{
+    MemoryRegistryEditor, RegistryEditor, system_registry_editor, system_registry_editor_for,
+};
 pub use report::{
     Blocked, FailReason, FlushEvent, FlushReport, ItemNote, OptionResult, Refused, SkipReason,
 };
 pub use running::{ProcessList, RunningApps};
+pub use session::Session;

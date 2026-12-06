@@ -9,14 +9,11 @@ use flushr_clean::os::native::SystemNative;
 use flushr_clean::os::ntfs::SystemVolumes;
 use flushr_clean::{
     DeletionPlan, FlushReport, Flusher, Mode, ProcessList, ProtectedPaths, RunningApps,
-    UserFolders, system_registry_editor,
 };
 use flushr_core::catalog::{Catalog, CatalogData};
 use flushr_core::rules::{CleanerId, OptionId};
 use flushr_core::size::Units;
-use flushr_scan::{
-    CancelToken, Environment, OptionRef, ScanRequest, Scanner, Selection, system_registry,
-};
+use flushr_scan::{CancelToken, OptionRef, ScanRequest, Scanner, Selection};
 
 use crate::context;
 
@@ -70,10 +67,11 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     };
     let selection = Selection::Only(refs);
 
-    let env = Environment::from_process();
-    let protected = ProtectedPaths::for_windows(&env, &UserFolders::from_system());
+    let session = flushr_clean::Session::current();
+    let env = session.environment();
+    let protected = ProtectedPaths::for_windows(&env, &session.user_folders());
     let running = RunningApps::detect(&rules, &env, &ProcessList::from_system());
-    let scanner = Scanner::new(&rules, env, system_registry())
+    let scanner = Scanner::new(&rules, env, session.registry())
         .with_native(Box::new(SystemNative))
         .with_volumes(Box::new(SystemVolumes));
     let request = ScanRequest {
@@ -85,12 +83,8 @@ pub(crate) fn run(args: &FlushArgs) -> io::Result<ExitCode> {
     let plan = DeletionPlan::build(&measured, &selection, &protected, running.reasons());
 
     // Check again right before acting: an application may have started since.
-    let fresh = RunningApps::detect(
-        &rules,
-        &Environment::from_process(),
-        &ProcessList::from_system(),
-    );
-    let registry = system_registry_editor();
+    let fresh = RunningApps::detect(&rules, &session.environment(), &ProcessList::from_system());
+    let registry = session.registry_editor();
     let mode = if args.dry_run {
         Mode::DryRun
     } else {
