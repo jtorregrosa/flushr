@@ -143,11 +143,11 @@ The shipped rule set SHALL include a flushr-authored `projects` cleaner whose ac
 - **THEN** every action of `projects` › `python_venv` requires `pyvenv.cfg` inside
 
 ### Requirement: The Docker engine cleaner ships
-The shipped rule set SHALL include a flushr-authored `docker_engine` cleaner labelled `Docker engine` with options `build_cache`, `dangling_images`, `unused_images` and `anonymous_volumes`, each using only its `flushr.docker.*` native command. `build_cache`, `unused_images` and `anonymous_volumes` SHALL carry a warning.
+The shipped rule set SHALL include a flushr-authored `docker_engine` cleaner labelled `Docker engine` with options `stopped_containers`, `build_cache`, `dangling_images`, `unused_images` and `anonymous_volumes`, in that order, each using only its `flushr.docker.*` native command. `stopped_containers`, `build_cache`, `unused_images` and `anonymous_volumes` SHALL carry a warning.
 
 #### Scenario: Shipped Docker cleaner
 - **WHEN** the embedded rules are loaded
-- **THEN** cleaner `docker_engine` is present with those four options and no file action
+- **THEN** cleaner `docker_engine` is present with those five options, `stopped_containers` first, and no file action
 
 ### Requirement: The virtual disks cleaner ships
 The shipped rule set SHALL include a flushr-authored `virtual_disks` cleaner labelled `Virtual disks` with options `docker_disk` (`flushr.vhdx.docker`) and `wsl_disks` (`flushr.vhdx.wsl`), each with a warning that compaction can take minutes. The cleaner SHALL have no running detectors: its native commands check each disk themselves, so a running distribution or Docker Desktop leaves only its own disks alone.

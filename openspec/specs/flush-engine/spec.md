@@ -225,3 +225,10 @@ A flush that includes options of the Projects source SHALL plan from a scan repo
 #### Scenario: Command line
 - **WHEN** `flushr flush` runs with a projects option (by default or with `--option`)
 - **THEN** only the artifacts of projects idle for more than `cleaning.project_idle_days` are planned, as in the Projects view without hand switches
+
+### Requirement: Native options of one source run in order
+A flush SHALL run options in parallel, except the options of one source whose items are all native: those SHALL run one after another, in plan order, while other options keep running in parallel.
+
+#### Scenario: Containers before images
+- **WHEN** a plan holds `docker_engine/stopped_containers` and `docker_engine/unused_images`
+- **THEN** the stopped containers are pruned before the image prune starts, and never at the same time
