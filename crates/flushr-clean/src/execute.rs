@@ -43,6 +43,38 @@ pub struct Flusher<'a> {
     registry: &'a dyn RegistryEditor,
     keep: Result<KeepList, String>,
     native: Option<&'a dyn NativeOps>,
+    links: LinkTally,
+}
+
+/// Hard-linked files met while flushing: a file frees its bytes when its last link goes.
+/// Items run in parallel, so two links of one file may both read the same link count before
+/// either is deleted; the tally keeps the first count read and the links deleted since.
+#[derive(Debug, Default)]
+struct LinkTally(std::sync::Mutex<HashMap<(u32, u64), (u32, u32)>>);
+
+impl LinkTally {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(u32, u64), (u32, u32)>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Notes a link about to be deleted.
+    fn meet(&self, file: crate::os::links::Identity) {
+        self.lock().entry(file.id).or_insert((file.links, 0));
+    }
+
+    /// Notes a deleted link; whether it was the file's last.
+    fn delete(&self, file: crate::os::links::Identity) -> bool {
+        let mut files = self.lock();
+        let (links, deleted) = files.entry(file.id).or_insert((file.links, 0));
+        *deleted += 1;
+        *deleted >= *links
+    }
+
+    fn clear(&self) {
+        self.lock().clear();
+    }
 }
 
 /// What happened to one item.
@@ -80,6 +112,7 @@ impl<'a> Flusher<'a> {
             registry,
             keep: Ok(KeepList::new()),
             native: None,
+            links: LinkTally::default(),
         }
     }
 
@@ -116,6 +149,7 @@ impl<'a> Flusher<'a> {
         events: Option<&Sender<FlushEvent>>,
         cancel: &CancelToken,
     ) -> FlushReport {
+        self.links.clear();
         let outcomes: Vec<OptionOutcome> = lanes(&plan.options)
             .par_iter()
             .flat_map_iter(|lane| {
@@ -346,7 +380,10 @@ impl<'a> Flusher<'a> {
                     // Not listed (gone, or spelled differently): ask for this entry.
                     None => fs::symlink_metadata(path),
                 };
-                Some((index, act_on_path(path, item, mode, &self.keep, metadata)))
+                Some((
+                    index,
+                    act_on_path(path, item, mode, &self.keep, &self.links, metadata),
+                ))
             })
             .collect()
     }
@@ -357,7 +394,9 @@ impl<'a> Flusher<'a> {
         }
         match &item.target {
             Target::Registry { key, value } => self.run_registry(key, value.as_deref(), mode),
-            Target::Path { path } => run_path(path, item, mode, &self.keep, safe_folders),
+            Target::Path { path } => {
+                run_path(path, item, mode, &self.keep, &self.links, safe_folders)
+            }
             Target::Native { command } => self.run_native(item, command, mode),
         }
     }
@@ -483,12 +522,13 @@ fn run_path(
     item: &Item,
     mode: Mode,
     keep: &Result<KeepList, String>,
+    links: &LinkTally,
     safe_folders: &mut HashSet<PathBuf>,
 ) -> Outcome {
     if has_linked_ancestor(path, safe_folders) {
         return Outcome::Skipped(SkipReason::LinkedPath);
     }
-    act_on_path(path, item, mode, keep, fs::symlink_metadata(path))
+    act_on_path(path, item, mode, keep, links, fs::symlink_metadata(path))
 }
 
 /// Acts on a path item whose ancestors were checked, given its current metadata.
@@ -497,6 +537,7 @@ fn act_on_path(
     item: &Item,
     mode: Mode,
     keep: &Result<KeepList, String>,
+    links: &LinkTally,
     metadata: io::Result<Metadata>,
 ) -> Outcome {
     let metadata = match metadata {
@@ -509,11 +550,29 @@ fn act_on_path(
     match (&item.operation, item.kind) {
         (Operation::Delete, ItemKind::File) => {
             let size = metadata.len();
+            // A file with other hard links frees its bytes only when its last link goes.
+            let shared = crate::os::links::identity(path)
+                .ok()
+                .filter(|file| file.links > 1);
             if mode == Mode::DryRun {
-                return Outcome::Done { freed: size };
+                // Every link is still there: the plan's estimate says which one carries them.
+                let freed = if shared.is_some() {
+                    item.bytes.min(size)
+                } else {
+                    size
+                };
+                return Outcome::Done { freed };
+            }
+            if let Some(file) = shared {
+                links.meet(file);
             }
             match remove_file(path, &metadata) {
-                Ok(()) => Outcome::Done { freed: size },
+                Ok(()) => Outcome::Done {
+                    freed: match shared {
+                        Some(file) if !links.delete(file) => 0,
+                        _ => size,
+                    },
+                },
                 Err(error) => io_outcome(&error),
             }
         }
