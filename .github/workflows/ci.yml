@@ -1,9 +1,8 @@
 name: CI
 
+# Manual only: the repository is private on a free plan, so its Actions minutes run out.
+# `pwsh scripts/ci.ps1` runs the same gates locally and is the gate for every merge.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
