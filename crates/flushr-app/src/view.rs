@@ -490,9 +490,14 @@ pub fn build(input: &ViewInput<'_>) -> CleanView {
         None => Vec::new(),
     };
     // Project artifacts are chosen one by one: a projects option adds only its chosen ones.
+    let projects_selected = input
+        .catalog
+        .source(projects::SOURCE)
+        .map(|source| selection_of(source, input.selections).selected)
+        .unwrap_or_default();
     let chosen = input
         .report
-        .map(|report| projects::chosen(report, &input.choice))
+        .map(|report| projects::chosen(report, &input.choice, &projects_selected))
         .unwrap_or_default();
     let measured = |bytes: u64| {
         if scanned {

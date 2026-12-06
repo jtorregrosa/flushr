@@ -37,6 +37,13 @@ marker-checked folders.
     <warning>The next build of the project starts from scratch.</warning>
     <action command="delete" search="flushr.project" path="target" marker="Cargo.toml"/>
   </option>
+  <option id="rust_incremental">
+    <label>Rust incremental caches</label>
+    <description>Delete only the incremental compilation caches inside target; built dependencies are kept</description>
+    <warning>The next build recompiles the project's own crates, not its dependencies.</warning>
+    <action command="delete" search="flushr.project" path="target\debug\incremental" marker="Cargo.toml"/>
+    <action command="delete" search="flushr.project" path="target\release\incremental" marker="Cargo.toml"/>
+  </option>
   <option id="maven_target">
     <label>Maven build output</label>
     <description>Delete target folders next to a pom.xml</description>

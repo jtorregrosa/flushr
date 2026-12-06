@@ -255,6 +255,7 @@ projects
   node_modules
   js_build_cache
   rust_target
+  rust_incremental
   maven_target
   gradle_build
   dotnet_build
