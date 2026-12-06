@@ -146,7 +146,7 @@ A `winreg` action SHALL yield the registry key when it exists, or, when the acti
 - **THEN** the action yields nothing and no issue is reported
 
 ### Requirement: Measurement per option
-Each scanned option SHALL report its ordered items, the number of files and the reclaimable bytes. Only files removed by `delete` actions SHALL count toward reclaimable bytes, using their logical size. Items of other supported commands SHALL be listed with zero reclaimable bytes. Options with unsupported commands SHALL be reported as unsupported.
+Each scanned option SHALL report its ordered items, the number of files and the reclaimable bytes. Only files removed by `delete` actions SHALL count toward reclaimable bytes, using their logical size. When the NTFS index lists a file with several hard links, the option SHALL count its bytes once, and only when all its links are among the option's items; otherwise the file counts 0 bytes. Without the index, files count their logical size. Items of other supported commands SHALL be listed with zero reclaimable bytes. Options with unsupported commands SHALL be reported as unsupported.
 
 #### Scenario: Delete action
 - **GIVEN** `walk.files` on a folder with files of 10 and 20 bytes
@@ -156,6 +156,16 @@ Each scanned option SHALL report its ordered items, the number of files and the 
 #### Scenario: Vacuum action
 - **WHEN** an option's only action is `sqlite.vacuum` on an existing 4096-byte database
 - **THEN** the database is listed and the option reports 0 reclaimable bytes
+
+#### Scenario: Hard links all in the option
+- **GIVEN** the index lists `store\a` and `store\b`, two links of one 100-byte file, and nothing else links it
+- **WHEN** an option deleting `store` is scanned
+- **THEN** it reports 2 files and 100 reclaimable bytes
+
+#### Scenario: A project still links the file
+- **GIVEN** the index lists `store\a`, a 100-byte file also linked from `project\node_modules\a`
+- **WHEN** an option deleting `store` is scanned
+- **THEN** `store\a` is listed and the option reports 0 reclaimable bytes
 
 ### Requirement: Unreadable entries do not stop the scan
 When a folder cannot be listed or an entry's metadata cannot be read, the scanner SHALL skip that entry, record a scan issue with the path and the error, and continue with the rest of the scan.

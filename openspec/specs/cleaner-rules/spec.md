@@ -103,7 +103,7 @@ The `flushr rules` command SHALL list every loaded cleaner with its options, mar
 - **THEN** the output lists `google_chrome` with its option ids and the process exits with status 0
 
 ### Requirement: Developer tool cleaners ship
-The shipped rule set SHALL include flushr-authored cleaners for developer tool caches: `npm`, `yarn`, `cargo`, `nuget`, `pip`, `poetry`, `gradle`, `maven`, `go`, `playwright`, `puppeteer`, `jetbrains`, `visual_studio`, `composer`, `dart`, `deno`, `vcpkg` and `coursier`. Their actions SHALL only empty fixed cache folders below `%LocalAppData%` or `%UserProfile%`. They MUST NOT touch installed tools (`.cargo\bin`, pub `bin` and `global_packages`, Coursier `arc`), settings or credentials (`%AppData%\JetBrains`, `%AppData%\Composer`), Poetry `virtualenvs`, or a project's own folders.
+The shipped rule set SHALL include flushr-authored cleaners for developer tool caches: `npm`, `yarn`, `cargo`, `nuget`, `pip`, `poetry`, `gradle`, `maven`, `go`, `playwright`, `puppeteer`, `jetbrains`, `visual_studio`, `composer`, `dart`, `deno`, `vcpkg`, `coursier`, `pnpm` (`%LocalAppData%\pnpm\store`) and `bun` (`%UserProfile%\.bun\install\cache`). Their actions SHALL only empty fixed cache folders below `%LocalAppData%` or `%UserProfile%`. They MUST NOT touch installed tools (`.cargo\bin`, pub `bin` and `global_packages`, Coursier `arc`), settings or credentials (`%AppData%\JetBrains`, `%AppData%\Composer`), Poetry `virtualenvs`, or a project's own folders.
 
 #### Scenario: Cargo keeps installed tools
 - **GIVEN** `%UserProfile%\.cargo` holds `registry\cache\x.crate` and `bin\tool.exe`
@@ -118,6 +118,11 @@ The shipped rule set SHALL include flushr-authored cleaners for developer tool c
 #### Scenario: IDE running
 - **GIVEN** `idea64.exe` runs for the signed-in user
 - **WHEN** a flush includes the `jetbrains` cleaner
+- **THEN** the source is skipped with the running-application notice
+
+#### Scenario: pnpm running
+- **GIVEN** `pnpm.exe` runs for the signed-in user
+- **WHEN** a flush includes the `pnpm` cleaner
 - **THEN** the source is skipped with the running-application notice
 
 ### Requirement: Project actions name artifacts relative to a project
