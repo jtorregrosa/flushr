@@ -50,4 +50,16 @@ describe('Topbar', () => {
     });
     expect(container.querySelector('header')).toHaveAttribute('data-tauri-drag-region');
   });
+
+  it('starts with the one-colour lockup, named flushr, inside the drag region', () => {
+    render(Topbar, { props: { onaction: vi.fn(), onsearch: vi.fn(), controls: fake() } });
+    const lockup = screen.getByRole('img', { name: 'flushr' });
+
+    expect(lockup.parentElement).toHaveAttribute('data-tauri-drag-region');
+    expect(lockup).toHaveAttribute('fill', 'currentColor');
+    const fills = [lockup, ...lockup.querySelectorAll('*')]
+      .map((node) => node.getAttribute('fill'))
+      .filter((fill) => fill !== null);
+    expect(fills).toEqual(['currentColor']);
+  });
 });

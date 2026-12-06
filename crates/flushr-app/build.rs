@@ -8,6 +8,9 @@ fn main() {
         windows = windows.app_manifest(include_str!("windows/release.manifest"));
     }
     println!("cargo:rerun-if-changed=windows/release.manifest");
+    // tauri-build embeds icons/icon.ico in the exe but does not watch it, so a regenerated
+    // icon (scripts/brand-icons.ps1) would otherwise ship the previous one.
+    println!("cargo:rerun-if-changed=icons");
     tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
         .unwrap_or_else(|error| {
             println!("cargo:warning=tauri build failed: {error:#}");
