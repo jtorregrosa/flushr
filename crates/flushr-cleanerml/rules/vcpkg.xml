@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). The binary cache of built libraries.
+Not in BleachBit.
+
+-->
+<cleaner id="vcpkg" os="windows">
+  <label>vcpkg</label>
+  <description>C++ package manager</description>
+  <option id="binary_cache">
+    <label>Binary cache</label>
+    <description>Delete libraries built earlier</description>
+    <warning>Libraries are built again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\vcpkg\archives"/>
+  </option>
+</cleaner>

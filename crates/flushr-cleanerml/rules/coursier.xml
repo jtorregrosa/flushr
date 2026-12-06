@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Downloaded artifacts only; JVMs installed by Coursier (`arc`) are left alone.
+Not in BleachBit.
+
+-->
+<cleaner id="coursier" os="windows">
+  <label>Coursier (Scala)</label>
+  <description>JVM artifact fetcher</description>
+  <option id="cache">
+    <label>Artifact cache</label>
+    <description>Delete downloaded artifacts</description>
+    <warning>Packages are downloaded again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Coursier\Cache\v1"/>
+  </option>
+</cleaner>

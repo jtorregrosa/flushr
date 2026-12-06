@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Covers the default cache folder.
+Not in BleachBit.
+
+-->
+<cleaner id="pip" os="windows">
+  <label>pip (Python)</label>
+  <description>Python package installer</description>
+  <option id="cache">
+    <label>Package cache</label>
+    <description>Delete downloaded and built wheels</description>
+    <warning>Packages are downloaded again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\pip\Cache"/>
+  </option>
+</cleaner>

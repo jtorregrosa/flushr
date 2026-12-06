@@ -24,7 +24,8 @@ explicitly how to handle the new construct before merging.
 ## flushr-authored rules
 
 `rules/*.xml` holds CleanerML written for flushr itself, such as `system.xml` (the *System*
-source: temporary files, logs, memory dumps, prefetch, MUI cache). The sync script never
+source: temporary files, logs, memory dumps, prefetch, MUI cache) and one file per developer
+tool cache (`npm.xml`, `cargo.xml`, `gradle.xml`, …; not in BleachBit). The sync script never
 touches this folder, so edit these files by hand. A file name may exist in only one of the
 two folders; the build fails on a duplicate.
 

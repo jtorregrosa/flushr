@@ -330,6 +330,83 @@ category = "dev"
 category = "dev"
 options.backup = { risk = "IRREVERSIBLE", level = "danger" }
 
+# Developer tool caches authored by flushr (rules/*.xml, OpenSpec change `dev-tool-caches`).
+
+[cargo]
+category = "dev"
+options.registry = { risk = "LOSES DOWNLOADS", level = "caution" }
+options.git = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[composer]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[coursier]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[dart]
+category = "dev"
+options.pub_cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[deno]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[go]
+category = "dev"
+options.build_cache = { risk = "SLOW", level = "caution" }
+options.modules = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[gradle]
+category = "dev"
+options.build_cache = { risk = "SLOW", level = "caution" }
+options.wrappers = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[jetbrains]
+category = "dev"
+options.caches = { risk = "SLOW", level = "caution" }
+
+[maven]
+category = "dev"
+options.repository = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[npm]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[nuget]
+category = "dev"
+options.packages = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[pip]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[playwright]
+category = "dev"
+options.browsers = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[poetry]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[puppeteer]
+category = "dev"
+options.browsers = { risk = "LOSES DOWNLOADS", level = "caution" }
+
+[vcpkg]
+category = "dev"
+options.binary_cache = { risk = "SLOW", level = "caution" }
+
+[visual_studio]
+category = "dev"
+options.component_cache = { risk = "SLOW", level = "caution" }
+
+[yarn]
+category = "dev"
+options.cache = { risk = "LOSES DOWNLOADS", level = "caution" }
+
 # --- Media ------------------------------------------------------------------------------
 
 [gimp]

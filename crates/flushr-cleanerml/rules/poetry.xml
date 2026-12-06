@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Never `virtualenvs`, where Poetry keeps project environments by default.
+Not in BleachBit.
+
+-->
+<cleaner id="poetry" os="windows">
+  <label>Poetry (Python)</label>
+  <description>Python dependency manager</description>
+  <option id="cache">
+    <label>Package cache</label>
+    <description>Delete downloaded packages and package metadata</description>
+    <warning>Packages are downloaded again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\pypoetry\Cache\cache"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\pypoetry\Cache\artifacts"/>
+  </option>
+</cleaner>

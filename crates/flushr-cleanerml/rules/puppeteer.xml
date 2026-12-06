@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Browsers downloaded for automation and tests.
+Not in BleachBit.
+
+-->
+<cleaner id="puppeteer" os="windows">
+  <label>Puppeteer</label>
+  <description>Browser automation</description>
+  <option id="browsers">
+    <label>Test browsers</label>
+    <description>Delete the browsers Puppeteer downloaded</description>
+    <warning>Puppeteer downloads its browser again on the next install.</warning>
+    <action command="delete" search="walk.all" path="%UserProfile%\.cache\puppeteer"/>
+  </option>
+</cleaner>

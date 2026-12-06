@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Packages in the pub cache. Never `bin` or `global_packages`, which hold tools activated with `dart pub global activate`.
+Not in BleachBit.
+
+-->
+<cleaner id="dart" os="windows">
+  <label>Dart and Flutter</label>
+  <description>Dart package manager</description>
+  <option id="pub_cache">
+    <label>Pub cache</label>
+    <description>Delete downloaded packages</description>
+    <warning>Packages are downloaded again on the next `pub get`.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Pub\Cache\hosted"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Pub\Cache\hosted-hashes"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Pub\Cache\git"/>
+  </option>
+</cleaner>

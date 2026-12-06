@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). Only the global caches. A project's own `.yarn/cache` may be committed for zero-installs and is never touched.
+Not in BleachBit.
+
+-->
+<cleaner id="yarn" os="windows">
+  <label>Yarn</label>
+  <description>Node.js package manager</description>
+  <option id="cache">
+    <label>Package cache</label>
+    <description>Delete downloaded packages</description>
+    <warning>Packages are downloaded again the next time a project needs them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Yarn\Cache"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\.yarn\berry\cache"/>
+  </option>
+</cleaner>

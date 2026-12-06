@@ -30,6 +30,9 @@ brave
   passwords
   vacuum
   site_preferences
+cargo
+  registry
+  git
 chromium
   cache
   cookies
@@ -53,6 +56,12 @@ claude
   session
   shell_snapshots
   tmp
+composer
+  cache
+coursier
+  cache
+dart
+  pub_cache
 deepscan
   angular
   backup
@@ -63,6 +72,8 @@ deepscan
   thumbs_db
   tmp
   vim_swap_user
+deno
+  cache
 discord
   cache
   cookies
@@ -92,6 +103,9 @@ flash
 gimp
   tmp
   cache
+go
+  build_cache
+  modules
 google_chrome
   ai
   cache
@@ -116,6 +130,10 @@ gpodder
   downloaded_podcasts
   logs
   vacuum
+gradle
+  build_cache
+  wrappers
+  daemon_logs
 helium
   cache
   cookies
@@ -144,6 +162,9 @@ internet_explorer
   logs
 java
   cache
+jetbrains
+  caches
+  logs
 libreoffice
   history
 librewolf
@@ -158,6 +179,8 @@ librewolf
   site_preferences
   url_history
   vacuum
+maven
+  repository
 microsoft_edge
   cache
   cookies
@@ -180,6 +203,12 @@ midnightcommander
 miro
   cache
   logs
+npm
+  cache
+  logs
+nuget
+  packages
+  http_cache
 octave
   history
 openoffice
@@ -214,6 +243,14 @@ palemoon
 pidgin
   cache
   logs
+pip
+  cache
+playwright
+  browsers
+poetry
+  cache
+puppeteer
+  browsers
 python
   history
 realplayer
@@ -275,8 +312,12 @@ thunderbird
   vacuum
 tortoisesvn
   history
+vcpkg
+  binary_cache
 vim
   history
+visual_studio
+  component_cache
 vivaldi
   cache
   cookies
@@ -346,6 +387,8 @@ yahoo_messenger
   cache
   chat_logs
   logs
+yarn
+  cache
 zen
   backup
   cache

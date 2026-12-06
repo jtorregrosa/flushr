@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `dev-tool-caches`). System folders of IntelliJ IDEA, PyCharm, Rider and the other IDEs. Never `%AppData%\JetBrains` (settings and plugins). The IDEs must be closed.
+Not in BleachBit.
+
+-->
+<cleaner id="jetbrains" os="windows">
+  <label>JetBrains IDEs</label>
+  <description>IDE</description>
+  <running type="exe" same_user="true">idea64.exe</running>
+  <running type="exe" same_user="true">pycharm64.exe</running>
+  <running type="exe" same_user="true">rider64.exe</running>
+  <running type="exe" same_user="true">webstorm64.exe</running>
+  <running type="exe" same_user="true">clion64.exe</running>
+  <running type="exe" same_user="true">goland64.exe</running>
+  <running type="exe" same_user="true">phpstorm64.exe</running>
+  <running type="exe" same_user="true">rubymine64.exe</running>
+  <running type="exe" same_user="true">datagrip64.exe</running>
+  <running type="exe" same_user="true">rustrover64.exe</running>
+  <running type="exe" same_user="true">dataspell64.exe</running>
+  <running type="exe" same_user="true">fleet.exe</running>
+  <option id="caches">
+    <label>Caches and indexes</label>
+    <description>Delete caches and code indexes; the IDE rebuilds them</description>
+    <warning>The IDE indexes every project again when it next opens it.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\JetBrains\*\caches"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\JetBrains\*\index"/>
+  </option>
+  <option id="logs">
+    <label>Logs</label>
+    <description>Delete IDE logs</description>
+    <action command="delete" search="walk.all" path="%LocalAppData%\JetBrains\*\log"/>
+  </option>
+</cleaner>

@@ -75,8 +75,9 @@ fn shipped_rules_load_cleanly() {
     let (rules, report) = load_embedded();
     assert!(report.is_empty(), "{:#?}", report.issues);
     assert!(!rules.cleaners.is_empty());
-    // 64 Windows cleaners from the vendored corpus plus flushr's `system`.
-    assert!(rules.cleaners.len() <= 65, "only Windows cleaners are kept");
+    // 64 Windows cleaners from the vendored corpus plus flushr's `system` and 18 developer
+    // tool cleaners.
+    assert!(rules.cleaners.len() <= 83, "only Windows cleaners are kept");
     assert!(rules.cleaners.windows(2).all(|w| w[0].id < w[1].id));
 }
 
@@ -112,6 +113,85 @@ fn shipped_rules_include_the_authored_system_cleaner() {
             .options
             .iter()
             .all(|o| o.unsupported_commands().is_empty())
+    );
+}
+
+/// Ids of the developer tool cleaners authored by flushr.
+const DEVELOPER_TOOLS: [&str; 18] = [
+    "cargo",
+    "composer",
+    "coursier",
+    "dart",
+    "deno",
+    "go",
+    "gradle",
+    "jetbrains",
+    "maven",
+    "npm",
+    "nuget",
+    "pip",
+    "playwright",
+    "poetry",
+    "puppeteer",
+    "vcpkg",
+    "visual_studio",
+    "yarn",
+];
+
+#[test]
+fn shipped_rules_include_the_developer_tool_cleaners() {
+    let (rules, _) = load_embedded();
+    for id in DEVELOPER_TOOLS {
+        let cleaner = rules.cleaner(id).unwrap_or_else(|| panic!("{id} ships"));
+        assert!(
+            cleaner
+                .options
+                .iter()
+                .all(|o| o.unsupported_commands().is_empty() && !o.actions.is_empty()),
+            "{id}"
+        );
+    }
+    let jetbrains = rules.cleaner("jetbrains").expect("jetbrains");
+    assert!(jetbrains.running.contains(&RunningDetector::Exe {
+        name: "idea64.exe".into(),
+        same_user: true
+    }));
+}
+
+#[test]
+fn developer_tool_cleaners_never_touch_tools_settings_or_environments() {
+    let (rules, _) = load_embedded();
+    let paths: Vec<String> = DEVELOPER_TOOLS
+        .iter()
+        .filter_map(|id| rules.cleaner(id))
+        .flat_map(|c| c.options.iter())
+        .flat_map(|o| o.actions.iter())
+        .filter_map(|a| a.path.as_ref().map(|p| p.raw().to_lowercase()))
+        .collect();
+    assert_ne!(paths, Vec::<String>::new());
+    for forbidden in [
+        r"\.cargo\bin",
+        r"%appdata%\jetbrains",
+        r"%appdata%\composer",
+        r"pub\cache\bin",
+        "global_packages",
+        "virtualenvs",
+        r"coursier\cache\arc",
+        "pnpm",
+        r"\uv\",
+        ".bun",
+    ] {
+        assert!(
+            paths.iter().all(|p| !p.contains(forbidden)),
+            "{forbidden} is touched"
+        );
+    }
+    // Only fixed folders below the profile or local app data.
+    assert!(
+        paths
+            .iter()
+            .all(|p| p.starts_with(r"%localappdata%\") || p.starts_with(r"%userprofile%\")),
+        "{paths:#?}"
     );
 }
 

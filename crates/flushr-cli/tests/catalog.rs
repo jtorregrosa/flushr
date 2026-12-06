@@ -112,3 +112,24 @@ fn deepscan_is_expert_only() {
     assert_eq!(node_modules["expert"], true);
     assert_eq!(node_modules["defaultOn"], false);
 }
+
+#[test]
+fn developer_tool_caches_are_tagged_by_their_cost() {
+    let (json, _) = catalog_json();
+    let npm_cache = option(&json, "npm", "cache");
+    assert_eq!(npm_cache["risk"]["tag"], "LOSES DOWNLOADS");
+    assert_eq!(npm_cache["defaultOn"], false);
+    let npm_logs = option(&json, "npm", "logs");
+    assert!(npm_logs["risk"].is_null());
+    assert_eq!(npm_logs["defaultOn"], true);
+    let build_cache = option(&json, "gradle", "build_cache");
+    assert_eq!(build_cache["risk"]["tag"], "SLOW");
+    assert_eq!(build_cache["defaultOn"], false);
+    let gradle = json["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .find(|s| s["id"] == "gradle")
+        .expect("gradle");
+    assert_eq!(gradle["category"], "dev");
+}
