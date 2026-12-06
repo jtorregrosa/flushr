@@ -107,7 +107,7 @@ The native commands `flushr.docker.build_cache`, `flushr.docker.dangling_images`
 - **THEN** the Docker commands find nothing and raise no issue
 
 ### Requirement: Docker objects are pruned through the Docker Engine API
-Running a Docker native command SHALL send one fixed request: `POST /v1.44/build/prune?all=true`, `POST /v1.44/images/prune` with filter `dangling=true` or `dangling=false`, or `POST /v1.44/volumes/prune` with no filter, so named volumes are never pruned. Each request SHALL time out. An engine error SHALL fail the item with the engine's message. flushr SHALL NOT start, stop or restart Docker.
+Running a Docker native command SHALL send one fixed request: `POST /v1.44/build/prune?all=true`, `POST /v1.44/images/prune` with filter `dangling=true` or `dangling=false`, or `POST /v1.44/volumes/prune` with no filter, so named volumes are never pruned. Each request SHALL time out. An engine error SHALL fail the item with the engine's message. A successful prune SHALL report the engine's `SpaceReclaimed` as the bytes freed; an answer without it SHALL leave the planned bytes. flushr SHALL NOT start, stop or restart Docker.
 
 #### Scenario: Prune refused
 - **WHEN** the engine answers a build cache prune with status 409 and message `a prune operation is already running`
@@ -116,6 +116,14 @@ Running a Docker native command SHALL send one fixed request: `POST /v1.44/build
 #### Scenario: Volumes stay named
 - **WHEN** anonymous volumes are pruned
 - **THEN** the request is `POST /v1.44/volumes/prune` without the `all` filter
+
+#### Scenario: Measured prune
+- **WHEN** a planned unused-images item of 600 bytes is pruned and the engine answers with `SpaceReclaimed` 123456
+- **THEN** the option reports 123,456 bytes freed
+
+#### Scenario: Answer without a figure
+- **WHEN** the engine answers a prune with a body that has no `SpaceReclaimed`
+- **THEN** the option reports the planned bytes as freed
 
 ### Requirement: Virtual disks are compacted through the Virtual Disk API
 The native commands `flushr.vhdx.docker` and `flushr.vhdx.wsl` SHALL compact, respectively, Docker Desktop's data disk (`%LocalAppData%\Docker\wsl\disk\docker_data.vhdx`, or the older `wsl\data\ext4.vhdx`) and the disk of every WSL 2 distribution of the signed-in user (`Lxss` entries with `Version` 2: `BasePath` plus `VhdFileName`, default `ext4.vhdx`). Each disk SHALL be opened detached with metadata-operation access and compacted without attaching or mounting it, and without starting any program. The probe SHALL list one 0-byte item when the command has at least one existing `.vhdx` file and nothing otherwise. Running the command SHALL try every disk, report the drop in file size as freed, and fail with the first error and its path when a disk cannot be compacted.
