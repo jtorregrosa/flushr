@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <title>flushr</title>
+  <rect width="16" height="16" rx="3" fill="#191816"/>
+  <g shape-rendering="crispEdges">
+    <rect x="2" y="2" width="9" height="3" fill="#EDE9DE"/>
+    <rect x="2" y="10" width="9" height="3" fill="#EDE9DE"/>
+    <rect x="4" y="6" width="9" height="3" fill="#C6F432"/>
+    <rect x="14" y="6" width="1" height="1" fill="#C6F432"/>
+  </g>
+</svg>

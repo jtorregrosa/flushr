@@ -23,13 +23,6 @@
   font-variation-settings: 'wdth' 62;
 }
 
-.t-brand {
-  font: 700 26px/26px var(--font-ui);
-  font-stretch: 62%;
-  font-variation-settings: 'wdth' 62;
-  letter-spacing: -0.01em;
-}
-
 .t-title {
   font: 600 20px/26px var(--font-ui);
 }

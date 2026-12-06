@@ -1,4 +1,9 @@
-# flushr
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/design/brand/lockup-ink.svg">
+    <img src="docs/design/brand/lockup-paper.svg" alt="flushr" height="56">
+  </picture>
+</h1>
 
 Measure what can go, show the receipt, let it go.
 

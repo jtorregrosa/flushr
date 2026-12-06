@@ -6,7 +6,7 @@ The design lives in the flushr Figma file and is edited through the **Figwright*
 
 | Page | Id | Contents |
 |---|---|---|
-| Foundations | `0:1` | `App icon` `30:3298` (1024x1024 source of the app icon), `Color — Paper` `12:7262`, `Color — Ink` `12:7362`, `Typography` `12:7462`, `Spacing, radius & sizes` `12:7514` |
+| Foundations | `0:1` | `Brand` `41:4950` (imported from `docs/design/brand/`: `icons` `41:4954` with icon 256/32/24/16 and the mark, `lockups` `41:4956` with Paper and an Ink-mode panel `41:5008`; the SVG files are the source, re-import after changing them), `Color — Paper` `12:7262`, `Color — Ink` `12:7362`, `Typography` `12:7462`, `Spacing, radius & sizes` `12:7514` |
 | Components | `2:49` | Sections Primitives `12:7060`, Icons `12:7061`, Actions & inputs `12:7062`, Lists & rows `12:7063`, App shell `12:7064` |
 | Screens | `2:50` | One section per state (below) |
 | Specs | `11:3610` | `Spec — Row toggle` `8:2769`, `Spec — Screen states and transitions` `12:7074` |
@@ -67,7 +67,7 @@ Style ids keep the trailing comma.
 | GroupHeader | `2:144` | `Category#2:23`, `Count#2:24`, `Subtotal#2:25`, `Swatch#2:26` (swap: CatSwatch) |
 | SettingRow | `11:3896` | `Title#11:78`, `Description#11:79`, `Show description#11:80`, `Control#11:81` (swap: Toggle, Segmented, Select) |
 | SideNavItem set | `11:4101` | `State` Active/Idle; `Label#11:82` |
-| Topbar | `11:3641` | Also the window title bar (no native decorations). wordmark, CommandField, ghost Button `action` `11:3627` (override its label through `I<topbar>;11:3627`), `caption` `30:3307` with 46×48 `minimize` / `maximize` / `close` (10 px glyphs in `text/secondary`; close hover is `risk/danger` in code). Right padding 0 so the caption buttons touch the window edge |
+| Topbar | `11:3641` | Also the window title bar (no native decorations). `lockup` `41:4613` (one flattened vector `41:4929`, fill bound to `text/primary`, from `lockup-topbar.svg`; no lime), CommandField, ghost Button `action` `11:3627` (override its label through `I<topbar>;11:3627`), `caption` `30:3307` with 46×48 `minimize` / `maximize` / `close` (10 px glyphs in `text/secondary`; close hover is `risk/danger` in code). Right padding 0 so the caption buttons touch the window edge |
 | Statusbar set | `11:3676` | `Status` Ready `11:3653` / Busy `11:3654` / Error `11:3665`; `Message#11:65`, `Units#11:69`, `Theme#11:73` |
 | Hatch tiles | `2:157`, `2:160`, `2:163`, `2:166`, `2:169`, `2:172` | stripes bound to `cat/*` |
 
@@ -103,4 +103,5 @@ Not scanned is the Clean frame with installed sources only, sizes `—`, the her
 - **Don't add a TEXT property to variant sets whose variants need different default text** (RiskTag): it forces one default onto all variants.
 - **Auto-layout:** screens and rows are auto-layout; move children with `reparent_nodes` (index) and `set_layout_props`, not `set_position`. Text containers must `HUG`.
 - **Large reads:** whole-page scans exceed the output limit. Scope to one screen.
+- **Brand artwork keeps its own colours:** the imported icon and lockups use fixed hex (they are artwork, like an image); only the one-colour top-bar lockup is bound to a variable. `import_svg` reads `currentColor` as black, so import with a hex and bind afterwards.
 - **Lime budget:** check every new screen against the lime rule in DESIGN.md before calling it done.

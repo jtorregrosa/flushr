@@ -66,7 +66,7 @@ In Figma: collection `Theme` (modes Paper / Ink) and collection `Scale` (`space/
 |---|---|---|---|---|
 | `figure/xl` | Archivo `wdth 62` | 120 / 104, −2% | Bold | Reclaimable figure |
 | `figure/m` | Archivo `wdth 62` | 44 / 44, −1% | SemiBold | Receipt totals, screen headline |
-| `brand/wordmark` | Archivo `wdth 62` | 26 / 26, −1% | Bold | The `flushr` wordmark in the top bar |
+| `brand/wordmark` | Archivo `wdth 62` | 26 / 26, −1% | Bold | The name in the brand lockups, outlined (§9); the top bar shows the lockup, not live text |
 | `title` | Archivo | 20 / 26, −0.5% | SemiBold | Panel header, Flush label |
 | `label` | Archivo | 14 / 20 | Medium | Rows, buttons |
 | `body` | Archivo | 14 / 21 | Regular | Running text |
@@ -191,9 +191,38 @@ List rows (sites, paths) use the receipt grammar: mono value, leader, mono note,
 
 | Page | Contents |
 |---|---|
-| Foundations | Color swatches for both themes, typography specimens, spacing / radius / size scale — all bound to the variables and styles |
+| Foundations | Brand (icon, small icon sizes, mark, lockups; §9), color swatches for both themes, typography specimens, spacing / radius / size scale — all bound to the variables and styles |
 | Components | Sections: Primitives (Toggle, KeyHint, RiskTag, CatSwatch, hatch tiles), Icons (+ IconButton), Actions & inputs (Button, Segment, Segmented, Select, CommandField), Lists & rows (SourceLine, GroupHeader, SettingRow, SideNavItem), App shell (Topbar, Statusbar) |
 | Screens | One section per state (Clean, Scanning, Empty, Command palette, Confirm risky, Flushing, Done, Error, Settings), each with a Paper and an Ink frame |
 | Specs | `Spec — Row toggle` (derived app-row toggle) and `Spec — Screen states and transitions` |
 
 Every component has a description in Figma (what it is, props, behaviour). Node ids and build notes: [FIGMA.md](FIGMA.md). Still to design: the option side panel (sample files, cookie site picker).
+
+## 9. Brand
+
+The mark is three square bars. The middle one is lime and pushed out to the right; its end steps down and breaks into pixel squares, as if space were leaving the stack. Sources live in [`brand/`](brand/); the app icons in `crates/flushr-app/icons/` are generated from them with `pwsh scripts/brand-icons.ps1`.
+
+**Construction (12-unit grid, all corners square):**
+
+| Part | Geometry (x, y, w, h in units) |
+|---|---|
+| Top and bottom bars | `0, 0, 10, 3` and `0, 9, 10, 3` |
+| Lime bar with its step (one shape, no seam) | `2.5, 4.5` → `12.5, 4.5` → step 1 wide, 1.5 down → `13.5, 7.5` → `2.5, 7.5` |
+| Pixel squares | `14.2, 4.5` (1.2), `14, 6.6` (0.9), `15.8, 5.6` (0.7) |
+
+The mark is 16.5 × 12 units. **Icon:** the mark at 72% of the plate width, centred, on a `#191816` plate with an 18% corner radius; the outer bars become `#EDE9DE`. **Lockup:** the mark is as tall as the name's ascender (`l`, `h`), sits on the baseline, and the name starts 2 units after the last square. The name is `brand/wordmark` (Archivo `wdth 62` Bold, −10 units tracking) converted to outlines, so the files render without the font.
+
+**Clear space:** one bar height (3 units) on every side. **Minimum sizes:** the icon at 16 px and the lockup at 19 px tall, both only through their pixel-fitted files; the geometric files from 48 px (icon) and 32 px (lockup) up.
+
+| File | Where |
+|---|---|
+| [`brand/icon.svg`](brand/icon.svg) | App icon from 48 px up (exe, installer, taskbar at high DPI), store and release pages |
+| [`brand/icon-16.svg`](brand/icon-16.svg), [`icon-24.svg`](brand/icon-24.svg), [`icon-32.svg`](brand/icon-32.svg) | The 16, 24 and 32 px frames of `icon.ico`, drawn on the pixel grid |
+| [`brand/mark.svg`](brand/mark.svg) | The mark alone, on Paper |
+| [`brand/lockup-paper.svg`](brand/lockup-paper.svg), [`lockup-ink.svg`](brand/lockup-ink.svg) | README and docs, on light and dark |
+| [`brand/lockup-mono.svg`](brand/lockup-mono.svg) | One colour (`currentColor`), for print or a single-ink surface |
+| [`brand/lockup-topbar.svg`](brand/lockup-topbar.svg) | The top bar: one colour, pixel-fitted (19 px tall), inlined by `BrandLockup.svelte` in `text/primary` |
+
+**No lime inside the app.** The lime mark is for surfaces outside the window. In the top bar the lockup is one colour, so the lime rule (§2) keeps its meaning: lime means the action.
+
+**Don't:** round the corners, recolour the lime bar, add gradients or shadows, stretch the mark, or set the name in live text as a logo.

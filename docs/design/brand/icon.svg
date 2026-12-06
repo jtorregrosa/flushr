@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22.92 22.92" width="256" height="256">
+  <title>flushr</title>
+  <rect width="22.92" height="22.92" rx="4.12" fill="#191816"/>
+  <g transform="translate(3.21 5.46)">
+    <rect width="10" height="3" fill="#EDE9DE"/>
+    <rect y="9" width="10" height="3" fill="#EDE9DE"/>
+    <path d="M2.5 4.5H12.5V6H13.5V7.5H2.5Z" fill="#C6F432"/>
+    <rect x="14.2" y="4.5" width="1.2" height="1.2" fill="#C6F432"/>
+    <rect x="14" y="6.6" width="0.9" height="0.9" fill="#C6F432"/>
+    <rect x="15.8" y="5.6" width="0.7" height="0.7" fill="#C6F432"/>
+  </g>
+</svg>

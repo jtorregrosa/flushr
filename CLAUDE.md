@@ -29,6 +29,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Rust tests | `cargo nextest run --workspace` |
 | Regenerate TS bindings | `cargo test -p flushr-app export_bindings` |
+| Regenerate app icons (from `docs/design/brand/`) | `pwsh scripts/brand-icons.ps1` |
 | Dependency policy | `cargo deny check` and `cargo machete` |
 | UI lint / types / tests | `pnpm lint`, `pnpm check`, `pnpm test` |
 | Format | `cargo fmt` and `pnpm format` |

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { windowControls, type WindowControls } from '../window';
+  import BrandLockup from './BrandLockup.svelte';
   import CommandField from './CommandField.svelte';
 
   /**
@@ -44,7 +45,7 @@
 </script>
 
 <header class="topbar" class:framed={controls !== null} data-tauri-drag-region>
-  <span class="t-brand brand" data-tauri-drag-region>flushr</span>
+  <span class="brand" data-tauri-drag-region><BrandLockup /></span>
   <span class="spacer" data-tauri-drag-region></span>
   <CommandField onopen={onsearch} />
   <button
@@ -122,7 +123,10 @@
   }
 
   .brand {
+    display: flex;
     flex: none;
+    align-items: center;
+    align-self: stretch;
     color: var(--text-primary);
   }
 
