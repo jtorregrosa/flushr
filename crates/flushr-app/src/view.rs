@@ -238,6 +238,8 @@ pub struct Progress {
     pub sentence: String,
     /// Status bar message.
     pub status: String,
+    /// The volume being indexed, such as `C:`, while the scan builds its index.
+    pub indexing: Option<String>,
 }
 
 /// Everything the Clean view draws.
@@ -927,6 +929,7 @@ impl Progress {
             option,
             sentence,
             status: scan_status(counts),
+            indexing: counts.indexing.clone(),
         }
     }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { BrandMotion } from '../brand';
   import { windowControls, type WindowControls } from '../window';
   import BrandLockup from './BrandLockup.svelte';
   import CommandField from './CommandField.svelte';
@@ -7,15 +8,18 @@
   /**
    * The top bar is also the title bar (the window has no native decorations): its empty
    * parts drag the window, a double-click maximizes or restores it, and the caption buttons
-   * close the row. On the Settings screen the ghost action reads *Back*.
+   * close the row. On the Settings screen the ghost action reads *Back*. The lockup plays
+   * `motion`, which follows the app's activity.
    */
   let {
     back = false,
+    motion = 'rest',
     onaction,
     onsearch,
     controls = windowControls(),
   }: {
     back?: boolean;
+    motion?: BrandMotion;
     onaction: () => void;
     onsearch: () => void;
     controls?: WindowControls | null;
@@ -45,7 +49,7 @@
 </script>
 
 <header class="topbar" class:framed={controls !== null} data-tauri-drag-region>
-  <span class="brand" data-tauri-drag-region><BrandLockup /></span>
+  <span class="brand" data-tauri-drag-region><BrandLockup {motion} /></span>
   <span class="spacer" data-tauri-drag-region></span>
   <CommandField onopen={onsearch} />
   <button
