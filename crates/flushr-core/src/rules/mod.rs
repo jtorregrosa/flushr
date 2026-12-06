@@ -282,8 +282,8 @@ pub enum ActionKind {
     },
 }
 
-/// An operation implemented natively: a Windows facility, or Docker objects pruned through the
-/// Docker Engine API (ADR 0011). Commands take neither `search` nor `path`; all but
+/// An operation implemented natively: a Windows facility, Docker objects pruned through the
+/// Docker Engine API, or virtual disks compacted through the Virtual Disk API (ADR 0011). Commands take neither `search` nor `path`; all but
 /// `win.shell.change.notify` are flushr-only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NativeCommand {
@@ -303,11 +303,15 @@ pub enum NativeCommand {
     DockerUnusedImages,
     /// Anonymous Docker volumes no container uses (`flushr.docker.anonymous_volumes`).
     DockerAnonymousVolumes,
+    /// Compact Docker Desktop's data disk (`flushr.vhdx.docker`).
+    DockerDisk,
+    /// Compact the disks of the WSL 2 distributions (`flushr.vhdx.wsl`).
+    WslDisks,
 }
 
 impl NativeCommand {
     /// Every native command.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::RecycleBin,
         Self::DnsCache,
         Self::Clipboard,
@@ -316,6 +320,8 @@ impl NativeCommand {
         Self::DockerDanglingImages,
         Self::DockerUnusedImages,
         Self::DockerAnonymousVolumes,
+        Self::DockerDisk,
+        Self::WslDisks,
     ];
 
     /// The rule command, e.g. `flushr.recycle_bin`.
@@ -330,6 +336,8 @@ impl NativeCommand {
             Self::DockerDanglingImages => "flushr.docker.dangling_images",
             Self::DockerUnusedImages => "flushr.docker.unused_images",
             Self::DockerAnonymousVolumes => "flushr.docker.anonymous_volumes",
+            Self::DockerDisk => "flushr.vhdx.docker",
+            Self::WslDisks => "flushr.vhdx.wsl",
         }
     }
 

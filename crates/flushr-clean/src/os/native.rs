@@ -1,6 +1,6 @@
 //! Native System facilities: the Recycle Bin, the DNS resolver cache, the
 //! clipboard and the Explorer refresh notification, plus Docker objects through the Docker
-//! Engine API ([`super::docker`]). [`SystemNative`] measures them for the scanner and cleans them
+//! Engine API ([`super::docker`]) and the WSL and Docker virtual disks ([`super::vhdx`]). [`SystemNative`] measures them for the scanner and cleans them
 //! for the flusher. Only the command-line and desktop hosts pass it in, so
 //! tests never touch the real facilities.
 
@@ -9,7 +9,7 @@ use std::io;
 use flushr_core::rules::NativeCommand;
 use flushr_scan::NativeProbe;
 
-use super::docker;
+use super::{docker, vhdx};
 use crate::native::NativeOps;
 
 /// The real Windows implementation of [`NativeProbe`] and [`NativeOps`].
@@ -28,21 +28,25 @@ impl NativeProbe for SystemNative {
             | NativeCommand::DockerAnonymousVolumes => {
                 docker::probe(&docker::Pipe, command, docker::installed())
             }
+            NativeCommand::DockerDisk | NativeCommand::WslDisks => Ok(vhdx::probe(command)),
         }
     }
 }
 
 impl NativeOps for SystemNative {
-    fn run(&self, command: NativeCommand) -> io::Result<()> {
+    fn run(&self, command: NativeCommand) -> io::Result<Option<u64>> {
         match command {
-            NativeCommand::RecycleBin => imp::empty_recycle_bin(),
-            NativeCommand::DnsCache => imp::flush_dns_cache(),
-            NativeCommand::Clipboard => imp::empty_clipboard(),
-            NativeCommand::ShellChangeNotify => imp::shell_change_notify(),
+            NativeCommand::RecycleBin => imp::empty_recycle_bin().map(|()| None),
+            NativeCommand::DnsCache => imp::flush_dns_cache().map(|()| None),
+            NativeCommand::Clipboard => imp::empty_clipboard().map(|()| None),
+            NativeCommand::ShellChangeNotify => imp::shell_change_notify().map(|()| None),
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => docker::prune(&docker::Pipe, command),
+            | NativeCommand::DockerAnonymousVolumes => {
+                docker::prune(&docker::Pipe, command).map(|()| None)
+            }
+            NativeCommand::DockerDisk | NativeCommand::WslDisks => vhdx::compact(command),
         }
     }
 }

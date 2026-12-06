@@ -325,6 +325,9 @@ vcpkg
   binary_cache
 vim
   history
+virtual_disks
+  docker_disk
+  wsl_disks
 visual_studio
   component_cache
 vivaldi

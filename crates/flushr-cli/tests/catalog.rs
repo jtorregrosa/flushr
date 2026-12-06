@@ -164,3 +164,13 @@ fn docker_engine_options_are_tagged_by_their_cost() {
     assert_eq!(volumes["risk"]["tag"], "IRREVERSIBLE");
     assert_eq!(volumes["risk"]["level"], "danger");
 }
+
+#[test]
+fn virtual_disks_are_slow_and_off_by_default() {
+    let (json, _) = catalog_json();
+    for id in ["docker_disk", "wsl_disks"] {
+        let found = option(&json, "virtual_disks", id);
+        assert_eq!(found["defaultOn"], false, "{id}");
+        assert_eq!(found["risk"]["tag"], "SLOW", "{id}");
+    }
+}

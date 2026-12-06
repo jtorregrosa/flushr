@@ -31,7 +31,9 @@ impl NativeProbe for FakeProbe {
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => 2_000,
+            | NativeCommand::DockerAnonymousVolumes
+            | NativeCommand::DockerDisk
+            | NativeCommand::WslDisks => 2_000,
         }))
     }
 }
@@ -43,12 +45,13 @@ struct FakeOps {
 }
 
 impl NativeOps for FakeOps {
-    fn run(&self, command: NativeCommand) -> io::Result<()> {
+    fn run(&self, command: NativeCommand) -> io::Result<Option<u64>> {
         self.calls.lock().unwrap().push(command);
         if self.fail == Some(command) {
             return Err(io::Error::other("facility refused"));
         }
-        Ok(())
+        // A compacted disk reports what it really freed.
+        Ok((command == NativeCommand::WslDisks).then_some(123_456))
     }
 }
 
@@ -194,4 +197,45 @@ fn docker_objects_flush_through_their_commands() {
             NativeCommand::DockerAnonymousVolumes,
         ]
     );
+}
+
+#[test]
+fn compacted_disks_report_what_they_really_freed() {
+    let (shipped, _) = flushr_cleanerml::load_embedded();
+    let disks = RuleSet {
+        cleaners: vec![shipped.cleaner("virtual_disks").unwrap().clone()],
+    };
+    let ops = FakeOps::default();
+    let planned = plan(&scan(&disks));
+    let dry = flush(&planned, Some(&ops), Mode::DryRun);
+    assert_eq!(dry.freed(), ByteSize(4_000));
+    let report = flush(&planned, Some(&ops), Mode::Execute);
+    // Docker's disk keeps the scan's figure; the WSL disks report their measured gain.
+    assert_eq!(report.freed(), ByteSize(2_000 + 123_456));
+}
+
+#[test]
+fn virtual_disks_wait_for_wsl_and_docker_to_stop() {
+    let (shipped, _) = flushr_cleanerml::load_embedded();
+    let env = Environment::from_pairs([("TEMP", r"C:\Temp")]);
+    let id = flushr_core::rules::CleanerId::new("virtual_disks");
+    for process in [
+        "vmmemWSL",
+        "vmmem",
+        "Docker Desktop.exe",
+        "com.docker.backend.exe",
+    ] {
+        let running = flushr_clean::RunningApps::detect(
+            &shipped,
+            &env,
+            &flushr_clean::ProcessList::from_entries([(process, false)]),
+        );
+        assert!(running.reason(&id).is_some(), "{process}");
+    }
+    let idle = flushr_clean::RunningApps::detect(
+        &shipped,
+        &env,
+        &flushr_clean::ProcessList::from_entries([("explorer.exe", true)]),
+    );
+    assert_eq!(idle.reason(&id), None);
 }

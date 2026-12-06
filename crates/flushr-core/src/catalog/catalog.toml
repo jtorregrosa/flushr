@@ -308,6 +308,12 @@ options.build_cache = { risk = "SLOW", level = "caution", default = true }
 options.unused_images = { risk = "LOSES DOWNLOADS", level = "caution" }
 options.anonymous_volumes = { risk = "IRREVERSIBLE", level = "danger" }
 
+# flushr-authored, through the Virtual Disk API (ADR 0011). Slow, and the gain is unknown until done.
+[virtual_disks]
+category = "dev"
+options.docker_disk = { risk = "SLOW", level = "caution" }
+options.wsl_disks = { risk = "SLOW", level = "caution" }
+
 [midnightcommander]
 category = "dev"
 

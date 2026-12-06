@@ -354,7 +354,9 @@ impl<'a> Flusher<'a> {
             return Outcome::Done { freed: item.bytes };
         }
         match ops.run(native) {
-            Ok(()) => Outcome::Done { freed: item.bytes },
+            Ok(measured) => Outcome::Done {
+                freed: measured.unwrap_or(item.bytes),
+            },
             Err(error) => Outcome::Failed(FailReason::Io {
                 message: error.to_string(),
             }),

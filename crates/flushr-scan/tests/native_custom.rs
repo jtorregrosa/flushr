@@ -43,7 +43,9 @@ impl NativeProbe for FakeProbe {
             NativeCommand::DockerBuildCache
             | NativeCommand::DockerDanglingImages
             | NativeCommand::DockerUnusedImages
-            | NativeCommand::DockerAnonymousVolumes => Ok(None),
+            | NativeCommand::DockerAnonymousVolumes
+            | NativeCommand::DockerDisk
+            | NativeCommand::WslDisks => Ok(None),
         }
     }
 }
