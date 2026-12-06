@@ -7,15 +7,17 @@ use std::collections::BTreeMap;
 use std::io;
 use std::sync::Mutex;
 
+use std::path::PathBuf;
+
 use flushr_clean::{
-    DeletionPlan, FailReason, FlushReport, Flusher, MemoryRegistryEditor, Mode, NativeOps,
-    ProtectedPaths, SkipReason,
+    DeletionPlan, FailReason, FlushReport, Flusher, ItemNote, MemoryRegistryEditor, Mode,
+    NativeOps, NativeRun, OptionResult, ProtectedPaths, SkipReason,
 };
 use flushr_core::rules::{NativeCommand, RuleSet};
 use flushr_core::size::ByteSize;
 use flushr_scan::{
     CancelToken, Environment, MemoryRegistry, NativeProbe, ScanReport, ScanRequest, Scanner,
-    Selection,
+    Selection, Target,
 };
 
 #[derive(Debug)]
@@ -42,16 +44,51 @@ impl NativeProbe for FakeProbe {
 struct FakeOps {
     calls: Mutex<Vec<NativeCommand>>,
     fail: Option<NativeCommand>,
+    /// A disk the WSL command finds in use, and whether it compacted another one.
+    wsl_in_use: Option<(PathBuf, bool)>,
+}
+
+impl FakeOps {
+    fn wsl_skipped(&self) -> Vec<ItemNote<SkipReason>> {
+        self.wsl_in_use
+            .iter()
+            .map(|(path, _)| ItemNote {
+                target: Target::Path { path: path.clone() },
+                reason: SkipReason::InUse,
+            })
+            .collect()
+    }
 }
 
 impl NativeOps for FakeOps {
-    fn run(&self, command: NativeCommand) -> io::Result<Option<u64>> {
+    fn run(&self, command: NativeCommand) -> io::Result<NativeRun> {
         self.calls.lock().unwrap().push(command);
         if self.fail == Some(command) {
             return Err(io::Error::other("facility refused"));
         }
+        if command != NativeCommand::WslDisks {
+            return Ok(NativeRun::done(None));
+        }
         // A compacted disk reports what it really freed.
-        Ok((command == NativeCommand::WslDisks).then_some(123_456))
+        Ok(match &self.wsl_in_use {
+            None => NativeRun::done(Some(123_456)),
+            Some((_, compacted_another)) => NativeRun {
+                acted: *compacted_another,
+                freed: Some(if *compacted_another { 1_000 } else { 0 }),
+                skipped: self.wsl_skipped(),
+            },
+        })
+    }
+
+    fn preview(&self, command: NativeCommand) -> NativeRun {
+        if command != NativeCommand::WslDisks {
+            return NativeRun::done(None);
+        }
+        NativeRun {
+            acted: self.wsl_in_use.as_ref().is_none_or(|(_, other)| *other),
+            freed: Some(999_999),
+            skipped: self.wsl_skipped(),
+        }
     }
 }
 
@@ -201,12 +238,8 @@ fn docker_objects_flush_through_their_commands() {
 
 #[test]
 fn compacted_disks_report_what_they_really_freed() {
-    let (shipped, _) = flushr_cleanerml::load_embedded();
-    let disks = RuleSet {
-        cleaners: vec![shipped.cleaner("virtual_disks").unwrap().clone()],
-    };
     let ops = FakeOps::default();
-    let planned = plan(&scan(&disks));
+    let planned = plan(&scan(&virtual_disks()));
     let dry = flush(&planned, Some(&ops), Mode::DryRun);
     assert_eq!(dry.freed(), ByteSize(4_000));
     let report = flush(&planned, Some(&ops), Mode::Execute);
@@ -214,28 +247,78 @@ fn compacted_disks_report_what_they_really_freed() {
     assert_eq!(report.freed(), ByteSize(2_000 + 123_456));
 }
 
-#[test]
-fn virtual_disks_wait_for_wsl_and_docker_to_stop() {
+fn virtual_disks() -> RuleSet {
     let (shipped, _) = flushr_cleanerml::load_embedded();
+    RuleSet {
+        cleaners: vec![shipped.cleaner("virtual_disks").unwrap().clone()],
+    }
+}
+
+fn wsl_option(report: &FlushReport) -> &OptionResult {
+    report
+        .options
+        .iter()
+        .find(|option| option.option.as_str() == "wsl_disks")
+        .unwrap()
+}
+
+fn ubuntu_in_use(compacted_another: bool) -> FakeOps {
+    FakeOps {
+        wsl_in_use: Some((PathBuf::from(r"C:\wsl\Ubuntu\ext4.vhdx"), compacted_another)),
+        ..FakeOps::default()
+    }
+}
+
+#[test]
+fn a_disk_in_use_is_skipped_and_the_others_compacted() {
+    let ops = ubuntu_in_use(true);
+    let report = flush(&plan(&scan(&virtual_disks())), Some(&ops), Mode::Execute);
+    let wsl = wsl_option(&report);
+    assert_eq!(wsl.freed, ByteSize(1_000));
+    assert_eq!(wsl.deleted, 1);
+    assert_eq!(wsl.skipped, ops.wsl_skipped());
+}
+
+#[test]
+fn every_disk_in_use_means_nothing_deleted() {
+    let ops = ubuntu_in_use(false);
+    let report = flush(&plan(&scan(&virtual_disks())), Some(&ops), Mode::Execute);
+    let wsl = wsl_option(&report);
+    assert_eq!(wsl.freed, ByteSize(0));
+    assert_eq!(wsl.deleted, 0);
+    assert_eq!(wsl.skipped.len(), 1);
+    assert_eq!(wsl.failed, Vec::new());
+}
+
+#[test]
+fn dry_run_previews_disks_in_use_without_running() {
+    let ops = ubuntu_in_use(true);
+    let report = flush(&plan(&scan(&virtual_disks())), Some(&ops), Mode::DryRun);
+    assert_eq!(ops.calls.lock().unwrap().len(), 0);
+    let wsl = wsl_option(&report);
+    // A preview never measures: the planned bytes count.
+    assert_eq!(wsl.freed, ByteSize(2_000));
+    assert_eq!(wsl.deleted, 1);
+    assert_eq!(wsl.skipped, ops.wsl_skipped());
+}
+
+/// The disks check themselves, so no running application blocks the whole source.
+#[test]
+fn virtual_disks_are_never_blocked_by_running_apps() {
     let env = Environment::from_pairs([("TEMP", r"C:\Temp")]);
     let id = flushr_core::rules::CleanerId::new("virtual_disks");
-    for process in [
-        "vmmemWSL",
-        "vmmem",
-        "Docker Desktop.exe",
-        "com.docker.backend.exe",
-    ] {
-        let running = flushr_clean::RunningApps::detect(
-            &shipped,
-            &env,
-            &flushr_clean::ProcessList::from_entries([(process, false)]),
-        );
-        assert!(running.reason(&id).is_some(), "{process}");
-    }
-    let idle = flushr_clean::RunningApps::detect(
-        &shipped,
+    let running = flushr_clean::RunningApps::detect(
+        &virtual_disks(),
         &env,
-        &flushr_clean::ProcessList::from_entries([("explorer.exe", true)]),
+        &flushr_clean::ProcessList::from_entries(
+            [
+                "vmmemWSL",
+                "vmmem",
+                "Docker Desktop.exe",
+                "com.docker.backend.exe",
+            ]
+            .map(|process| (process, false)),
+        ),
     );
-    assert_eq!(idle.reason(&id), None);
+    assert_eq!(running.reason(&id), None);
 }

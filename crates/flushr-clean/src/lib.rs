@@ -50,7 +50,7 @@ mod sqlite;
 
 pub use cookie::{CookieHosts, cookie_hosts};
 pub use execute::{Flusher, Mode};
-pub use native::NativeOps;
+pub use native::{NativeOps, NativeRun};
 pub use plan::{DeletionPlan, PlannedOption};
 pub use protect::{Depth, Protected, ProtectedPaths, UserFolders, check_registry_key};
 #[cfg(windows)]

@@ -316,10 +316,10 @@ mod tests {
         let name = exe.file_name().unwrap().to_string_lossy().into_owned();
         let user = UserProfile { sid, ..ana() };
         let list = Session::for_user(user).processes();
-        assert!(list.runs_for_test(&name, true));
+        assert!(list.runs(&name, true));
         let other = Session::for_user(ana()).processes();
-        assert!(!other.runs_for_test(&name, true));
-        assert!(other.runs_for_test(&name, false));
+        assert!(!other.runs(&name, true));
+        assert!(other.runs(&name, false));
     }
 
     #[test]
