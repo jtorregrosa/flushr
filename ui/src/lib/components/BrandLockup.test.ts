@@ -36,6 +36,20 @@ describe('BrandLockup', () => {
     expect(parts.map(key).sort()).toEqual(rects.map(key).sort());
   });
 
+  it('puts the name first and the mark after it, like the file', () => {
+    const file = readFileSync(resolve('../docs/design/brand/lockup-topbar.svg'), 'utf8');
+    expect(file).toContain('<g shape-rendering="crispEdges" transform="translate(51 0)">');
+    expect(file).toContain('<g transform="translate(0 19) scale(0.026 -0.026)">');
+
+    render(BrandLockup);
+    expect(lockup().querySelector('.mark')).toHaveAttribute('transform', 'translate(51 0)');
+    expect(lockup().querySelector('.name > g')).toHaveAttribute(
+      'transform',
+      'translate(0 19) scale(0.026 -0.026)',
+    );
+    expect(lockup()).toHaveAttribute('viewBox', file.match(/viewBox="([^"]+)"/)?.[1]);
+  });
+
   it('splits the middle bar into flush blocks on whole pixels', () => {
     render(BrandLockup);
     const blocks = [...lockup().querySelectorAll('.k')].map(box);
