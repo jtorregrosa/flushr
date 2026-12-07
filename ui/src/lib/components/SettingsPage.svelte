@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SettingsView } from '../api';
   import type { ViewStore } from '../view.svelte';
+  import BackButton from './BackButton.svelte';
   import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import Segmented from './Segmented.svelte';
@@ -60,6 +61,7 @@
 
 <div class="page">
   <nav class="index" aria-label="Settings sections">
+    <span class="back-row"><BackButton onclick={() => store.closeSettings()} /></span>
     <h1 class="t-title heading">Settings</h1>
     {#each SECTIONS as section (section.id)}
       <button
@@ -323,6 +325,11 @@
     align-self: flex-start;
     width: 240px;
     padding: var(--space-24) var(--space-16);
+  }
+
+  .back-row {
+    display: flex;
+    margin: 0 0 var(--space-8) var(--space-4);
   }
 
   .heading {

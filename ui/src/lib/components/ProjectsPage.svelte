@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import type { ArtifactView, CleanView, ProjectsView, ProjectView } from '../api';
   import type { ViewStore } from '../view.svelte';
+  import BackButton from './BackButton.svelte';
   import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import RiskTag from './RiskTag.svelte';
@@ -124,6 +125,7 @@
 <section class="page" aria-label="Projects">
   <header class="hero">
     <div class="eyebrow">
+      <BackButton onclick={() => void store.closeProjects()} />
       <span class="t-caption label">Projects</span>
       <span class="spacer"></span>
       <span class="t-mono-s meta">

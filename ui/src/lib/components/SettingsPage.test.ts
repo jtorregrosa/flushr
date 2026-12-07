@@ -61,4 +61,10 @@ describe('SettingsPage', () => {
     await store.addSite('not a domain');
     expect(store.settingsError).toBeTruthy();
   });
+  it('goes back to the Clean view from its Back button', async () => {
+    const store = await open();
+    expect(store.screen).toBe('settings');
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(store.screen).toBe('clean');
+  });
 });

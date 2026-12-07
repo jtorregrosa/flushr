@@ -71,4 +71,10 @@ describe('ProjectsPage', () => {
     await waitFor(() => expect(store.projects?.idleDays).toBe(90));
     expect(store.projects?.idleCount).toBe(2);
   });
+  it('goes back to the Clean view from its Back button', async () => {
+    const store = await open();
+    expect(store.screen).toBe('projects');
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(store.screen).toBe('clean'));
+  });
 });
