@@ -168,7 +168,7 @@ An artifact found by the project scan SHALL be on the receipt only when its kind
 - **THEN** the receipt counts 110 MiB for the project, and 45 MiB when only `rust_incremental` is on
 
 ### Requirement: The Projects row opens its own view
-The Projects row in Developer tools SHALL open the Projects view instead of expanding (click or `Enter`). The view SHALL replace the hero and the source list while the receipt, Flush and the status bar stay. *Back* or `Esc` returns to the Clean view; an open project closes first.
+The Projects row in Developer tools SHALL open the Projects view instead of expanding (click or `Enter`). The view SHALL replace the hero and the source list while the receipt, Flush and the status bar stay. *Back* or `Esc` returns to the Clean view; an open project closes first. Besides the *Back* that replaces *Settings* in the top bar, the view's header SHALL start with a *‹ Back* button before its `PROJECTS` eyebrow.
 
 #### Scenario: Content
 - **WHEN** the Projects view is open after a scan
@@ -185,6 +185,10 @@ The Projects row in Developer tools SHALL open the Projects view instead of expa
 #### Scenario: Folders change
 - **WHEN** the owner adds a folder to look in
 - **THEN** it is saved in `cleaning.project_roots` and a scan starts
+
+#### Scenario: Back from the header
+- **WHEN** the Projects view is open and the owner clicks *‹ Back* in its header
+- **THEN** the Clean view returns
 
 ### Requirement: Deep sources that are off are not scanned
 A scan SHALL leave out every option with a deep search that the remembered selections leave off (its source off, or the option off). After that scan such an option SHALL show an unknown size, its source SHALL stay listed with `· not scanned` after its detail text, and a flush SHALL ignore it. The next scan with the option on SHALL measure it.
