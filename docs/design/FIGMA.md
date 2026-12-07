@@ -93,6 +93,8 @@ Each section holds the Paper frame (left) and the Ink frame (right, Theme mode I
 
 Projects reuses the hero text styles, `Select`, `Button` (secondary), `Segment` (kind chips), `GroupHeader` (with the `cat/dev` swatch) and `SourceLine`/option lines for projects and their artifacts; the receipt adds a `cat/dev` line. Lime appears only on Flush.
 
+**Pending (built in code first, plugin not connected):** the *‹ Back* button (Ghost style, `chevron-left` + `Back`, `t-label`, `text/secondary`) at the start of the Projects header (before the `PROJECTS` eyebrow) and above the `Settings` heading in the Settings index, in both themes. Add it as a component and instance it in `44:5024`, `45:5553`, `7:2120` and `8:2572` (change `visible-back`).
+
 Not scanned is the Clean frame with installed sources only, sizes `—`, the hero `0 B` in `text/secondary`, an empty spill bar, no legend or category meters, and a full-width secondary **Scan** button (no lime) in the receipt.
 
 ## Build notes (things that bit us)
