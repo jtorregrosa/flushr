@@ -1039,6 +1039,8 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
       return build();
     },
     getView: async () => build(),
+    // The demo's running applications are fixed by its options.
+    refreshRunning: async () => null,
     startScan: async () => {
       if (flush?.finished) flush = null;
       if (!scanning && !flush) runScan();

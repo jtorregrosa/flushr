@@ -37,6 +37,11 @@ export const commands = {
 	 *  irreversible item is not confirmed.
 	 */
 	retryFlush: (confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize>("retry_flush", { confirmed }, options),
+	/**
+	 *  Checks again, without a scan, which applications run now. Returns the new view only
+	 *  when a running-application notice changed.
+	 */
+	refreshRunning: (options?: InvokeOptions) => __TAURI_INVOKE<CleanView_Serialize | null>("refresh_running", undefined, options),
 	/**  Cancels the running flush at its next item. What is gone stays gone. */
 	cancelFlush: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_flush", undefined, options),
 	/**  Leaves a finished flush and returns to the Clean view. */

@@ -639,6 +639,20 @@ impl State {
         self.running = running;
     }
 
+    /// Stores the applications that run now, found again without a scan. It is ignored
+    /// before the first scan and while a scan or flush runs (those check for themselves).
+    /// Returns whether the notices changed.
+    pub fn refresh_running(&mut self, running: BTreeMap<CleanerId, String>) -> bool {
+        if self.report.is_none() || self.scanning.is_some() || self.flushing() {
+            return false;
+        }
+        if running == self.running {
+            return false;
+        }
+        self.running = running;
+        true
+    }
+
     /// Whether a flush is running.
     #[must_use]
     pub fn flushing(&self) -> bool {
@@ -1419,5 +1433,43 @@ mod tests {
         state.finish_scan(cancelled, 5, 20, BTreeMap::new());
         assert_eq!(state.scanned_at, Some(10));
         assert!(job.total > 0);
+    }
+
+    #[test]
+    fn running_notices_follow_the_applications_that_run_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state(dir.path());
+        let chrome_running = || {
+            BTreeMap::from([(
+                CleanerId::new("google_chrome"),
+                "chrome.exe is running".to_owned(),
+            )])
+        };
+        let skipped = |state: &State| {
+            state
+                .view()
+                .notices
+                .iter()
+                .filter(|notice| notice.tag == "SKIPPED")
+                .count()
+        };
+
+        // Before the first scan there is nothing to keep in step.
+        assert!(!state.refresh_running(chrome_running()));
+
+        state.begin_scan().unwrap();
+        // A scan checks for itself.
+        assert!(!state.refresh_running(chrome_running()));
+        state.finish_scan(ScanReport::default(), 5, 10, chrome_running());
+        assert_eq!(skipped(&state), 1);
+
+        // The same applications change nothing.
+        assert!(!state.refresh_running(chrome_running()));
+        // Chrome closed: its notice goes without a scan.
+        assert!(state.refresh_running(BTreeMap::new()));
+        assert_eq!(skipped(&state), 0);
+        // Started again: it comes back.
+        assert!(state.refresh_running(chrome_running()));
+        assert_eq!(skipped(&state), 1);
     }
 }

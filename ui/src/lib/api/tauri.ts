@@ -46,6 +46,7 @@ export const tauriApi: Api = {
   getView: () => commands.getView(),
   startScan: () => commands.startScan(),
   cancelScan: () => commands.cancelScan(),
+  refreshRunning: () => commands.refreshRunning(),
   setSource: (source, on) => commands.setSource(source, on),
   setOption: (source, option, on) => commands.setOption(source, option, on),
   setTheme: (theme: Theme) => commands.setTheme(theme),

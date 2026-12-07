@@ -102,7 +102,7 @@ No text is smaller than 12 px.
 9. **Segmented control** — adjacent options with a 1 px `line/strong` rule; the active one is inverted (`line/strong` fill, `text/inverse`). For real multi-choice settings only (e.g. units, theme). Built as the `Segment` component.
 10. **Highlighter** — on Done, the freed figure sits on an `accent/flush` band, like a marker on the ticket.
 11. **Category breakdown** — under the receipt lines: category, 4 px meter in its color, subtotal in `mono`.
-12. **Notice row** — `bg/sunken` strip with a risk tag, one sentence and an optional ghost action. Used for limitations the user can fix (e.g. a source that needs admin rights: the action is *Restart as administrator*, see ADR 0008).
+12. **Notice row** — `bg/sunken` strip with a risk tag, one sentence and an optional ghost action. Used for limitations the user can fix (e.g. a source that needs admin rights: the action is *Restart as administrator*, see ADR 0008). A *SKIPPED* row for a source whose application is running follows the applications that run now: flushr checks again, without a scan, when its window gets the focus back and every 3 seconds while the view is ready, so closing the browser removes the row.
 
 ## 6. Screen architecture
 

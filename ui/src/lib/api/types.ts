@@ -43,6 +43,8 @@ export interface Api {
   getView(): Promise<CleanView>;
   startScan(): Promise<CleanView>;
   cancelScan(): Promise<void>;
+  /** Checks again which applications run; resolves to a new view only when a notice changed. */
+  refreshRunning(): Promise<CleanView | null>;
   setSource(source: string, on: boolean): Promise<CleanView>;
   setOption(source: string, option: string, on: boolean): Promise<CleanView>;
   setTheme(theme: Theme): Promise<CleanView>;

@@ -123,6 +123,21 @@ pub fn retry_flush(app: AppHandle, confirmed: bool) -> Result<CleanView, String>
     Ok(app.state::<AppState>().lock().view())
 }
 
+/// Checks again, without a scan, which applications run now. Returns the new view only
+/// when a running-application notice changed.
+#[tauri::command]
+#[specta::specta]
+pub fn refresh_running(state: tauri::State<'_, AppState>) -> Option<CleanView> {
+    let rules = Arc::clone(state.lock().rules());
+    let session = flushr_clean::Session::current();
+    let running =
+        flushr_clean::RunningApps::detect(&rules, &session.environment(), &session.processes())
+            .reasons()
+            .clone();
+    let mut state = state.lock();
+    state.refresh_running(running).then(|| state.view())
+}
+
 /// Cancels the running flush at its next item. What is gone stays gone.
 #[tauri::command]
 #[specta::specta]
