@@ -12,6 +12,9 @@ import type {
 
 const THEMES: Theme[] = ['system', 'paper', 'ink'];
 
+/** How often the running applications are checked again while the view is ready. */
+export const RUNNING_CHECK_MS = 3000;
+
 /** The Clean view as the UI sees it: the backend view plus local UI state. */
 export class ViewStore {
   view = $state<CleanView | null>(null);
@@ -35,6 +38,7 @@ export class ViewStore {
 
   readonly #api: Api;
   #unlisten: (() => void)[] = [];
+  #checking = false;
 
   constructor(api: Api) {
     this.#api = api;
@@ -52,6 +56,38 @@ export class ViewStore {
       }),
     );
     await this.#run(() => this.#api.getView());
+    this.#followRunning();
+  }
+
+  /**
+   * Checks again which applications run, so a *SKIPPED* notice goes once its application
+   * closes: when the window gets the focus back, and every few seconds while it is visible.
+   */
+  #followRunning(): void {
+    if (typeof window === 'undefined') return;
+    const check = () => {
+      if (document.visibilityState === 'visible') void this.refreshRunning();
+    };
+    window.addEventListener('focus', check);
+    const timer = window.setInterval(check, RUNNING_CHECK_MS);
+    this.#unlisten.push(() => {
+      window.removeEventListener('focus', check);
+      window.clearInterval(timer);
+    });
+  }
+
+  /** Applies a new view when the running applications changed; only while ready. */
+  async refreshRunning(): Promise<void> {
+    if (this.#checking || this.view?.state !== 'ready') return;
+    this.#checking = true;
+    try {
+      const view = await this.#api.refreshRunning();
+      if (view && this.view?.state === 'ready') this.#set(view);
+    } catch {
+      // A failed check leaves the notices as they are; the flush checks again anyway.
+    } finally {
+      this.#checking = false;
+    }
   }
 
   stop(): void {

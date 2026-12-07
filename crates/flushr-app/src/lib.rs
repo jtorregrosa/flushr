@@ -31,6 +31,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::cancel_scan,
             commands::start_flush,
             commands::retry_flush,
+            commands::refresh_running,
             commands::cancel_flush,
             commands::dismiss_flush,
             commands::set_source,
