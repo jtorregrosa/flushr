@@ -211,6 +211,9 @@ pub enum Search {
     /// Project artifacts below the project roots (flushr-only `flushr.project`): the action's
     /// path is relative to a project folder, which [`Action::project`] identifies.
     Project,
+    /// Folders a VS Code-style `.obsolete` file lists (flushr-only `flushr.obsolete`): the
+    /// action's path is the folder holding `.obsolete` and the listed folders.
+    Obsolete,
 }
 
 impl Search {
@@ -225,6 +228,7 @@ impl Search {
             "walk.top" => Self::WalkTop,
             "deep" => Self::Deep,
             "flushr.project" => Self::Project,
+            "flushr.obsolete" => Self::Obsolete,
             _ => return None,
         })
     }
@@ -629,6 +633,7 @@ mod tests {
     fn search_values() {
         assert_eq!(Search::from_attr("walk.files"), Some(Search::WalkFiles));
         assert_eq!(Search::from_attr("walk"), None);
+        assert_eq!(Search::from_attr("flushr.obsolete"), Some(Search::Obsolete));
     }
 
     #[test]

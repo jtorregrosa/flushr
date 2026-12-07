@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Authored by flushr (OpenSpec change `more-developer-caches`). Extension folders of VS Code and
+its forks (Insiders, VSCodium, Cursor): only the old versions the editor itself listed in
+`.obsolete` after an update, never an installed version or the editor's settings. Also the
+C/C++ extension's caches at their default location: precompiled headers (`ipch`) and the code
+browsing databases of folders without workspace storage (`<hash>\.BROWSE.VC.DB`); custom
+`C_Cpp.intelliSenseCachePath` and browse database paths are not read. The editors must be closed.
+Not in BleachBit: its `vscode` cleaner empties the editor's own caches and logs.
+
+-->
+<cleaner id="vscode_extensions" os="windows">
+  <label>VS Code extensions</label>
+  <description>Editor</description>
+  <running type="exe" same_user="true">Code.exe</running>
+  <running type="exe" same_user="true">Code - Insiders.exe</running>
+  <running type="exe" same_user="true">VSCodium.exe</running>
+  <running type="exe" same_user="true">Cursor.exe</running>
+  <option id="obsolete">
+    <label>Old extension versions</label>
+    <description>Delete extension versions the editor replaced and marked obsolete</description>
+    <action command="delete" search="flushr.obsolete" path="%UserProfile%\.vscode\extensions"/>
+    <action command="delete" search="flushr.obsolete" path="%UserProfile%\.vscode-insiders\extensions"/>
+    <action command="delete" search="flushr.obsolete" path="%UserProfile%\.vscode-oss\extensions"/>
+    <action command="delete" search="flushr.obsolete" path="%UserProfile%\.cursor\extensions"/>
+  </option>
+  <option id="cpptools_ipch">
+    <label>C/C++ IntelliSense cache</label>
+    <description>Delete the precompiled headers and code browsing databases of the C/C++ extension</description>
+    <warning>IntelliSense rebuilds them the next time a C or C++ folder is opened.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\Microsoft\vscode-cpptools\ipch"/>
+    <action command="delete" search="glob" path="%LocalAppData%\Microsoft\vscode-cpptools\*\.BROWSE.VC.DB*"/>
+  </option>
+</cleaner>

@@ -362,6 +362,9 @@ vscode
   cache
   crash_reports
   logs
+vscode_extensions
+  obsolete
+  cpptools_ipch
 vuze
   backup
   cache

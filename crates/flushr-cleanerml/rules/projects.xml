@@ -52,12 +52,13 @@ marker-checked folders.
   </option>
   <option id="gradle_build">
     <label>Gradle build output</label>
-    <description>Delete build and .gradle folders of Gradle projects</description>
+    <description>Delete build, .gradle and Android .cxx folders of Gradle projects</description>
     <warning>The next build of the project starts from scratch.</warning>
     <action command="delete" search="flushr.project" path="build" marker="build.gradle*"/>
     <action command="delete" search="flushr.project" path="build" marker="settings.gradle*"/>
     <action command="delete" search="flushr.project" path=".gradle" marker="build.gradle*"/>
     <action command="delete" search="flushr.project" path=".gradle" marker="settings.gradle*"/>
+    <action command="delete" search="flushr.project" path=".cxx" marker="build.gradle*"/>
   </option>
   <option id="dotnet_build">
     <label>.NET build output</label>

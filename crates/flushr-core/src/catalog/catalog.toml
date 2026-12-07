@@ -339,6 +339,13 @@ category = "dev"
 category = "dev"
 options.backup = { risk = "IRREVERSIBLE", level = "danger" }
 
+# flushr-authored (OpenSpec change `more-developer-caches`): old versions VS Code listed in
+# `.obsolete` carry no tag; IntelliSense rebuilds its precompiled headers.
+[vscode_extensions]
+category = "dev"
+options.obsolete = {}
+options.cpptools_ipch = { risk = "SLOW", level = "caution" }
+
 # Developer tool caches authored by flushr (rules/*.xml, OpenSpec change `dev-tool-caches`).
 
 [bun]

@@ -77,10 +77,9 @@ fn shipped_rules_load_cleanly() {
     let (rules, report) = load_embedded();
     assert!(report.is_empty(), "{:#?}", report.issues);
     assert!(!rules.cleaners.is_empty());
-    // 63 Windows cleaners from the vendored corpus (the deep scan is retired) plus flushr's
-    // `system`, `projects`, `leftovers`, `docker_engine`, `virtual_disks` and 20 developer
-    // tool cleaners.
-    assert!(rules.cleaners.len() <= 91, "only Windows cleaners are kept");
+    // 63 Windows cleaners from the vendored corpus (the deep scan is retired) plus the 29
+    // flushr-authored cleaners in `rules/`.
+    assert!(rules.cleaners.len() <= 92, "only Windows cleaners are kept");
     assert!(rules.cleaners.windows(2).all(|w| w[0].id < w[1].id));
 }
 
@@ -687,6 +686,34 @@ fn shipped_rules_include_the_projects_cleaner() {
         a.project
             .as_ref()
             .is_some_and(|p| p.inside.as_deref() == Some("pyvenv.cfg"))
+    }));
+    let gradle = projects.option("gradle_build").expect("gradle_build");
+    assert!(gradle.actions.iter().any(|a| {
+        a.path.as_ref().map(flushr_core::rules::PathTemplate::raw) == Some(".cxx")
+            && a.project.as_ref().and_then(|p| p.marker.as_deref()) == Some("build.gradle*")
+    }));
+}
+
+#[test]
+fn shipped_rules_include_the_vscode_extensions_cleaner() {
+    let (rules, _) = load_embedded();
+    let cleaner = rules
+        .cleaner("vscode_extensions")
+        .expect("vscode_extensions ships");
+    let ids: Vec<_> = cleaner.options.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["obsolete", "cpptools_ipch"]);
+    let obsolete = &cleaner.options[0];
+    assert_eq!(obsolete.actions.len(), 4);
+    assert!(
+        obsolete
+            .actions
+            .iter()
+            .all(|a| a.search == Some(Search::Obsolete))
+    );
+    assert!(cleaner.options[1].warning.is_some());
+    assert!(cleaner.running.contains(&RunningDetector::Exe {
+        name: "Code.exe".into(),
+        same_user: true
     }));
 }
 
