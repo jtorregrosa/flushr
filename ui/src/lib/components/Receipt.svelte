@@ -101,7 +101,7 @@
             class="item"
             class:waiting={line.state === 'pending' || line.state === 'running'}
             class:problem={line.state === 'skipped' || line.state === 'failed'}
-            title={line.reason ?? undefined}
+            title={line.reason ? `${line.label} · ${line.reason}` : line.label}
           >
             <span class="t-body name">{line.label}</span>
             <span class="leader" aria-hidden="true"></span>
@@ -193,6 +193,7 @@
     flex: none;
     width: 360px;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     padding: var(--space-24);
   }
@@ -270,8 +271,14 @@
     color: var(--risk-danger);
   }
 
+  /* A long label is cut with an ellipsis (its full text is the line's title); the size
+     never moves. */
   .item .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
     color: inherit;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -282,6 +289,7 @@
   }
 
   .item .size {
+    flex: none;
     color: inherit;
     white-space: nowrap;
   }
