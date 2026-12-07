@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -1 78.48 21" width="78.48" height="21" fill="currentColor">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -1 79 21" width="79" height="21" fill="currentColor">
 <title>flushr</title>
-<g shape-rendering="crispEdges">
+<g shape-rendering="crispEdges" transform="translate(51 0)">
 <rect x="0" y="0" width="17" height="5"/>
 <rect x="0" y="14" width="17" height="5"/>
 <rect x="24" y="7" width="2" height="2"/>
@@ -8,7 +8,7 @@
 <rect x="27" y="9" width="1" height="1"/>
 <path d="M4,7 L21,7 L21,9 L23,9 L23,12 L4,12 Z"/>
 </g>
-<g transform="translate(31 19) scale(0.026 -0.026)">
+<g transform="translate(0 19) scale(0.026 -0.026)">
 <path transform="translate(0 0)" d="M59.5 0V430.8H13.9V527.2H59.5V605.7Q59.5 657.7 73.1 685.7Q86.7 713.7 110.7 724.2Q134.7 734.7 167 734.7Q174.9 734.7 187.6 733Q200.3 731.4 213.5 729.1Q226.7 726.8 234.1 722.3V638.4H201.4Q186.5 638.4 180.6 628.7Q174.7 619 174.7 603.7V527.2H234.1V430.8H174.7V0Z"/>
 <path transform="translate(237 0)" d="M42.4 0V724.2H157.4V0Z"/>
 <path transform="translate(427 0)" d="M142.6 -12Q87.9 -12 63.2 21.1Q38.6 54.2 38.6 122.9V527.2H153.7V156.9Q153.7 144 155.5 133.2Q157.4 122.3 161.5 114.3Q165.6 106.3 173 102Q180.4 97.6 191.7 97.6Q210.6 97.6 223.3 111.5Q236.1 125.3 242.2 152.9Q248.3 180.5 248.3 220.5V527.2H363.3V0H264.1L256.7 64.5H252.7Q240.9 38.1 225 21.1Q209.1 4 188.9 -4Q168.7 -12 142.6 -12Z"/>

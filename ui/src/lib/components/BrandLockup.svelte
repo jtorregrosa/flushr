@@ -6,7 +6,8 @@
    * The flushr lockup for the top bar, in one colour: it takes `color`, so `text/primary` from
    * the top bar. Pixel-fitted: 19 px of artwork with an empty row above and below, so it
    * centres on whole pixels in the 47 px under the top bar rule. Source:
-   * docs/design/brand/lockup-topbar.svg; at rest the parts below draw exactly that file. It
+   * docs/design/brand/lockup-topbar.svg; at rest the parts below draw exactly that file. The
+   * name comes first and the mark follows at x 51, in its own coordinates. It
    * ignores pointer events so a press lands on the element around it, which carries
    * `data-tauri-drag-region` (Tauri checks the press target, not its ancestors).
    *
@@ -40,14 +41,14 @@
     class="lockup m-{active}"
     data-motion={active}
     xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 -1 78.48 21"
-    width="78.48"
+    viewBox="0 -1 79 21"
+    width="79"
     height="21"
     fill="currentColor"
     role="img"
     aria-label="flushr"
   >
-    <g class="mark" shape-rendering="crispEdges">
+    <g class="mark" shape-rendering="crispEdges" transform="translate(51 0)">
       <rect class="b1" x="0" y="0" width="17" height="5" />
       <rect class="b3" x="0" y="14" width="17" height="5" />
       <rect class="b2" x="4" y="7" width="17" height="5" />
@@ -62,7 +63,7 @@
       <rect class="k k4" x="4" y="7" width="4" height="5" />
     </g>
     <g class="name">
-      <g transform="translate(31 19) scale(0.026 -0.026)">
+      <g transform="translate(0 19) scale(0.026 -0.026)">
         <path
           transform="translate(0 0)"
           d="M59.5 0V430.8H13.9V527.2H59.5V605.7Q59.5 657.7 73.1 685.7Q86.7 713.7 110.7 724.2Q134.7 734.7 167 734.7Q174.9 734.7 187.6 733Q200.3 731.4 213.5 729.1Q226.7 726.8 234.1 722.3V638.4H201.4Q186.5 638.4 180.6 628.7Q174.7 619 174.7 603.7V527.2H234.1V430.8H174.7V0Z"
@@ -95,6 +96,8 @@
     --travel: 5px;
 
     display: block;
+    /* The mark ends the lockup: the travelling pixels may leave its right edge. */
+    overflow: visible;
     pointer-events: none;
   }
 
