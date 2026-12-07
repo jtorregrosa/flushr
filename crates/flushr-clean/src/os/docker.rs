@@ -337,6 +337,9 @@ fn data_usage(engine: &dyn Engine) -> io::Result<DataUsage> {
     Ok(usage)
 }
 
+/// Why nothing was measured or pruned while Docker Desktop runs with its engine stopped.
+const ENGINE_STOPPED: &str = "Docker Desktop's engine is stopped";
+
 /// The body of a 2xx answer; otherwise the engine's own message as the error.
 fn ok(response: Response) -> io::Result<Vec<u8>> {
     #[derive(Deserialize)]
@@ -345,6 +348,11 @@ fn ok(response: Response) -> io::Result<Vec<u8>> {
     }
     if (200..300).contains(&response.status) {
         return Ok(response.body);
+    }
+    // Docker Desktop answers an empty 500 on its pipe while its engine is stopped (the app
+    // runs, the VM does not).
+    if response.status >= 500 && response.body.iter().all(u8::is_ascii_whitespace) {
+        return Err(io::Error::other(ENGINE_STOPPED));
     }
     let message = serde_json::from_slice::<Message>(&response.body)
         .map_or_else(|_| format!("HTTP {}", response.status), |m| m.message);
@@ -546,6 +554,20 @@ mod tests {
     fn a_stopped_engine_is_an_error_only_when_docker_is_installed() {
         let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         *LAST.lock().unwrap() = None;
+        let paused = answer(500, "");
+        assert_eq!(
+            probe(&paused, NativeCommand::DockerBuildCache, true)
+                .unwrap_err()
+                .to_string(),
+            "Docker Desktop's engine is stopped"
+        );
+        let failed = answer(500, r#"{"message":"disk full"}"#);
+        assert_eq!(
+            prune(&failed, NativeCommand::DockerBuildCache)
+                .unwrap_err()
+                .to_string(),
+            "Docker: disk full"
+        );
         let stopped = Fake::default();
         let error = probe(&stopped, NativeCommand::DockerBuildCache, true).unwrap_err();
         assert_eq!(error.to_string(), "Docker Desktop is not running");
