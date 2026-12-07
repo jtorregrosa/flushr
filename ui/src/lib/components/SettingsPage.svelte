@@ -54,6 +54,10 @@
     });
   }
 
+  const debugLogText = (dir?: string | null) =>
+    'Adds detailed messages, file paths included, to the log.' +
+    (dir ? ` Logs are kept in ${dir}.` : '');
+
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   const noteOf = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
 </script>
@@ -297,7 +301,7 @@
       <h3 id="h-advanced" class="t-caption section-title">Advanced</h3>
       <SettingRow
         title="Debug log"
-        description="Writes detailed messages to the log, for bug reports."
+        description={debugLogText(settings.advanced.logDir)}
         checked={settings.advanced.debugLog}
         onchange={(on) => set('advanced.debug_log', on)}
       />

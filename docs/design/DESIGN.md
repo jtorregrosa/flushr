@@ -188,7 +188,7 @@ Every entry maps to a BleachBit preference (`bleachbit/GuiPreferences.py`, `Opti
 | Updates | Check for updates | toggle, on | Check for updates |
 | Updates | Include beta releases | toggle, off | Beta releases |
 | Updates | Community cleaners (winapp2.ini, Windows only) | toggle, off | winapp2.ini |
-| Advanced | Debug log | toggle, off | Debug messages |
+| Advanced | Debug log (description names the log folder; applies at once) | toggle, off | Debug messages |
 
 List rows (sites, paths) use the receipt grammar: mono value, leader, mono note, remove icon. Removing is reversible (re-add), so it needs no confirmation.
 

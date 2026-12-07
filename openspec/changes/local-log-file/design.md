@@ -23,7 +23,7 @@
 ### One reloadable filter in front of two layers
 `registry().with(reload::Layer<EnvFilter>).with(fmt stdout).with(fmt file, no ANSI)`. The filter is `info` or `info,flushr=debug` (an `EnvFilter` target directive matches by prefix, so `flushr` covers `flushr_app`, `flushr_clean`, `flushr_scan`, …; dependencies such as `wry` stay at `info`). The reload handle lives in a `OnceLock`; `logging::set_debug(bool)` swaps the filter. `State::set_setting` calls it after saving, so the toggle applies at once and no restart note is needed; with no subscriber installed (tests) it does nothing. When `RUST_LOG` is set the handle is not stored and the setting is ignored, so developers keep control.
 
-The initial level is read before the window starts with `flushr_settings::load_settings_from(config)` (loading never fails, it falls back to defaults), so the first lines already honour the setting.
+The logger starts at `info` before anything else; the setup hook switches it to `debug` right after `State::load` reads `settings.toml`, before the window shows. Reading the settings a second time earlier was rejected: loading moves a damaged file aside, and a second load would hide that recovery from the state that reports it. Only the version and log-folder lines precede the switch, and they are `info`.
 
 ### Paths only at debug, never contents
 `info` lines carry option ids, byte and item counts and reason texts. Skip and fail reasons are grouped by text with a count (`2 in use, 1 gone`) so one line per option stays short whatever the item count. Each skipped, failed or refused item is a separate `debug` line with its target (`Target` path, registry key and value name, or native command). The engine never hands the app file contents, and no line formats item data.

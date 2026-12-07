@@ -80,7 +80,7 @@ export const commands = {
 	 */
 	restartElevated: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_elevated", undefined, options),
 	/**  Returns the Settings screen as of now. */
-	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("get_settings", undefined, options),
+	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("get_settings", undefined, options),
 	/**
 	 *  Changes one setting by key (for example `cleaning.confirm`) and returns the new Settings
 	 *  screen. Changing the custom locations or the community cleaners rebuilds the sources and
@@ -90,7 +90,7 @@ export const commands = {
 	 * 
 	 *  Returns a message when the key or value is not valid, or the change cannot be made now.
 	 */
-	setSetting: (key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("set_setting", { key, value }, options),
+	setSetting: (key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("set_setting", { key, value }, options),
 	/**
 	 *  Keeps the cookies of a site through flushes.
 	 * 
@@ -98,7 +98,7 @@ export const commands = {
 	 * 
 	 *  Returns a message when the domain is not valid or the list cannot be saved.
 	 */
-	addSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("add_site", { domain }, options),
+	addSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("add_site", { domain }, options),
 	/**
 	 *  Stops keeping the cookies of a site.
 	 * 
@@ -106,7 +106,7 @@ export const commands = {
 	 * 
 	 *  Returns a message when the list cannot be saved.
 	 */
-	removeSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("remove_site", { domain }, options),
+	removeSite: (domain: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("remove_site", { domain }, options),
 	/**  Lists the sites that have cookies in the browsers on this computer. */
 	listCookieHosts: (options?: InvokeOptions) => __TAURI_INVOKE<HostView[]>("list_cookie_hosts", undefined, options),
 	/**
@@ -116,7 +116,7 @@ export const commands = {
 	 * 
 	 *  Returns a message when the path is not absolute or the sources cannot be rebuilt now.
 	 */
-	addLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("add_location", { path }, options),
+	addLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("add_location", { path }, options),
 	/**
 	 *  Removes a custom location and rescans.
 	 * 
@@ -124,7 +124,7 @@ export const commands = {
 	 * 
 	 *  Returns a message when the sources cannot be rebuilt now.
 	 */
-	removeLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("remove_location", { path }, options),
+	removeLocation: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView_Serialize>("remove_location", { path }, options),
 	/**
 	 *  Opens the system picker for a `folder` or a `file` and returns the chosen path, or `None`
 	 *  when it was closed without choosing.
@@ -202,9 +202,22 @@ export const events = {
 
 /* Types */
 /**  Advanced settings as drawn. */
-export type AdvancedView = {
+export type AdvancedView = AdvancedView_Serialize | AdvancedView_Deserialize;
+
+/**  Advanced settings as drawn. */
+export type AdvancedView_Deserialize = {
 	/**  Write detailed messages to the log. */
 	debugLog: boolean,
+	/**  Folder that holds the log files, when the data folder is known. */
+	logDir?: string | null,
+};
+
+/**  Advanced settings as drawn. */
+export type AdvancedView_Serialize = {
+	/**  Write detailed messages to the log. */
+	debugLog: boolean,
+	/**  Folder that holds the log files, when the data folder is known. */
+	logDir: string | null,
 };
 
 /**  Static information about the running build. */
@@ -828,7 +841,10 @@ export type ScanProgress_Deserialize = Progress_Deserialize;
 export type ScanProgress_Serialize = Progress_Serialize;
 
 /**  Everything the Settings screen draws. */
-export type SettingsView = {
+export type SettingsView = SettingsView_Serialize | SettingsView_Deserialize;
+
+/**  Everything the Settings screen draws. */
+export type SettingsView_Deserialize = {
 	/**  General section. */
 	general: GeneralView,
 	/**  Cleaning section. */
@@ -840,7 +856,23 @@ export type SettingsView = {
 	/**  Updates section. */
 	updates: UpdatesView,
 	/**  Advanced section. */
-	advanced: AdvancedView,
+	advanced: AdvancedView_Deserialize,
+};
+
+/**  Everything the Settings screen draws. */
+export type SettingsView_Serialize = {
+	/**  General section. */
+	general: GeneralView,
+	/**  Cleaning section. */
+	cleaning: CleaningView,
+	/**  Cookies to keep, sorted. */
+	sites: SiteView[],
+	/**  Custom locations in the order they were added. */
+	locations: LocationView[],
+	/**  Updates section. */
+	updates: UpdatesView,
+	/**  Advanced section. */
+	advanced: AdvancedView_Serialize,
 };
 
 /**  A site whose cookies survive a flush. */

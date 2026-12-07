@@ -7,6 +7,7 @@
 
 pub mod commands;
 pub mod flush;
+pub mod logging;
 pub mod projects;
 pub mod scan;
 pub mod settings_view;
@@ -68,8 +69,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 /// Panics if the Tauri runtime cannot start (for example, when `WebView2` is missing).
 #[allow(clippy::expect_used)] // Nothing to recover from if the window cannot be created.
 pub fn run() {
-    init_tracing();
+    let paths = Paths::from_system();
+    let log_dir = logging::init(paths.data.as_deref());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting flushr");
+    if let Some(dir) = &log_dir {
+        tracing::info!("log folder {}", dir.display());
+    }
     let builder = specta_builder();
 
     #[cfg(debug_assertions)]
@@ -109,7 +114,11 @@ pub fn run() {
             if let Some(note) = session.note() {
                 tracing::warn!("{note}");
             }
-            app.manage(AppState::new(State::load(Paths::from_system(), elevated)));
+            let state = State::load(paths, elevated);
+            if state.settings().advanced.debug_log {
+                logging::set_debug(true);
+            }
+            app.manage(AppState::new(state));
             builder.mount_events(app);
             // No scan here: the owner decides when to measure. Only the presence check runs,
             // so the list shows the installed apps (it stops at the first item of each).
@@ -119,12 +128,6 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running flushr");
-}
-
-fn init_tracing() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
 }
 
 #[cfg(test)]

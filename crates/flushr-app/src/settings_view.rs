@@ -84,6 +84,8 @@ pub struct LocationView {
 pub struct AdvancedView {
     /// Write detailed messages to the log.
     pub debug_log: bool,
+    /// Folder that holds the log files, when the data folder is known.
+    pub log_dir: Option<String>,
 }
 
 /// Everything the Settings screen draws.
@@ -123,6 +125,7 @@ pub type Hosts = BTreeMap<String, BTreeSet<String>>;
 #[must_use]
 pub fn build(
     settings: &Settings,
+    log_dir: Option<&Path>,
     keep: &KeepList,
     hosts: &Hosts,
     protected: &ProtectedPaths,
@@ -179,6 +182,7 @@ pub fn build(
         },
         advanced: AdvancedView {
             debug_log: settings.advanced.debug_log,
+            log_dir: log_dir.map(|dir| dir.display().to_string()),
         },
     }
 }
@@ -327,6 +331,7 @@ mod tests {
         let keep = KeepList::from_domains(["google.com", "github.com", "proton.me"]).unwrap();
         let view = build(
             &Settings::default(),
+            None,
             &keep,
             &hosts(),
             &ProtectedPaths::new(),
@@ -376,7 +381,7 @@ mod tests {
             .map(|p| p.display().to_string())
             .collect();
         let protected = ProtectedPaths::new().with(blocked.display().to_string(), Depth::Any);
-        let view = build(&settings, &KeepList::new(), &Hosts::new(), &protected);
+        let view = build(&settings, None, &KeepList::new(), &Hosts::new(), &protected);
         let kinds: Vec<&str> = view.locations.iter().map(|l| l.kind.as_str()).collect();
         assert_eq!(kinds, ["folder", "file", "missing", "protected"]);
     }
@@ -390,6 +395,7 @@ mod tests {
         settings.updates.community_cleaners = true;
         let view = build(
             &settings,
+            Some(Path::new(r"C:\data\logs")),
             &KeepList::new(),
             &Hosts::new(),
             &ProtectedPaths::new(),
@@ -400,6 +406,7 @@ mod tests {
         assert!(view.updates.community_cleaners);
         assert!(view.cleaning.only_installed);
         assert!(!view.advanced.debug_log);
+        assert_eq!(view.advanced.log_dir.as_deref(), Some(r"C:\data\logs"));
     }
 
     #[test]
