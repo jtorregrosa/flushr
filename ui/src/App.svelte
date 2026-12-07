@@ -159,7 +159,7 @@
             onexpand={(source) => store.toggleExpanded(source)}
             ondrill={() => void store.openProjects()}
             onrescan={() => void store.rescan()}
-            locked={view.state === 'flushing' || view.state === 'done' || view.state === 'error'}
+            locked={view.state === 'flushing'}
           />
         {/if}
       </main>
