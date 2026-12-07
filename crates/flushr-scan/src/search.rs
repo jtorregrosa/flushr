@@ -181,6 +181,35 @@ impl<'a> Searcher<'a> {
         }
     }
 
+    /// `search="flushr.obsolete"`: the folders that `dir\.obsolete` (VS Code's list of
+    /// extension versions it has given up) marks `true`, each with everything in it and the
+    /// folder last. Only plain folder names directly inside `dir` count; a malformed list is a
+    /// problem and yields nothing.
+    pub(crate) fn obsolete(&mut self, dir: &Path, emit: &mut dyn FnMut(Found)) {
+        let list = dir.join(OBSOLETE_LIST);
+        let text = match std::fs::read(&list) {
+            Ok(text) => text,
+            Err(error) if is_missing(&error) => return,
+            Err(error) => {
+                self.problem(&list, &error);
+                return;
+            }
+        };
+        let names = match obsolete_names(&text) {
+            Ok(names) => names,
+            Err(error) => {
+                self.problem(&list, &error);
+                return;
+            }
+        };
+        for name in names {
+            if self.cancel.is_cancelled() {
+                return;
+            }
+            self.walk_dir(&dir.join(name), Walk::Top, emit);
+        }
+    }
+
     /// `search="deep"`: files below the deep roots, from the listing shared by every deep
     /// action of the scan, by reference (the caller copies what it keeps). Problems met
     /// during that walk go to the first caller only.
@@ -250,6 +279,30 @@ impl<'a> Searcher<'a> {
             emit(found);
         }
     }
+}
+
+/// The file in which VS Code lists the extension folders it has given up.
+const OBSOLETE_LIST: &str = ".obsolete";
+
+/// The names a `.obsolete` list marks `true` that are a plain folder name, in file order.
+fn obsolete_names(text: &[u8]) -> Result<Vec<String>, serde_json::Error> {
+    let list: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(text)?;
+    Ok(list
+        .into_iter()
+        .filter(|(name, value)| value.as_bool() == Some(true) && plain_name(name))
+        .map(|(name, _)| name)
+        .collect())
+}
+
+/// One path component that names an entry of its folder and nothing else: no separator,
+/// drive or stream, no `.` or `..`, and no trailing dot or space (Windows would drop it and
+/// reach another entry).
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['\\', '/', ':', '*', '?'])
+        && !name.ends_with(['.', ' '])
 }
 
 /// The files below the deep roots, listed once per scan and shared by every `search="deep"`
@@ -552,6 +605,48 @@ mod tests {
         let (top, _) = collect(|s, emit| s.walk(&pattern, Walk::Top, emit));
         assert_eq!(top.len(), 4);
         assert_eq!(top.last().map(|f| f.path.clone()), Some(root));
+    }
+
+    /// An extension folder with two versions of `a.b`, a file in each, and `.obsolete`.
+    fn extensions(list: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for version in ["a.b-1.0.0", "a.b-2.0.0"] {
+            fs::create_dir_all(dir.path().join(version).join("out")).unwrap();
+            fs::write(dir.path().join(version).join("out").join("x.js"), b"x").unwrap();
+        }
+        fs::write(dir.path().join(".obsolete"), list).unwrap();
+        dir
+    }
+
+    #[test]
+    fn obsolete_yields_only_the_listed_versions() {
+        let dir = extensions(r#"{"a.b-1.0.0": true}"#);
+        let (found, problems) = collect(|s, emit| s.obsolete(dir.path(), emit));
+        assert_eq!(problems, 0);
+        let got = names(dir.path(), &found);
+        assert_eq!(got, ["a.b-1.0.0\\out\\x.js", "a.b-1.0.0\\out", "a.b-1.0.0"]);
+    }
+
+    #[test]
+    fn obsolete_ignores_unsafe_false_and_missing_names() {
+        let dir = extensions(
+            r#"{"..": true, "..\\a.b-2.0.0": true, "C:\\x": true, "a.b-2.0.0.": true,
+                "a.b-2.0.0": false, "gone-1.0.0": true, "": true}"#,
+        );
+        let (found, problems) = collect(|s, emit| s.obsolete(dir.path(), emit));
+        assert_eq!((found.len(), problems), (0, 0));
+    }
+
+    #[test]
+    fn obsolete_without_a_list_yields_nothing_and_a_bad_list_is_a_problem() {
+        let dir = extensions("");
+        fs::remove_file(dir.path().join(".obsolete")).unwrap();
+        let (found, problems) = collect(|s, emit| s.obsolete(dir.path(), emit));
+        assert_eq!((found.len(), problems), (0, 0));
+
+        fs::write(dir.path().join(".obsolete"), "[not json").unwrap();
+        let (found, problems) = collect(|s, emit| s.obsolete(dir.path(), emit));
+        assert_eq!((found.len(), problems), (0, 1));
     }
 
     #[test]

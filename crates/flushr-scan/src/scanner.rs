@@ -716,6 +716,7 @@ impl<'r> Scanner<'r> {
                 Some(Search::WalkFiles) => searcher.walk(&path.pattern, Walk::Files, &mut emit),
                 Some(Search::WalkAll) => searcher.walk(&path.pattern, Walk::All, &mut emit),
                 Some(Search::WalkTop) => searcher.walk(&path.pattern, Walk::Top, &mut emit),
+                Some(Search::Obsolete) => searcher.obsolete(Path::new(&path.path), &mut emit),
                 Some(Search::Deep | Search::Project) | None => {}
             }
         }
