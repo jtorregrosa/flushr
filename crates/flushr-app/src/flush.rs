@@ -14,7 +14,9 @@ use flushr_clean::{
 };
 use flushr_core::cookies::KeepList;
 use flushr_core::rules::{CleanerId, OptionId, RuleSet};
-use flushr_scan::{CancelToken, Environment, OptionRef, OptionStatus, ScanReport, Selection};
+use flushr_scan::{
+    CancelToken, Environment, OptionRef, OptionStatus, ScanReport, Selection, Target,
+};
 
 /// A flush to run on a background thread, handed out by `State::begin_flush`.
 #[derive(Debug)]
@@ -122,6 +124,7 @@ pub fn run(job: FlushJob, facilities: &Facilities, mut on_step: impl FnMut(u64, 
         &facilities.protected,
         planning.reasons(),
     );
+    log_plan(job.mode, &plan);
     on_step(
         elapsed(),
         Step::Planned {
@@ -177,9 +180,156 @@ pub fn run(job: FlushJob, facilities: &Facilities, mut on_step: impl FnMut(u64, 
         cancelled: true,
         ..FlushReport::default()
     });
-    Finished {
-        report,
-        elapsed_ms: elapsed(),
+    let elapsed_ms = elapsed();
+    log_report(&report, elapsed_ms);
+    Finished { report, elapsed_ms }
+}
+
+/// Logs the start of a flush and each planned option, at `info`.
+fn log_plan(mode: Mode, plan: &DeletionPlan) {
+    let bytes: u64 = plan.options.iter().map(|option| option.bytes.0).sum();
+    let items: usize = plan.options.iter().map(|option| option.items.len()).sum();
+    tracing::info!(
+        mode = mode_name(mode),
+        options = plan.options.len(),
+        planned_bytes = bytes,
+        planned_items = items,
+        "flush started"
+    );
+    for option in &plan.options {
+        tracing::info!(
+            cleaner = option.cleaner.as_str(),
+            option = option.option.as_str(),
+            bytes = option.bytes.0,
+            items = option.items.len(),
+            "planned"
+        );
+    }
+}
+
+/// Logs what a flush did: sources left out and option results at `info`, each skipped,
+/// failed or refused item with its path at `debug`, then the totals. Paths never reach
+/// `info`; file contents never reach the log.
+fn log_report(report: &FlushReport, elapsed_ms: u64) {
+    for blocked in &report.blocked {
+        tracing::info!(
+            cleaner = blocked.cleaner.as_str(),
+            reason = blocked.reason.as_str(),
+            "source left out"
+        );
+    }
+    for result in &report.options {
+        tracing::info!(
+            cleaner = result.cleaner.as_str(),
+            option = result.option.as_str(),
+            freed = result.freed.0,
+            deleted = result.deleted,
+            skipped = %reason_counts(result.skipped.iter().map(|note| skip_why(&note.reason))),
+            failed = %reason_counts(result.failed.iter().map(|note| fail_why(&note.reason))),
+            "option done"
+        );
+        for note in &result.skipped {
+            tracing::debug!(
+                cleaner = result.cleaner.as_str(),
+                option = result.option.as_str(),
+                item = %target_text(&note.target),
+                reason = %skip_why(&note.reason),
+                "skipped"
+            );
+        }
+        for note in &result.failed {
+            tracing::debug!(
+                cleaner = result.cleaner.as_str(),
+                option = result.option.as_str(),
+                item = %target_text(&note.target),
+                reason = %fail_why(&note.reason),
+                "failed"
+            );
+        }
+    }
+    for refused in &report.refused {
+        tracing::debug!(
+            cleaner = refused.cleaner.as_str(),
+            option = refused.option.as_str(),
+            item = %target_text(&refused.target),
+            reason = refused.reason.as_str(),
+            "refused"
+        );
+    }
+    let skipped: usize = report.options.iter().map(|r| r.skipped.len()).sum();
+    let failed: usize = report.options.iter().map(|r| r.failed.len()).sum();
+    tracing::info!(
+        dry_run = report.dry_run,
+        cancelled = report.cancelled,
+        freed = report.freed().0,
+        deleted = report.deleted(),
+        skipped,
+        failed,
+        refused = report.refused.len(),
+        elapsed_ms,
+        "flush finished"
+    );
+}
+
+fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Execute => "flush",
+        Mode::DryRun => "dry run",
+    }
+}
+
+/// Reasons counted and joined, most frequent first: `2 in use, 1 gone`; `none` when empty.
+fn reason_counts(reasons: impl Iterator<Item = String>) -> String {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for reason in reasons {
+        *counts.entry(reason).or_default() += 1;
+    }
+    if counts.is_empty() {
+        return "none".to_owned();
+    }
+    let mut sorted: Vec<(String, usize)> = counts.into_iter().collect();
+    sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    sorted
+        .iter()
+        .map(|(reason, count)| format!("{count} {reason}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn skip_why(reason: &SkipReason) -> String {
+    match reason {
+        SkipReason::Gone => "gone".to_owned(),
+        SkipReason::Changed => "changed since the scan".to_owned(),
+        SkipReason::InUse => "in use".to_owned(),
+        SkipReason::NotEmpty => "folder not empty".to_owned(),
+        SkipReason::NotSqlite => "not a SQLite database".to_owned(),
+        SkipReason::NotCookieDatabase => "not a cookie database".to_owned(),
+        SkipReason::Unrecognized => "unrecognized format".to_owned(),
+        SkipReason::LinkedPath => "linked path".to_owned(),
+        SkipReason::Unavailable { command } => format!("`{command}` unavailable"),
+    }
+}
+
+fn fail_why(reason: &FailReason) -> String {
+    match reason {
+        FailReason::AccessDenied => "access denied".to_owned(),
+        FailReason::KeepListUnreadable { message } => {
+            format!("cookies to keep list unreadable: {message}")
+        }
+        FailReason::Io { message } => message.clone(),
+    }
+}
+
+/// An item as written in `debug` lines: its path, registry key and value, or command.
+fn target_text(target: &Target) -> String {
+    match target {
+        Target::Path { path } => path.display().to_string(),
+        Target::Registry { key, value: None } => key.clone(),
+        Target::Registry {
+            key,
+            value: Some(value),
+        } => format!("{key} [{value}]"),
+        Target::Native { command } => command.clone(),
     }
 }
 
@@ -482,13 +632,7 @@ impl FlushRecord {
 }
 
 fn fail_text(reason: &FailReason, count: usize) -> String {
-    let why = match reason {
-        FailReason::AccessDenied => "access denied".to_owned(),
-        FailReason::KeepListUnreadable { message } => {
-            format!("cookies to keep list unreadable: {message}")
-        }
-        FailReason::Io { message } => message.clone(),
-    };
+    let why = fail_why(reason);
     if count > 1 {
         format!("{count} items could not be removed: {why}")
     } else {
@@ -616,6 +760,79 @@ mod tests {
         assert_eq!(record.percent(), 100);
         assert_eq!(record.problems().len(), 0);
         assert_eq!(record.retry_label(), None);
+    }
+
+    /// Runs `body` with a logger at `level` and returns what it wrote.
+    fn captured(level: &str, body: impl FnOnce()) -> String {
+        #[derive(Clone)]
+        struct Buffer(Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Buffer {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buffer = Buffer(Arc::default());
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_env_filter(level)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, body);
+        let bytes = buffer.0.lock().unwrap().clone();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    fn flush_with_a_gone_file(dir: &Path) {
+        let kept = dir.join("kept.tmp");
+        let gone = dir.join("secret-name.tmp");
+        std::fs::write(&kept, [0_u8; 100]).unwrap();
+        let report = ScanReport {
+            options: vec![scanned(
+                "one",
+                "cache",
+                vec![file(&kept, 100), file(&gone, 10)],
+            )],
+            ..ScanReport::default()
+        };
+        run(
+            job(report, Mode::Execute, RuleSet::default()),
+            &facilities(ProcessList::default()),
+            |_, _| {},
+        );
+    }
+
+    #[test]
+    fn info_log_records_the_flush_without_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = captured("info", || flush_with_a_gone_file(dir.path()));
+        assert!(log.contains("flush started"), "{log}");
+        assert!(log.contains("mode=\"flush\""), "{log}");
+        assert!(log.contains("planned_bytes=110"), "{log}");
+        assert!(log.contains("option done"), "{log}");
+        assert!(log.contains("freed=100"), "{log}");
+        assert!(log.contains("skipped=1 gone"), "{log}");
+        assert!(log.contains("flush finished"), "{log}");
+        assert!(!log.contains("secret-name"), "{log}");
+    }
+
+    #[test]
+    fn debug_log_names_skipped_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = captured("debug", || flush_with_a_gone_file(dir.path()));
+        assert!(log.contains("secret-name.tmp"), "{log}");
+        assert!(log.contains("reason=gone"), "{log}");
+    }
+
+    #[test]
+    fn reasons_are_counted_most_frequent_first() {
+        let reasons = ["gone", "in use", "in use"].map(str::to_owned);
+        assert_eq!(reason_counts(reasons.into_iter()), "2 in use, 1 gone");
+        assert_eq!(reason_counts(std::iter::empty()), "none");
     }
 
     #[test]

@@ -24,7 +24,7 @@ flowchart TD
 | `flushr-scan` | Resolve variables, environment, globs and registry values; walk the file system (options and sub-folders in parallel, links never followed), or list folders from an in-memory index of each NTFS volume read once per scan from its master file table (records supplied by `flushr-clean`'s OS layer; anything the index cannot place is walked); list and measure what each option would affect. Its item lists feed the `DeletionPlan` built by `flush-engine`. Cancellable, streams progress. | core, `rayon`, `glob`, `crossbeam-channel`, `directories`, `winreg` | read-only |
 | `flushr-clean` | Build a reviewable `DeletionPlan` from a scan and execute it: refuse protected locations, skip sources whose application is running, re-validate every item, delete files, folders, links and registry entries, vacuum SQLite, remove cookies except those of the domains to keep (failing safe when the keep list is unreadable), edit app data in place (JSON keys, INI sections, LibreOffice history, browser history rows in SQLite) with an atomic replace and leave unrecognized files untouched; dry run uses the same plan. Owns the Windows OS layer (elevation; NTFS file records for the scanner's volume index through `FSCTL_GET_NTFS_FILE_RECORD`; native System facilities: Recycle Bin, DNS cache, clipboard, Explorer refresh notification, which it supplies to the scanner as a probe and to the flusher as operations). | core, scan, `rayon`, `rusqlite`, `serde_json`, `quick-xml`, `sysinfo`, `winreg`, `windows-sys` | writes |
 | `flushr-settings` | Load and save user settings in the roaming app-data folder (override with `FLUSHR_CONFIG_DIR`): `settings.toml` (versioned, every key has a safe default, single-key updates saved at once), `selections.json` (last selection per source) and the cookies to keep (`cookies-to-keep.json`); atomic writes; a damaged or newer file is moved to a timestamped `.bak` and the defaults are used. | core, `serde`, `toml`, `serde_json`, `directories` | settings file only |
-| `flushr-app` | Tauri host: commands and events (typed with `tauri-specta`), view models for the UI, window and single-instance plugins. | all engine crates | via engine |
+| `flushr-app` | Tauri host: commands and events (typed with `tauri-specta`), view models for the UI, window and single-instance plugins, the process log (see *Log file*). | all engine crates, `tracing-subscriber`, `tracing-appender` | via engine; its own log file |
 | `flushr-cli` | Command-line host for scripting and debugging (`flushr rules`, `scan`, `catalog`, `flush`, `cookies`, `settings`). | all engine crates | via engine |
 
 Rules:
@@ -74,6 +74,8 @@ A flush is one more state of the same view. `flushr-app/src/flush.rs` (Tauri-fre
 - `cancel_flush` stops at the next item and keeps the work done; `retry_flush` plans only the skipped or failed options again; `dismiss_flush` closes a finished receipt. Changing the selection or scanning again also closes it.
 - A finished real flush rescans automatically so the receipt shows what is left.
 
+Every flush and dry run is written to the log file (see *Log file*).
+
 The demo API simulates the same lifecycle with timers (and never deletes), so `HoldButton`, the receipt printing and the error/retry flow are tested in the browser (`?demo=error`, `?demo=type`).
 
 ### Settings
@@ -85,6 +87,17 @@ The Settings screen is a second screen of the same window (`ViewStore.screen`: `
 - `add_location` / `remove_location` edit the custom locations. A path the engine always refuses is kept in the list with the note *Protected*. `pick_location` opens the native folder or file dialog from Rust (`tauri-plugin-dialog`), so the webview needs no extra capability.
 
 The demo API keeps the same rules in memory (sample sites, a protected `C:\Windows` check, a picker that returns fixed paths), so Vitest and Playwright cover opening, changing, adding and removing without a backend.
+
+### Log file
+
+The desktop app logs to stdout and to a daily file in the local data folder, so a flush can be audited afterwards. Nothing is sent anywhere (no telemetry).
+
+- **Where:** `%LOCALAPPDATA%\jtorregrosa\flushr\data\logs\flushr.YYYY-MM-DD.log` (`<FLUSHR_DATA_DIR>\logs` when that variable is set). Settings → *Advanced* → *Debug log* shows the folder. The release build runs elevated but under the signed-in user's profile, so the folder is the same.
+- **Retention:** one file per day; the newest 7 are kept, older ones are deleted when a file is opened or a new day starts.
+- **Level:** `info`; with *Debug log* on, also `debug` for flushr's crates (`flushr_*` targets). The switch applies at once. `RUST_LOG`, when set, decides instead.
+- **What a flush writes at `info`:** `flush started` (mode, options, planned bytes and items), one `planned` line per option, `source left out` (application running, with the reason), one `option done` line per option (freed bytes, removed items, skipped and failed items counted by reason) and `flush finished` (totals, refused protected items, cancelled, duration). Paths appear only at `debug` (`skipped`, `failed`, `refused`, one line per item). File contents are never logged.
+
+`crates/flushr-app/src/logging.rs` owns the subscriber; `flush.rs` writes the flush lines from the plan and the engine's `FlushReport`, so the numbers match the receipt.
 
 ### Command palette
 

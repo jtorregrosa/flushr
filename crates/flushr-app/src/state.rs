@@ -406,6 +406,11 @@ impl State {
     pub fn settings_view(&self) -> SettingsView {
         settings_view::build(
             &self.settings,
+            self.paths
+                .data
+                .as_deref()
+                .map(crate::logging::log_dir)
+                .as_deref(),
             &self.keep_list(),
             &self.hosts,
             &flushr_clean::ProtectedPaths::for_windows(
@@ -443,7 +448,11 @@ impl State {
         {
             self.fail(format!("cannot save the settings: {error}"));
         }
+        let debug_changed = settings.advanced.debug_log != self.settings.advanced.debug_log;
         self.settings = settings;
+        if debug_changed {
+            crate::logging::set_debug(self.settings.advanced.debug_log);
+        }
         if rebuild {
             let (rules, catalog) = rules_and_catalog(&self.settings, self.paths.data.as_deref());
             self.rules = Arc::new(rules);
@@ -1011,6 +1020,32 @@ mod tests {
         let again = state(dir.path());
         assert!(again.settings_view().cleaning.close_after_flush);
         assert_eq!(again.settings_view().cleaning.confirm, "hold");
+    }
+
+    #[test]
+    fn debug_log_applies_without_a_rescan_and_names_the_log_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = State::load(
+            Paths {
+                config: Some(dir.path().to_path_buf()),
+                data: Some(dir.path().join("data")),
+            },
+            false,
+        );
+        assert!(!state.set_setting("advanced.debug_log", "true").unwrap());
+        let view = state.settings_view();
+        assert!(view.advanced.debug_log);
+        assert_eq!(
+            view.advanced.log_dir.as_deref(),
+            Some(
+                dir.path()
+                    .join("data")
+                    .join("logs")
+                    .display()
+                    .to_string()
+                    .as_str()
+            )
+        );
     }
 
     #[test]

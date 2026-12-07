@@ -827,7 +827,10 @@ export function createDemoApi(options: DemoOptions = {}): Api & { readonly view:
         beta: preferences.beta,
         communityCleaners: preferences.communityCleaners,
       },
-      advanced: { debugLog: preferences.debugLog },
+      advanced: {
+        debugLog: preferences.debugLog,
+        logDir: 'C:\\Users\\demo\\AppData\\Local\\jtorregrosa\\flushr\\data\\logs',
+      },
     };
   }
 

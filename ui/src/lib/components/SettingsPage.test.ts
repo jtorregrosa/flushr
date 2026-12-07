@@ -30,6 +30,15 @@ describe('SettingsPage', () => {
     }
   });
 
+  it('names the log folder in the Debug log row', async () => {
+    const store = await open();
+    const row = screen.getByRole('switch', { name: /Debug log/ });
+    expect(row).toHaveTextContent('file paths included');
+    expect(row).toHaveTextContent(String.raw`flushr\data\logs`);
+    await fireEvent.keyDown(row, { key: ' ' });
+    await waitFor(() => expect(store.settings?.advanced.debugLog).toBe(true));
+  });
+
   it('changes a segmented setting at once and keeps it', async () => {
     const store = await open();
     await fireEvent.click(screen.getByRole('radio', { name: 'SI' }));
