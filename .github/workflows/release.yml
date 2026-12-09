@@ -56,9 +56,20 @@ jobs:
           $buildArgs = @()
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
             # A file, not inline JSON: PowerShell drops the inner quotes when it hands a JSON
-            # string to a native command, and the Tauri CLI then cannot parse it.
+            # string to a native command, and the Tauri CLI then cannot parse it. The bundler
+            # also needs `plugins.updater` (the app sets the same key and endpoint in Rust,
+            # crates/flushr-app/src/update.rs).
+            if (-not $env:FLUSHR_UPDATER_PUBKEY) { throw 'FLUSHR_UPDATER_PUBKEY is not set' }
             $updater = Join-Path $env:RUNNER_TEMP 'updater.conf.json'
-            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content $updater -Encoding utf8NoBOM
+            [ordered]@{
+              bundle  = @{ createUpdaterArtifacts = $true }
+              plugins = @{
+                updater = [ordered]@{
+                  pubkey    = $env:FLUSHR_UPDATER_PUBKEY.Trim()
+                  endpoints = @('https://github.com/jtorregrosa/flushr/releases/latest/download/latest.json')
+                }
+              }
+            } | ConvertTo-Json -Depth 5 | Set-Content $updater -Encoding utf8NoBOM
             $buildArgs += '--config', $updater
           } else {
             Write-Warning 'No TAURI_SIGNING_PRIVATE_KEY: building without updater artifacts.'
