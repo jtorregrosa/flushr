@@ -1221,6 +1221,7 @@ dependencies = [
  "flushr-settings",
  "flushr-winapp2",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",

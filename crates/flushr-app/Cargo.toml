@@ -29,6 +29,9 @@ flushr-scan.workspace = true
 flushr-settings.workspace = true
 flushr-winapp2.workspace = true
 serde.workspace = true
+# Used by the code `tauri::generate_context!` emits when the config holds `plugins` (the
+# release build adds `plugins.updater`), not by our sources.
+serde_json.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
 tauri.workspace = true
@@ -46,3 +49,6 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.cargo-machete]
+ignored = ["serde_json"]
