@@ -67,7 +67,7 @@ A disk cleaner (space reclaimer) for Windows, rebuilt from scratch in **Rust** w
 | Size units | IEC (default) shows KiB/MiB/GiB, SI shows kB/MB/GB (#15). |
 | Admin rights | Release builds always run as administrator (`requireAdministrator`), so scans can read the NTFS master file table; dev builds stay unelevated (ADR 0010, supersedes 0008). |
 | Signing | v0.1 unsigned; decide before v1.0 (costs money → ask). |
-| Distribution | GitHub Releases + Tauri updater, semver. Repo goes public at v0.1.0 (ask first). |
+| Distribution | GitHub Releases + Tauri updater, semver. Repo public since 2026-12-09 (GitHub Actions only run for public repos on this account). First release is v0.1.1: the v0.1.0 tag points at a commit whose release workflow could not build, and no release was made from it. |
 | Platform | Windows 10 22H2+ and Windows 11, x64 only. No telemetry; logs stay local. |
 | Other tools (Docker, virtual disks, CLIs) | Documented API first (Docker Engine API on its named pipe, Virtual Disk API). Their programs may run when no API serves, under fixed guardrails: flushr-authored commands only, absolute paths from fixed locations (never `PATH`), no shell, no window, timeouts, JSON output when offered; per-user tools run as the signed-in user, unelevated (`os/program.rs`). flushr never starts or stops another tool (ADR 0012, supersedes 0011). |
 
