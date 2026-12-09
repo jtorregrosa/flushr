@@ -8,7 +8,15 @@ test('the Settings button and Ctrl+, open the page; Back and Esc return', async 
   await expect(page.getByText('Changes apply as you make them. Esc goes back.')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Back' }).click();
+  // Back in the top bar returns, and so does ‹ Back above the section index.
+  await page.getByRole('banner').getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByText('READY TO FLUSH', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('button', { name: 'Back' })
+    .click();
   await expect(page.getByText('READY TO FLUSH', { exact: true })).toBeVisible();
 
   await page.keyboard.press('Control+,');

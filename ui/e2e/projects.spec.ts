@@ -10,7 +10,10 @@ test('the Projects row opens its view; the receipt stays and Esc returns', async
 
   await expect(page.getByText(/^3 of 5 projects are idle for more than 30 days\./)).toBeVisible();
   await expect(page.getByRole('complementary')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+  // Two ways back: Back in the top bar and ‹ Back at the start of the view's header.
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Back' })).toBeVisible();
+  const back = page.getByRole('region', { name: 'Projects' }).getByRole('button', { name: 'Back' });
+  await expect(back).toBeVisible();
 
   // Adding an active project raises the receipt total.
   const flush = page.getByRole('complementary').getByRole('button', { name: /Flush/ });
@@ -39,4 +42,12 @@ test('the Projects row opens its view; the receipt stays and Esc returns', async
   await expect(page.getByRole('switch', { name: /^Projects:/ })).toContainText(
     '4 of 5 projects on',
   );
+
+  // The header's ‹ Back returns too.
+  await page
+    .getByRole('switch', { name: /^Projects:/ })
+    .getByText('Projects', { exact: true })
+    .click();
+  await back.click();
+  await expect(page.getByText('READY TO FLUSH', { exact: true })).toBeVisible();
 });
