@@ -55,7 +55,11 @@ jobs:
           pnpm install --frozen-lockfile
           $buildArgs = @()
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            $buildArgs += '--config', '{"bundle":{"createUpdaterArtifacts":true}}'
+            # A file, not inline JSON: PowerShell drops the inner quotes when it hands a JSON
+            # string to a native command, and the Tauri CLI then cannot parse it.
+            $updater = Join-Path $env:RUNNER_TEMP 'updater.conf.json'
+            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content $updater -Encoding utf8NoBOM
+            $buildArgs += '--config', $updater
           } else {
             Write-Warning 'No TAURI_SIGNING_PRIVATE_KEY: building without updater artifacts.'
           }
